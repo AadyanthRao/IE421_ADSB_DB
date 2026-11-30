@@ -31,14 +31,39 @@ inline std::int64_t civil_to_ns(int Y, int M, int D, int h, int m, int s) {
   return ((days * 86400) + h * 3600 + m * 60 + s) * 1'000'000'000LL;
 }
 
-// "2026-11-19T09:36:00-06:00", "2026-11-19T15:36:00Z", "2026-11-19T15:36:00.123456Z".
+// Whether Y-M-D h:m:s is a real calendar date and time of day (s = 60 allowed
+// for a leap second).
+inline bool valid_civil(int Y, int M, int D, int h, int m, int s) {
+  static constexpr int kDays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  if (M < 1 || M > 12 || D < 1 || h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 60) return false;
+  const bool leap = (Y % 4 == 0 && Y % 100 != 0) || Y % 400 == 0;
+  return D <= kDays[M - 1] + (M == 2 && leap ? 1 : 0);
+}
+
+// Value of the `n` decimal digits at `p`, or -1 if any of them is not a digit.
+inline int fixed_digits(const char* p, int n) {
+  int v = 0;
+  for (int i = 0; i < n; ++i) {
+    if (p[i] < '0' || p[i] > '9') return -1;
+    v = v * 10 + (p[i] - '0');
+  }
+  return v;
+}
+
+// ISO 8601 date-time with a mandatory zone: "2026-11-19T09:36:00-06:00",
+// "2026-11-19T15:36:00Z", "2026-11-19T15:36:00.123456Z" (fraction to the ns,
+// further digits ignored). Fields have their fixed widths; anything else,
+// including an impossible date or time, is rejected.
 inline bool parse_iso(const char* s, std::int64_t& out) {
-  int Y, M, D, h, m, sec, used = 0;
-  if (std::sscanf(s, "%4d-%2d-%2dT%2d:%2d:%2d%n", &Y, &M, &D, &h, &m, &sec, &used) < 6) return false;
-  const char* p = s + used;
+  if (std::strlen(s) < 20 || s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':' || s[16] != ':') return false;
+  const int Y = fixed_digits(s, 4), M = fixed_digits(s + 5, 2), D = fixed_digits(s + 8, 2);
+  const int h = fixed_digits(s + 11, 2), m = fixed_digits(s + 14, 2), sec = fixed_digits(s + 17, 2);
+  if (Y < 0 || !valid_civil(Y, M, D, h, m, sec)) return false;
+  const char* p = s + 19;
   std::int64_t frac_ns = 0;
   if (*p == '.') {
     ++p;
+    if (*p < '0' || *p > '9') return false;
     std::int64_t scale = 100'000'000;
     while (*p >= '0' && *p <= '9') {
       frac_ns += (*p - '0') * scale;
@@ -46,15 +71,13 @@ inline bool parse_iso(const char* s, std::int64_t& out) {
       ++p;
     }
   }
-  char rest[16] = {};
-  std::snprintf(rest, sizeof rest, "%s", p);
   std::int64_t off_s = 0;
-  if (std::strcmp(rest, "Z") == 0) {
+  if (std::strcmp(p, "Z") == 0) {
     off_s = 0;
-  } else if ((rest[0] == '+' || rest[0] == '-') && std::strlen(rest) == 6 && rest[3] == ':') {
-    const int oh = (rest[1] - '0') * 10 + (rest[2] - '0');
-    const int om = (rest[4] - '0') * 10 + (rest[5] - '0');
-    off_s = (oh * 3600 + om * 60) * (rest[0] == '-' ? -1 : 1);
+  } else if ((p[0] == '+' || p[0] == '-') && std::strlen(p) == 6 && p[3] == ':') {
+    const int oh = fixed_digits(p + 1, 2), om = fixed_digits(p + 4, 2);
+    if (oh < 0 || oh > 23 || om < 0 || om > 59) return false;
+    off_s = (oh * 3600 + om * 60) * (p[0] == '-' ? -1 : 1);
   } else {
     return false;
   }
@@ -66,12 +89,10 @@ inline bool parse_iso(const char* s, std::int64_t& out) {
 inline bool parse_filename_time(const std::string& path, double offset_h, std::int64_t& out) {
   const std::string name = std::filesystem::path(path).filename().string();
   if (name.size() < 14) return false;
-  for (int i = 0; i < 14; ++i) {
-    if (name[static_cast<std::size_t>(i)] < '0' || name[static_cast<std::size_t>(i)] > '9') return false;
-  }
-  auto n = [&](int a, int len) { return std::stoi(name.substr(static_cast<std::size_t>(a), static_cast<std::size_t>(len))); };
-  const int Y = n(0, 4), M = n(4, 2), D = n(6, 2), h = n(8, 2), m = n(10, 2), s = n(12, 2);
-  if (M < 1 || M > 12 || D < 1 || D > 31 || h > 23 || m > 59 || s > 60) return false;
+  const char* c = name.c_str();
+  const int Y = fixed_digits(c, 4), M = fixed_digits(c + 4, 2), D = fixed_digits(c + 6, 2);
+  const int h = fixed_digits(c + 8, 2), m = fixed_digits(c + 10, 2), s = fixed_digits(c + 12, 2);
+  if (Y < 0 || !valid_civil(Y, M, D, h, m, s)) return false;
   out = civil_to_ns(Y, M, D, h, m, s) - static_cast<std::int64_t>(std::llround(offset_h * 3600.0)) * 1'000'000'000LL;
   return true;
 }
