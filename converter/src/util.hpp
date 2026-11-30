@@ -145,4 +145,30 @@ inline std::string trim_callsign(const char cs[8]) {
   return s;
 }
 
+// `s` as the body of a JSON string: quotes, backslashes and control characters
+// escaped; other bytes (UTF-8) passed through.
+inline std::string json_escape(const std::string& s) {
+  std::string o;
+  o.reserve(s.size());
+  for (const char ch : s) {
+    const auto c = static_cast<unsigned char>(ch);
+    switch (c) {
+      case '"': o += "\\\""; break;
+      case '\\': o += "\\\\"; break;
+      case '\n': o += "\\n"; break;
+      case '\r': o += "\\r"; break;
+      case '\t': o += "\\t"; break;
+      default:
+        if (c < 0x20) {
+          char b[8];
+          std::snprintf(b, sizeof b, "\\u%04x", c);
+          o += b;
+        } else {
+          o += ch;
+        }
+    }
+  }
+  return o;
+}
+
 }  // namespace b2p

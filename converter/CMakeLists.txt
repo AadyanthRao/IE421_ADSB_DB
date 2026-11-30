@@ -31,10 +31,10 @@ endif()
 # AddressSanitizer + UndefinedBehaviorSanitizer for robustness runs. Use a
 # separate build directory:
 #   cmake -S converter -B converter/build-asan -DADSB_SANITIZE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
-option(ADSB_SANITIZE "Build with -fsanitize=address,undefined" OFF)
+option(ADSB_SANITIZE "Build with -fsanitize=address,undefined (+ float-cast-overflow, which GCC leaves out of undefined)" OFF)
 if(ADSB_SANITIZE)
-  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
-  add_link_options(-fsanitize=address,undefined)
+  add_compile_options(-fsanitize=address,undefined,float-cast-overflow -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
+  add_link_options(-fsanitize=address,undefined,float-cast-overflow)
 endif()
 
 # Arrow + Parquet C++. Either an installed Arrow (find_package), or the C++

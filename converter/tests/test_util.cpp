@@ -139,6 +139,16 @@ void test_distance_nm() {
   CHECK_NEAR(distance_nm({41.9786, -87.9048}, {40.0392, -88.2781}), 117.66, 0.01);
 }
 
+void test_json_escape() {
+  using b2p::json_escape;
+  CHECK(json_escape("plain/path_1.dat") == "plain/path_1.dat");
+  CHECK(json_escape("a\"b") == "a\\\"b");
+  CHECK(json_escape("C:\\x") == "C:\\\\x");
+  CHECK(json_escape("a\nb\tc") == "a\\nb\\tc");
+  CHECK(json_escape(std::string("\x01", 1)) == "\\u0001");
+  CHECK(json_escape("caf\xc3\xa9") == "caf\xc3\xa9");  // UTF-8 passes through
+}
+
 }  // namespace
 
 int main() {
@@ -148,6 +158,7 @@ int main() {
   test_iso_utc();
   test_formatting();
   test_distance_nm();
+  test_json_escape();
   std::printf("%d checks, %d failed\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }
