@@ -1,0 +1,6 @@
+[submodule "external/IE421-G19-ADSB"]
+	path = external/IE421-G19-ADSB
+	url = https://github.com/ryan-air/IE421-G19-ADSB.git
+[submodule "external/dump1090-fa"]
+	path = external/dump1090-fa
+	url = https://github.com/flightaware/dump1090.git

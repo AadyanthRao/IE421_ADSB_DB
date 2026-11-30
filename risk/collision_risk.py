@@ -100,9 +100,10 @@ def load_tracks(pqdir: str, t_from: pd.Timestamp, t_until: pd.Timestamp):
     pos = pos.dropna(subset=["lat", "lon", "alt_ft"]).merge(msgs, on="msg_id")
     pos = pos.astype({"alt_ft": "float64"})
     vel = ds.dataset(os.path.join(pqdir, "velocity.parquet")).to_table(
-        columns=["msg_id", "gs_kt", "track_deg", "vrate_fpm"], filter=rng).to_pandas()
+        columns=["msg_id", "gs_kt", "track_deg", "vrate_fpm", "gnss_baro_diff_ft"], filter=rng).to_pandas()
     vel = vel.dropna(subset=["gs_kt", "track_deg"]).merge(msgs, on="msg_id")
-    vel = vel.astype({"gs_kt": "float64", "track_deg": "float64", "vrate_fpm": "float64"})
+    vel = vel.astype({"gs_kt": "float64", "track_deg": "float64", "vrate_fpm": "float64",
+                      "gnss_baro_diff_ft": "float64"})
     vel["vrate_fpm"] = vel["vrate_fpm"].fillna(0.0)
     return pos, vel
 
@@ -111,15 +112,19 @@ def load_tracks(pqdir: str, t_from: pd.Timestamp, t_until: pd.Timestamp):
 # State on a time grid
 # ---------------------------------------------------------------------------
 
-def states_on_grid(pos: pd.DataFrame, vel: pd.DataFrame, step_s: float, max_age_s: float) -> pd.DataFrame:
+def states_on_grid(pos: pd.DataFrame, vel: pd.DataFrame, step_s: float, max_age_s: float,
+                   grid: pd.DatetimeIndex | None = None) -> pd.DataFrame:
     """One row per (grid time, aircraft) with the latest position and velocity
-    no older than max_age_s. Aircraft without a recent velocity report get one
-    from successive positions."""
+    no older than max_age_s, dead-reckoned to the grid time. Aircraft without
+    a recent velocity report get one from successive positions. `grid`
+    overrides the regular step_s grid (e.g. camera frame times)."""
     if pos.empty:
         return pd.DataFrame()
-    t0 = pos.t.min().floor(f"{int(step_s)}s")
-    t1 = pos.t.max()
-    grid = pd.date_range(t0, t1, freq=pd.Timedelta(seconds=step_s))
+    if grid is None:
+        t0 = pos.t.min().floor(f"{int(step_s)}s")
+        t1 = pos.t.max()
+        grid = pd.date_range(t0, t1, freq=pd.Timedelta(seconds=step_s))
+    grid = pd.DatetimeIndex(grid).as_unit("ns").sort_values().unique()
     span = pos.groupby("icao").t.agg(["min", "max"])
     rows = []
     for icao, (a, b) in span.iterrows():

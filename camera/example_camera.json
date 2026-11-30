@@ -1,0 +1,14 @@
+{
+  "name": "example_window",
+  "lat": 41.5521,
+  "lon": -88.0628,
+  "height_m": 166.0,
+  "yaw_deg": 345.0,
+  "pitch_deg": 10.0,
+  "roll_deg": 0.0,
+  "width_px": 1920,
+  "height_px": 1080,
+  "hfov_deg": 30.0,
+  "k1": 0.0,
+  "k2": 0.0
+}

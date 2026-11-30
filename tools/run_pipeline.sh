@@ -10,7 +10,8 @@
 #
 # Environment: ADSB_DSN (default postgresql://postgres@localhost/postgres)
 #              LOAD_ARGS (extra loader options, e.g. "--exclude-df 0,4,11,16")
-#              G19_CORE (default ../IE421-G19-ADSB/core next to this project)
+#              G19_CORE (default: the external/IE421-G19-ADSB submodule, else
+#                        ../IE421-G19-ADSB/core next to this project)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,7 +20,13 @@ NAME="$(basename "$IN")"; NAME="${NAME%%.*}"
 OUT="${2:-$PWD/out_$NAME}"
 [[ "${2:-}" == "--no-db" ]] && OUT="$PWD/out_$NAME"
 NO_DB=0; for a in "$@"; do [[ "$a" == "--no-db" ]] && NO_DB=1; done
-G19_CORE="${G19_CORE:-$HERE/../IE421-G19-ADSB/core}"
+if [[ -z "${G19_CORE:-}" ]]; then
+  if [[ -f "$HERE/external/IE421-G19-ADSB/core/include/adsb/modes/decoder.hpp" ]]; then
+    G19_CORE="$HERE/external/IE421-G19-ADSB/core"      # git submodule
+  else
+    G19_CORE="$HERE/../IE421-G19-ADSB/core"            # clone next to this project
+  fi
+fi
 DSN="${ADSB_DSN:-postgresql://postgres@localhost/postgres}"
 
 echo "== build beast2parquet"

@@ -8,3 +8,4 @@ Columns: risk = probability of coming within the volume; kind = encounter / sust
 t = moment of highest risk (UTC); t_cpa_s, d_cpa_nm, dz_cpa_ft = predicted closest approach;
 min_range_nm, dz_at_min_range_ft = closest the pair actually came in the recorded tracks;
 time_inside_s = seconds the pair spent inside the volume.
+- encounters_first26h.html     the top 15 encounters from that ranking, viewable offline (open in any browser)

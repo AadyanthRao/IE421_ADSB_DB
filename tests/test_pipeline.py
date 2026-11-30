@@ -62,19 +62,6 @@ def test_risk_more_uncertain_further_ahead():
 
 # ---------------------------------------------------------------- end to end
 
-@pytest.fixture(scope="module")
-def encounter(tmp_path_factory):
-    exe = os.path.join(BUILD, "make_encounter")
-    b2p = os.path.join(BUILD, "beast2parquet")
-    if not (os.path.exists(exe) and os.path.exists(b2p)):
-        pytest.skip("build converter/ first")
-    d = tmp_path_factory.mktemp("enc")
-    subprocess.run([exe, str(d / "enc.beast"), str(d / "truth.csv")], check=True)
-    r = subprocess.run([b2p, str(d / "enc.beast"), "-o", str(d / "pq"), "--start", "2026-11-19T15:36:00Z",
-                        "--receiver", "40.04,-88.28"], check=True, capture_output=True, text=True)
-    return d, r.stdout
-
-
 def test_counts(encounter):
     d, out = encounter
     m = pq.read_table(d / "pq" / "messages.parquet").to_pandas()

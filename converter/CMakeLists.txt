@@ -3,14 +3,22 @@ project(ie421_adsb_db LANGUAGES CXX)
 
 # beast2parquet builds a handful of IE 421 Group 19's decoder sources directly
 # (github.com/ryan-air/IE421-G19-ADSB, core/), so their whole pipeline (io_uring,
-# AF_XDP, librtlsdr...) is not needed. Point G19_CORE at that repo's core/
-# directory; the default is the clone next to this project.
-set(G19_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../../IE421-G19-ADSB/core" CACHE PATH
-    "Path to IE421-G19-ADSB/core")
+# AF_XDP, librtlsdr...) is not needed. Their repo is a git submodule at
+# external/IE421-G19-ADSB (git clone --recursive, or git submodule update --init);
+# a clone next to this project also works, or pass -DG19_CORE=<path>/core.
+set(_g19_submodule "${CMAKE_CURRENT_SOURCE_DIR}/../external/IE421-G19-ADSB/core")
+set(_g19_sibling "${CMAKE_CURRENT_SOURCE_DIR}/../../IE421-G19-ADSB/core")
+if(EXISTS "${_g19_submodule}/include/adsb/modes/decoder.hpp")
+  set(_g19_default "${_g19_submodule}")
+else()
+  set(_g19_default "${_g19_sibling}")
+endif()
+set(G19_CORE "${_g19_default}" CACHE PATH "Path to IE421-G19-ADSB/core")
 if(NOT EXISTS "${G19_CORE}/include/adsb/modes/decoder.hpp")
   message(FATAL_ERROR "G19_CORE=${G19_CORE} does not contain include/adsb/modes/decoder.hpp.\n"
-                      "Clone https://github.com/ryan-air/IE421-G19-ADSB and pass -DG19_CORE=<clone>/core")
+                      "Run: git submodule update --init   (or pass -DG19_CORE=<IE421-G19-ADSB clone>/core)")
 endif()
+message(STATUS "Group 19 decoder: ${G19_CORE}")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

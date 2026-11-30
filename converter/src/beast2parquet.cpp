@@ -77,7 +77,7 @@ struct Options {
                "                       '-' reads stdin:  tar -xOjf capture.tar.bz2 | beast2parquet - ...\n"
                "  -o, --out DIR        output directory (created); one .parquet file per table\n"
                "  --start TIME         UTC time of the first frame, ISO 8601 with a zone, e.g.\n"
-               "                       2026-11-19T09:36:00-06:00 or 2026-11-19T15:36:00Z.\n"
+               "                       2026-11-19T09:36:00-06:00 or 2026-11-19T15:36:00.25Z.\n"
                "                       Default: read YYYYMMDDhhmmss from the input file name as\n"
                "                       local time at --utc-offset; with neither, times count from\n"
                "                       1970-01-01 (i.e. seconds since the first frame).\n"
@@ -114,11 +114,23 @@ std::int64_t civil_to_ns(int Y, int M, int D, int h, int m, int s) {
   return ((days * 86400) + h * 3600 + m * 60 + s) * 1'000'000'000LL;
 }
 
-// "2026-11-19T09:36:00-06:00", "2026-11-19T15:36:00Z" (fractional seconds not accepted).
+// "2026-11-19T09:36:00-06:00", "2026-11-19T15:36:00Z", "2026-11-19T15:36:00.123456Z".
 bool parse_iso(const char* s, std::int64_t& out) {
-  int Y, M, D, h, m, sec;
+  int Y, M, D, h, m, sec, used = 0;
+  if (std::sscanf(s, "%4d-%2d-%2dT%2d:%2d:%2d%n", &Y, &M, &D, &h, &m, &sec, &used) < 6) return false;
+  const char* p = s + used;
+  std::int64_t frac_ns = 0;
+  if (*p == '.') {
+    ++p;
+    std::int64_t scale = 100'000'000;
+    while (*p >= '0' && *p <= '9') {
+      frac_ns += (*p - '0') * scale;
+      scale /= 10;
+      ++p;
+    }
+  }
   char rest[16] = {};
-  if (std::sscanf(s, "%4d-%2d-%2dT%2d:%2d:%2d%15s", &Y, &M, &D, &h, &m, &sec, rest) < 7) return false;
+  std::snprintf(rest, sizeof rest, "%s", p);
   std::int64_t off_s = 0;
   if (std::strcmp(rest, "Z") == 0) {
     off_s = 0;
@@ -129,7 +141,7 @@ bool parse_iso(const char* s, std::int64_t& out) {
   } else {
     return false;
   }
-  out = civil_to_ns(Y, M, D, h, m, sec) - off_s * 1'000'000'000LL;
+  out = civil_to_ns(Y, M, D, h, m, sec) + frac_ns - off_s * 1'000'000'000LL;
   return true;
 }
 

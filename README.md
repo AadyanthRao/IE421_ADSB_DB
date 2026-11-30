@@ -6,7 +6,7 @@ Turns the professor's raw ADS-B capture (`20261119093600_beast_binary.tar.bz2`) 
 2. **A normalized PostgreSQL schema** with a loader (`db/`).
 3. **A ranked list of the aircraft pairs most at risk of colliding** (`risk/`).
 
-> **Credit.** The Beast framing, the 12 MHz counter handling and the Mode S / ADS-B decoder (including the even/odd position math) are **IE 421 Group 19's**, from [github.com/ryan-air/IE421-G19-ADSB](https://github.com/ryan-air/IE421-G19-ADSB) (`core/`). `beast2parquet` compiles four of their source files (`crc24`, `altitude`, `cpr`, `decoder`) and their header-only `BeastImporter`. The test generator also uses their `encoder.cpp`. Everything else here is ours: per-aircraft position resolution, Address/Parity filtering, the Parquet and Postgres schemas, the loader and the collision-risk model.
+> **Credit.** The Beast framing, the 12 MHz counter handling and the Mode S / ADS-B decoder (including the even/odd position math) are **IE 421 Group 19's**, from [github.com/ryan-air/IE421-G19-ADSB](https://github.com/ryan-air/IE421-G19-ADSB) (`core/`). `beast2parquet` compiles four of their source files (`crc24`, `altitude`, `cpr`, `decoder`) and their header-only `BeastImporter`. The test generator also uses their `encoder.cpp`. Everything else here is ours: per-aircraft position resolution, Address/Parity filtering, the Parquet and Postgres schemas, the loader and the collision-risk model. Their repo is a git submodule (`external/IE421-G19-ADSB`), pinned to the commit we tested against. FlightAware's [dump1090-fa](https://github.com/flightaware/dump1090) is a second submodule (`external/dump1090-fa`). It isn't built; it's a reference decoder for cross-checking.
 
 ## Results on the real capture
 
@@ -32,15 +32,24 @@ We tested on the first 380 MB of the compressed archive. That decompresses to 75
 ## Layout
 
 ```
+external/             git submodules: IE421-G19-ADSB (decoder we build against), dump1090-fa (reference)
 converter/            C++: beast2parquet (+ make_encounter, a scripted test capture)
 db/schema.sql         normalized schema (tables, enums, views)
 db/post_load.sql      foreign keys, BRIN + B-tree indexes, ANALYZE (run after bulk load)
 db/load_parquet.py    Parquet directory -> PostgreSQL via COPY
 db/queries.sql        example queries (tracks, traffic per hour, emergencies, ...)
 risk/collision_risk.py  closest-point-of-approach risk ranking over the tracks
-tools/run_pipeline.sh   build + convert + rank + load, end to end
+camera/camera_model.py  camera geometry: WGS-84 -> ECEF -> ENU -> pixel, pixel rays, two-camera triangulation
+camera/camera_check.py  survey / predict / calibrate / verify: check ADS-B against window cameras
+camera/example_camera.json  camera description to copy and edit
+live/pi_ingest.py       pull the Pi's live Beast feed: hourly archive -> Parquet -> Postgres
+live/TRANSFER_OPTIONS.md  Pi -> computer transfer options compared, with measured data rates
+tools/run_pipeline.sh   build + convert + load + rank, end to end
 tools/compare_pymodes.py  field-by-field check against the professor's pyModeS script
-tests/test_pipeline.py    unit + end-to-end tests (scripted near miss with known answer)
+tools/encounter_map.py  self-contained HTML viewer of the top-ranked encounters
+tools/fake_pi.py        serve a recorded capture on TCP like the Pi does (for testing live ingest)
+tests/                  16 tests: decoding vs. truth, ranking, camera geometry / calibration /
+                        verification / triangulation, live ingest without loss
 ```
 
 ## The schema (one primary key, one table per message type)
@@ -80,13 +89,21 @@ Group 19's decoder uses GCC/Clang features (`__int128`), so build it in **WSL** 
 
 Each new Ubuntu window afterwards: `source ~/adsb-venv/bin/activate && sudo service postgresql start`.
 
+### Get the code
+
+```bash
+git clone --recursive <repo URL> IE421_ADSB_DB
+cd IE421_ADSB_DB
+```
+
 ### Build and test
 
 ```bash
 cd /mnt/c/Users/aadya/Downloads/Academics/MSAE/IE421/Playground_11292026/IE421_ADSB_DB
-cmake -S converter -B converter/build -DG19_CORE=../IE421-G19-ADSB/core
+git submodule update --init        # fetches external/ (skip if you cloned with --recursive)
+cmake -S converter -B converter/build
 cmake --build converter/build -j
-python3 -m pytest -q tests          # 8 passed
+python3 -m pytest -q tests          # 16 passed
 ```
 
 `converter/build` must be created inside WSL. If CMake can't find pyarrow, activate the venv first, or add `-DPython3_EXECUTABLE=$(which python3)`.
@@ -144,8 +161,58 @@ Pairs that stay inside the volume for more than 60 s are labelled `sustained` (f
 
 All thresholds and uncertainties are command-line options (`--radius-nm`, `--vertical-ft`, `--horizon`, `--sigma-*`).
 
+## Checking ADS-B against cameras (`camera/`)
+
+Describe each camera in a JSON file (copy `camera/example_camera.json`): where the lens is, which way it points, the image size and the field of view. Then:
+
+```bash
+# Before mounting: which directions from this spot see the most aircraft big enough to show up
+python3 camera/camera_check.py survey ~/out_full --camera cam.json
+
+# Where each aircraft should appear in the image, frame by frame (to label footage)
+python3 camera/camera_check.py predict ~/out_full --camera cam.json --from 2026-11-20T18:00Z --until 2026-11-20T18:10Z -o pred.csv
+
+# Fix the camera's pointing from a few aircraft you identified by hand (matches.csv: t,icao_hex,u,v)
+python3 camera/camera_check.py calibrate ~/out_full --camera cam.json --matches matches.csv -o cam_cal.json
+
+# Compare detections from footage (det.csv: t,u,v) with ADS-B: matched / unidentified / missing
+python3 camera/camera_check.py verify ~/out_full --camera cam_cal.json --detections det.csv -o report.csv
+```
+
+`verify` gives three results:
+
+- **Matched:** the error is converted from pixels to metres at the aircraft's range.
+- **Unidentified:** seen by the camera with no ADS-B. That's an aircraft not broadcasting, or something that isn't an aircraft.
+- **Missing:** ADS-B says it should be in view and big enough to see, but nothing was detected. That's cloud or an obstruction, or a false ADS-B report.
+
+**Heights:** ADS-B altitude is barometric. Where the aircraft reports its GNSS-minus-baro difference, it's added to get true height. Otherwise pass the local altimeter setting with `--qnh`.
+
+**Two cameras:** `camera_model.triangulate` turns two cameras' sightings of the same aircraft into a position that doesn't depend on ADS-B at all.
+
+Not built yet: finding aircraft in the images. Any detector that writes `t,u,v` rows plugs in.
+
+## Live data from the Pi (`live/`)
+
+```bash
+python3 live/pi_ingest.py --host raspberrypi.local --out ~/adsb_live --dsn postgresql:///adsb --exclude-df 0,4,11,16
+```
+
+It connects to the Pi's Beast feed (port 30005, already served by dump1090/readsb). Each hour it archives the raw bytes, converts them, and appends them to Postgres, continuing msg_id across hours and restarts.
+
+To try it without the Pi, run `python3 tools/fake_pi.py capture.dat --speed 60` in one window and point `--host localhost` at it. `live/TRANSFER_OPTIONS.md` compares this with the alternatives. The short version: the feed averages 8 KB/s, so bandwidth is never the issue, but losing data and clock sync are.
+
+## Encounter viewer
+
+```bash
+python3 tools/encounter_map.py ~/out_full --top 15 -o encounters.html
+```
+
+This makes one offline HTML page. It lists the top-ranked encounters and shows a plan view and an altitude profile for each, with a slider that moves both aircraft together.
+
 ## Known limits and next steps
 
 - **Untested on the full archive.** It was only run on the first 380 MB. The converter streams, so size isn't a concern, but run `tools/run_pipeline.sh` on the full file to get the whole picture.
 - **The start time is assumed from the file name.** `20261119093600` is read as US Central (UTC−6), which matches Group 19's reading of the same capture. If the Pi logs in UTC, pass `--start 2026-11-19T09:36:00Z`.
-- **Next pieces:** camera cross-checks (project `positions` into each camera view) and the Pi → computer transfer. Both can read from the same `positions` view.
+- **Next pieces:**
+  - an aircraft detector for the camera footage, which feeds `camera_check.py verify`;
+  - the real camera positions and the Pi's address, to replace the example values.
