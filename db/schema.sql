@@ -14,12 +14,24 @@
 --     bulk loading, which is several times faster than loading into indexed
 --     tables.
 --
+-- This file is the readable reference for the current schema. Databases are
+-- built and upgraded by the numbered files in db/migrations/ (applied by
+-- db/migrate.py, or load_parquet.py --init); tests/test_db.py checks that the
+-- migrations produce exactly the tables, columns and types defined here.
+--
 -- Units: altitudes in feet, speeds in knots, vertical rates in ft/min, angles
 -- in degrees, times in UTC. Squawks are the four octal digits as an integer
 -- (7700 means squawk 7700).
 
 CREATE SCHEMA IF NOT EXISTS adsb;
 SET search_path = adsb, public;
+
+-- Applied migrations (db/migrations/NNNN_name.sql), maintained by db/migrate.py.
+CREATE TABLE IF NOT EXISTS schema_version (
+  version    integer     PRIMARY KEY,
+  name       text        NOT NULL,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
 
 DO $$ BEGIN
   -- how a CPR position became latitude / longitude:
@@ -57,6 +69,28 @@ CREATE TABLE IF NOT EXISTS aircraft (
   adsb_version smallint,                           -- 0 DO-260, 1 DO-260A, 2 DO-260B
   non_icao     boolean     NOT NULL                -- DF18 anonymous / non-ICAO address
 );
+
+-- Each capture's own aircraft rows (its aircraft.parquet). aircraft holds the
+-- totals over all captures; the loader rebuilds them from here when a capture
+-- is replaced (non_icao, and counts under --exclude-df, are not derivable from
+-- messages).
+CREATE TABLE IF NOT EXISTS capture_aircraft (
+  capture_id   smallint    NOT NULL REFERENCES capture (capture_id) ON DELETE CASCADE,
+  icao         integer     NOT NULL REFERENCES aircraft (icao) DEFERRABLE INITIALLY DEFERRED,
+  icao_hex     char(6)     NOT NULL,
+  first_seen   timestamptz NOT NULL,
+  last_seen    timestamptz NOT NULL,
+  n_messages   bigint      NOT NULL,
+  n_positions  bigint      NOT NULL,
+  callsign     varchar(8),
+  category     char(2),
+  adsb_version smallint,
+  non_icao     boolean     NOT NULL,
+  PRIMARY KEY (capture_id, icao)
+);
+-- (the aircraft key is checked at commit: the loader writes a capture's
+-- summaries first and then rebuilds the aircraft rows from them)
+CREATE INDEX IF NOT EXISTS capture_aircraft_icao ON capture_aircraft (icao);
 
 -- Every frame kept (CRC-valid, or Address/Parity from a confirmed aircraft).
 -- Not stored because they follow from df:
