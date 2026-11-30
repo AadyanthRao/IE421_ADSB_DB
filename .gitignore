@@ -1,0 +1,5 @@
+converter/build/
+__pycache__/
+*.parquet
+out*/
+.pytest_cache/

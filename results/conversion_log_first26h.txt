@@ -1,0 +1,10 @@
+beast2parquet: start time 2026-11-19T15:36:00Z from the file name (UTC offset -6 h)
+beast2parquet: receiver position estimated as 41.552, -88.063 (median of 500 airborne fixes)
+input: 0.752 GB, 41035978 Beast frames (0 Mode A/C, 27827618 short, 13208360 long, 0 status skipped), 26.56 h of traffic
+parser: 0 truncated, 0 bad type, 0 bytes skipped; counter: 0 wraps, 0 resets, 0 out of order
+decode: 41029812 messages written, 0 bad CRC, 0 bad length, 0 unknown DF, 6166 Address/Parity from unconfirmed aircraft dropped
+positions: airborne 4381972 (4150256 global, 204800 local, 26916 unresolved, 253 rejected by speed check); surface 543808 (540543 located)
+receiver: 41.5521, -88.0628 (estimated)
+msg_id range: 1..41029812 (next capture: --id-offset 41029812)
+tables: messages=41029812 identification=531193 airborne_position=4381972 surface_position=543808 velocity=4318206 altitude_reply=17774068 identity_reply=38817 all_call=10423132 emergency_status=516891 operational_status=1015155 target_state=1476380 comm_b=39461 mode_ac=0 aircraft=5148
+wrote 362.0 MB of Parquet to /tmp/pqlog in 26.4 s (28 MB/s input)

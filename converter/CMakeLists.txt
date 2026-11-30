@@ -1,0 +1,66 @@
+cmake_minimum_required(VERSION 3.20)
+project(ie421_adsb_db LANGUAGES CXX)
+
+# beast2parquet builds a handful of IE 421 Group 19's decoder sources directly
+# (github.com/ryan-air/IE421-G19-ADSB, core/), so their whole pipeline (io_uring,
+# AF_XDP, librtlsdr...) is not needed. Point G19_CORE at that repo's core/
+# directory; the default is the clone next to this project.
+set(G19_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../../IE421-G19-ADSB/core" CACHE PATH
+    "Path to IE421-G19-ADSB/core")
+if(NOT EXISTS "${G19_CORE}/include/adsb/modes/decoder.hpp")
+  message(FATAL_ERROR "G19_CORE=${G19_CORE} does not contain include/adsb/modes/decoder.hpp.\n"
+                      "Clone https://github.com/ryan-air/IE421-G19-ADSB and pass -DG19_CORE=<clone>/core")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+# Arrow + Parquet C++. Either an installed Arrow (find_package), or the C++
+# libraries that ship inside the `pyarrow` wheel (pip install pyarrow), which
+# is the easy route on WSL / Linux without a system Arrow package.
+find_package(Arrow CONFIG QUIET)
+find_package(Parquet CONFIG QUIET)
+if(Arrow_FOUND AND Parquet_FOUND)
+  message(STATUS "Using installed Arrow ${Arrow_VERSION}")
+  set(ARROW_LIBS Parquet::parquet_shared Arrow::arrow_shared)
+else()
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  execute_process(
+    COMMAND "${Python3_EXECUTABLE}" -c
+      "import pyarrow as pa; pa.create_library_symlinks(); print(pa.get_include()); print(pa.get_library_dirs()[0])"
+    OUTPUT_VARIABLE PA_OUT RESULT_VARIABLE PA_RES OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(NOT PA_RES EQUAL 0)
+    message(FATAL_ERROR "Arrow C++ not found and `import pyarrow` failed. Run: pip install pyarrow")
+  endif()
+  string(REPLACE "\n" ";" PA_LIST "${PA_OUT}")
+  list(GET PA_LIST 0 PYARROW_INCLUDE)
+  list(GET PA_LIST 1 PYARROW_LIBDIR)
+  message(STATUS "Using Arrow C++ from pyarrow: ${PYARROW_LIBDIR}")
+  add_library(arrow_pa INTERFACE)
+  target_include_directories(arrow_pa SYSTEM INTERFACE "${PYARROW_INCLUDE}")
+  target_link_directories(arrow_pa INTERFACE "${PYARROW_LIBDIR}")
+  target_link_libraries(arrow_pa INTERFACE parquet arrow)
+  set(ARROW_LIBS arrow_pa)
+  set(CMAKE_BUILD_RPATH "${PYARROW_LIBDIR}")
+  set(CMAKE_INSTALL_RPATH "${PYARROW_LIBDIR}")
+endif()
+
+add_library(g19_modes STATIC
+  ${G19_CORE}/src/modes/crc24.cpp
+  ${G19_CORE}/src/modes/altitude.cpp
+  ${G19_CORE}/src/modes/cpr.cpp
+  ${G19_CORE}/src/modes/decoder.cpp)
+target_include_directories(g19_modes PUBLIC ${G19_CORE}/include)
+
+add_executable(beast2parquet src/beast2parquet.cpp)
+target_link_libraries(beast2parquet PRIVATE g19_modes ${ARROW_LIBS})
+
+add_executable(make_encounter tests/make_encounter.cpp ${G19_CORE}/src/modes/encoder.cpp)
+target_link_libraries(make_encounter PRIVATE g19_modes)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(beast2parquet PRIVATE -Wall -Wextra)
+endif()

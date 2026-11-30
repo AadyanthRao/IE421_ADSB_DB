@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""Rank pairs of aircraft by collision risk, from beast2parquet output.
+
+    python3 risk/collision_risk.py PARQUET_DIR [-o OUT_PREFIX] [--top 20]
+            [--step 5] [--horizon 300] [--radius-nm 1.0] [--vertical-ft 1000]
+            [--from 2026-11-19T16:00Z --until 2026-11-19T17:00Z]
+
+What it does, every --step seconds of the recording:
+  1. Takes each aircraft's latest position (no older than --max-age s) and
+     latest velocity (ground speed, track, vertical rate).
+  2. Finds pairs within --search-nm horizontally and --search-ft vertically.
+  3. Projects both aircraft forward in straight lines and finds the closest
+     point of approach (CPA) within --horizon seconds: time to CPA,
+     horizontal miss distance, vertical separation at that time.
+  4. Turns that into a probability that the pair comes within --radius-nm
+     horizontally AND --vertical-ft vertically, given that positions and
+     velocities are uncertain, and that uncertainty grows the further ahead
+     we look (an aircraft can turn or level off):
+        sigma_h(t)^2 = 2 (sigma_pos^2 + (sigma_vel * (t + age))^2)   [NM]
+        sigma_v(t)^2 = 2 (sigma_alt^2 + (sigma_vrate * t)^2)         [ft]
+        P = P(|horizontal miss| < R) * P(|vertical miss| < V)
+     (the horizontal part is a noncentral chi-square / Rice CDF, the
+     vertical part a difference of normal CDFs).
+  5. Keeps, for each pair, the moment of highest risk, plus the closest the
+     pair actually came in the recorded tracks (hindsight, no prediction).
+
+Outputs OUT_PREFIX_pairs.csv (one row per pair, ranked) and
+OUT_PREFIX_events.parquet (every pair x time step evaluated).
+
+Defaults are a deliberately wide "proximity" volume (1 NM / 1000 ft),
+because true near mid-air collisions (500 ft / 100 ft) essentially never
+appear in a day of normal traffic. Expect pairs on the same final approach
+to rank high: that is real proximity, and the reason terminal separation
+minima are smaller than en-route ones.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+import pyarrow as pa
+import pyarrow.dataset as ds
+import pyarrow.parquet as pq
+from scipy.spatial import cKDTree
+from scipy.stats import ncx2, norm
+
+NM_PER_DEG_LAT = 60.0
+FT_PER_NM = 6076.12
+
+
+# ---------------------------------------------------------------------------
+# Loading
+# ---------------------------------------------------------------------------
+
+def _ts(x: pd.Timestamp) -> pa.Scalar:
+    return pa.scalar(x.value, type=pa.timestamp("ns", "UTC"))
+
+
+def _utc(x) -> pd.Timestamp:
+    t = pd.Timestamp(x)
+    return t.tz_convert("UTC") if t.tzinfo else t.tz_localize("UTC")
+
+
+def time_span(pqdir: str):
+    """First and last message time, from the Parquet statistics (no data read)."""
+    f = pq.ParquetFile(os.path.join(pqdir, "messages.parquet"))
+    md, ti = f.metadata, f.schema_arrow.get_field_index("t")
+    stats = [md.row_group(g).column(ti).statistics for g in range(md.num_row_groups)]
+    return _utc(min(x.min for x in stats)), _utc(max(x.max for x in stats))
+
+
+def load_aircraft(pqdir: str) -> pd.DataFrame:
+    ac = pq.read_table(os.path.join(pqdir, "aircraft.parquet"),
+                       columns=["icao", "icao_hex", "callsign", "non_icao"]).to_pandas()
+    ac["icao"] = ac.icao.astype("int64")
+    return ac
+
+
+def load_tracks(pqdir: str, t_from: pd.Timestamp, t_until: pd.Timestamp):
+    """Positions and velocities in [t_from, t_until), joined with time and
+    address. Reads only the row groups that overlap the window: messages are
+    in time order and msg_id increases with time, so a time window is a
+    msg_id range in every table."""
+    mds = ds.dataset(os.path.join(pqdir, "messages.parquet"))
+    msgs = mds.to_table(columns=["msg_id", "t", "icao"],
+                        filter=(ds.field("t") >= _ts(t_from)) & (ds.field("t") < _ts(t_until))).to_pandas()
+    msgs = msgs.dropna(subset=["icao"])
+    if msgs.empty:
+        return pd.DataFrame(), pd.DataFrame()
+    msgs["icao"] = msgs.icao.astype("int64")
+    msgs["t"] = msgs.t.astype("datetime64[ns, UTC]")
+    lo, hi = int(msgs.msg_id.min()), int(msgs.msg_id.max())
+    rng = (ds.field("msg_id") >= pa.scalar(lo, pa.uint64())) & (ds.field("msg_id") <= pa.scalar(hi, pa.uint64()))
+    pos = ds.dataset(os.path.join(pqdir, "airborne_position.parquet")).to_table(
+        columns=["msg_id", "lat", "lon", "alt_ft"], filter=rng).to_pandas()
+    pos = pos.dropna(subset=["lat", "lon", "alt_ft"]).merge(msgs, on="msg_id")
+    pos = pos.astype({"alt_ft": "float64"})
+    vel = ds.dataset(os.path.join(pqdir, "velocity.parquet")).to_table(
+        columns=["msg_id", "gs_kt", "track_deg", "vrate_fpm"], filter=rng).to_pandas()
+    vel = vel.dropna(subset=["gs_kt", "track_deg"]).merge(msgs, on="msg_id")
+    vel = vel.astype({"gs_kt": "float64", "track_deg": "float64", "vrate_fpm": "float64"})
+    vel["vrate_fpm"] = vel["vrate_fpm"].fillna(0.0)
+    return pos, vel
+
+
+# ---------------------------------------------------------------------------
+# State on a time grid
+# ---------------------------------------------------------------------------
+
+def states_on_grid(pos: pd.DataFrame, vel: pd.DataFrame, step_s: float, max_age_s: float) -> pd.DataFrame:
+    """One row per (grid time, aircraft) with the latest position and velocity
+    no older than max_age_s. Aircraft without a recent velocity report get one
+    from successive positions."""
+    if pos.empty:
+        return pd.DataFrame()
+    t0 = pos.t.min().floor(f"{int(step_s)}s")
+    t1 = pos.t.max()
+    grid = pd.date_range(t0, t1, freq=pd.Timedelta(seconds=step_s))
+    span = pos.groupby("icao").t.agg(["min", "max"])
+    rows = []
+    for icao, (a, b) in span.iterrows():
+        g = grid[(grid >= a) & (grid <= b + pd.Timedelta(seconds=max_age_s))]
+        if len(g):
+            rows.append(pd.DataFrame({"tg": g, "icao": np.int64(icao)}))
+    if not rows:
+        return pd.DataFrame()
+    left = pd.concat(rows, ignore_index=True).sort_values("tg")
+    tol = pd.Timedelta(seconds=max_age_s)
+
+    p = pos.sort_values("t")[["t", "icao", "lat", "lon", "alt_ft"]].rename(columns={"t": "t_pos"})
+    st = pd.merge_asof(left, p, left_on="tg", right_on="t_pos", by="icao", direction="backward", tolerance=tol)
+    st = st.dropna(subset=["lat"])
+    v = vel.sort_values("t")[["t", "icao", "gs_kt", "track_deg", "vrate_fpm"]].rename(columns={"t": "t_vel"})
+    st = pd.merge_asof(st.sort_values("tg"), v, left_on="tg", right_on="t_vel", by="icao",
+                       direction="backward", tolerance=tol)
+
+    # Fallback velocity from the previous position fix (for aircraft that send
+    # positions but whose velocity messages were missed).
+    p2 = p.copy()
+    p2 = p2.sort_values(["icao", "t_pos"])
+    grp = p2.groupby("icao")
+    dt = grp.t_pos.diff().dt.total_seconds()
+    lat_r = np.radians(p2.lat)
+    dn = grp.lat.diff() * NM_PER_DEG_LAT
+    de = grp.lon.diff() * NM_PER_DEG_LAT * np.cos(lat_r)
+    ok = (dt > 0.5) & (dt < 30)
+    p2["d_gs"] = np.where(ok, np.hypot(dn, de) / dt * 3600, np.nan)
+    p2["d_trk"] = np.where(ok, np.degrees(np.arctan2(de, dn)) % 360, np.nan)
+    p2["d_vr"] = np.where(ok, grp.alt_ft.diff() / dt * 60, np.nan)
+    st = st.merge(p2[["icao", "t_pos", "d_gs", "d_trk", "d_vr"]].drop_duplicates(["icao", "t_pos"]),
+                  on=["icao", "t_pos"], how="left")
+    miss = st.gs_kt.isna()
+    st.loc[miss, "gs_kt"] = st.loc[miss, "d_gs"]
+    st.loc[miss, "track_deg"] = st.loc[miss, "d_trk"]
+    st.loc[miss, "vrate_fpm"] = st.loc[miss, "d_vr"]
+    st = st.dropna(subset=["gs_kt", "track_deg"])
+    st["vrate_fpm"] = st.vrate_fpm.fillna(0.0)
+    st["age_s"] = (st.tg - st.t_pos).dt.total_seconds()
+    # Dead-reckon each last fix forward to the grid time, so every aircraft in
+    # a time step is compared at the same instant.
+    trk = np.radians(st.track_deg)
+    hrs = st.age_s / 3600.0
+    st["lat"] = st.lat + st.gs_kt * np.cos(trk) * hrs / NM_PER_DEG_LAT
+    st["lon"] = st.lon + st.gs_kt * np.sin(trk) * hrs / (NM_PER_DEG_LAT * np.cos(np.radians(st.lat)))
+    st["alt_ft"] = st.alt_ft + st.vrate_fpm * st.age_s / 60.0
+    return st[["tg", "icao", "lat", "lon", "alt_ft", "gs_kt", "track_deg", "vrate_fpm", "age_s"]].reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------------
+# Pair geometry and risk
+# ---------------------------------------------------------------------------
+
+def cpa(rx, ry, vx, vy, dz, dvz, horizon_s):
+    """Closest point of approach for straight-line motion.
+    r in NM, v in kt, dz in ft, dvz in ft/min. Returns (t_cpa_s, d_cpa_nm, dz_cpa_ft)."""
+    vv = vx * vx + vy * vy
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t_h = np.where(vv > 1e-9, -(rx * vx + ry * vy) / vv, 0.0)  # hours
+    t_h = np.clip(t_h, 0.0, horizon_s / 3600.0)
+    d = np.hypot(rx + vx * t_h, ry + vy * t_h)
+    dz_c = dz + dvz * t_h * 60.0
+    return t_h * 3600.0, d, dz_c
+
+
+def risk_probability(d_cpa_nm, dz_cpa_ft, t_cpa_s, age_s, radius_nm, vertical_ft,
+                     sigma_pos_nm=0.05, sigma_vel_kt=15.0, sigma_alt_ft=50.0, sigma_vrate_fpm=400.0):
+    """P(horizontal miss < radius AND vertical miss < vertical) under Gaussian
+    position / velocity uncertainty that grows with look-ahead time."""
+    t = t_cpa_s + age_s
+    sig_h = np.sqrt(2.0 * (sigma_pos_nm ** 2 + (sigma_vel_kt * t / 3600.0) ** 2))
+    sig_v = np.sqrt(2.0 * (sigma_alt_ft ** 2 + (sigma_vrate_fpm * t_cpa_s / 60.0) ** 2))
+    p_h = ncx2.cdf((radius_nm / sig_h) ** 2, df=2, nc=(d_cpa_nm / sig_h) ** 2)
+    p_v = norm.cdf((vertical_ft - dz_cpa_ft) / sig_v) - norm.cdf((-vertical_ft - dz_cpa_ft) / sig_v)
+    return p_h * p_v
+
+
+def pair_events(st: pd.DataFrame, a: argparse.Namespace) -> pd.DataFrame:
+    out = []
+    for tg, g in st.groupby("tg", sort=True):
+        if len(g) < 2:
+            continue
+        lat0 = np.radians(g.lat.values.mean())
+        x = g.lon.values * NM_PER_DEG_LAT * np.cos(lat0)  # coarse grid for pair search
+        y = g.lat.values * NM_PER_DEG_LAT
+        tree = cKDTree(np.column_stack([x, y]))
+        pairs = tree.query_pairs(a.search_nm, output_type="ndarray")
+        if len(pairs) == 0:
+            continue
+        i, j = pairs[:, 0], pairs[:, 1]
+        alt = g.alt_ft.values
+        keep = np.abs(alt[i] - alt[j]) <= a.search_ft
+        i, j = i[keep], j[keep]
+        if len(i) == 0:
+            continue
+        lat, lon = g.lat.values, g.lon.values
+        # relative position of j from i, equirectangular at the pair's mean latitude
+        mlat = np.radians((lat[i] + lat[j]) / 2)
+        rx = (lon[j] - lon[i]) * NM_PER_DEG_LAT * np.cos(mlat)
+        ry = (lat[j] - lat[i]) * NM_PER_DEG_LAT
+        trk = np.radians(g.track_deg.values)
+        gs = g.gs_kt.values
+        vx_all, vy_all = gs * np.sin(trk), gs * np.cos(trk)
+        vx, vy = vx_all[j] - vx_all[i], vy_all[j] - vy_all[i]
+        dz = alt[j] - alt[i]
+        dvz = g.vrate_fpm.values[j] - g.vrate_fpm.values[i]
+        t_c, d_c, dz_c = cpa(rx, ry, vx, vy, dz, dvz, a.horizon)
+        age = np.maximum(g.age_s.values[i], g.age_s.values[j])
+        p = risk_probability(d_c, np.abs(dz_c), t_c, age, a.radius_nm, a.vertical_ft,
+                             a.sigma_pos_nm, a.sigma_vel_kt, a.sigma_alt_ft, a.sigma_vrate_fpm)
+        ic = g.icao.values
+        lo = np.minimum(ic[i], ic[j])
+        hi = np.maximum(ic[i], ic[j])
+        out.append(pd.DataFrame({
+            "t": tg, "icao1": lo, "icao2": hi,
+            "range_nm": np.hypot(rx, ry), "dz_now_ft": np.abs(dz),
+            "t_cpa_s": t_c, "d_cpa_nm": d_c, "dz_cpa_ft": np.abs(dz_c),
+            "risk": p,
+            "alt1_ft": np.where(ic[i] == lo, alt[i], alt[j]), "alt2_ft": np.where(ic[i] == lo, alt[j], alt[i]),
+            "lat": (lat[i] + lat[j]) / 2, "lon": (lon[i] + lon[j]) / 2,
+        }))
+    if not out:
+        return pd.DataFrame()
+    return pd.concat(out, ignore_index=True)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("parquet_dir")
+    ap.add_argument("-o", "--out", default=None, help="output prefix (default PARQUET_DIR/risk)")
+    ap.add_argument("--top", type=int, default=20)
+    ap.add_argument("--step", type=float, default=5.0, help="seconds between evaluations")
+    ap.add_argument("--max-age", type=float, default=20.0, help="max age of a position / velocity, s")
+    ap.add_argument("--horizon", type=float, default=300.0, help="look-ahead, s")
+    ap.add_argument("--radius-nm", type=float, default=1.0)
+    ap.add_argument("--vertical-ft", type=float, default=1000.0)
+    ap.add_argument("--search-nm", type=float, default=40.0, help="pair search radius (>= closing speed x horizon)")
+    ap.add_argument("--search-ft", type=float, default=6000.0)
+    ap.add_argument("--min-alt-ft", type=float, default=1500.0,
+                    help="ignore positions below this barometric altitude, MSL (not above ground: Chicago-area "
+                         "airports sit at 600-800 ft, so the default 1500 drops runway / taxi traffic)")
+    ap.add_argument("--include-non-icao", action="store_true",
+                    help="keep DF18 non-ICAO (TIS-B / ADS-R) targets; by default they are dropped")
+    ap.add_argument("--sustained-s", type=float, default=60.0,
+                    help="pairs inside the proximity volume longer than this are flagged 'sustained' "
+                         "(formation flight, same traffic pattern) rather than an encounter")
+    ap.add_argument("--sigma-pos-nm", type=float, default=0.05)
+    ap.add_argument("--sigma-vel-kt", type=float, default=15.0)
+    ap.add_argument("--sigma-alt-ft", type=float, default=50.0)
+    ap.add_argument("--sigma-vrate-fpm", type=float, default=400.0)
+    ap.add_argument("--chunk-hours", type=float, default=3.0,
+                    help="process the recording this many hours at a time (bounds memory; any length works)")
+    ap.add_argument("--from", dest="t_from", default=None, help="ISO time, e.g. 2026-11-19T16:00Z")
+    ap.add_argument("--until", dest="t_until", default=None)
+    a = ap.parse_args()
+
+    t_from = pd.Timestamp(a.t_from) if a.t_from else None
+    t_until = pd.Timestamp(a.t_until) if a.t_until else None
+    if t_from is not None and t_from.tzinfo is None:
+        t_from = t_from.tz_localize("UTC")
+    if t_until is not None and t_until.tzinfo is None:
+        t_until = t_until.tz_localize("UTC")
+
+    ac = load_aircraft(a.parquet_dir)
+    drop_icao = set() if a.include_non_icao else set(ac.icao[ac.non_icao])
+    span_lo, span_hi = time_span(a.parquet_dir)
+    t_from = max(t_from, span_lo) if t_from is not None else span_lo
+    t_until = min(t_until, span_hi + pd.Timedelta(seconds=1)) if t_until is not None else span_hi + pd.Timedelta(seconds=1)
+    chunk = pd.Timedelta(hours=a.chunk_hours)
+    pad = pd.Timedelta(seconds=a.max_age + 30)  # history needed for the first grid times of a chunk
+    prefix = a.out or os.path.join(a.parquet_dir, "risk")
+
+    # Work through the recording chunk by chunk, so memory stays bounded by
+    # one chunk whatever the capture length. Per pair we keep only: the
+    # riskiest moment, the closest actual range, and the time spent inside.
+    best = None          # riskiest event per pair
+    closest = None       # smallest actual range per pair
+    inside_steps = None  # grid steps inside the proximity volume per pair
+    n_events = 0
+    writer = None
+    w0 = t_from
+    while w0 < t_until:
+        w1 = min(w0 + chunk, t_until)
+        pos, vel = load_tracks(a.parquet_dir, w0 - pad, w1)
+        if not pos.empty:
+            pos = pos[pos.alt_ft >= a.min_alt_ft]
+            # DF18 non-ICAO addresses are mostly TIS-B / ADS-R rebroadcasts of
+            # aircraft already tracked under their own address: the same
+            # aircraft twice, which would otherwise top the ranking at ~0 NM.
+            if drop_icao:
+                pos = pos[~pos.icao.isin(drop_icao)]
+        st = states_on_grid(pos, vel, a.step, a.max_age) if not pos.empty else pd.DataFrame()
+        if not st.empty:
+            st = st[(st.tg >= w0) & (st.tg < w1)]
+        ev = pair_events(st, a) if not st.empty else pd.DataFrame()
+        print(f"  {w0:%Y-%m-%d %H:%M}Z +{a.chunk_hours:g} h: {len(pos):,} positions, "
+              f"{pos.icao.nunique() if len(pos) else 0:,} aircraft, {len(st):,} states, {len(ev):,} pair events",
+              file=sys.stderr)
+        if not ev.empty:
+            n_events += len(ev)
+            tbl = pa.Table.from_pandas(ev, preserve_index=False)
+            if writer is None:
+                writer = pq.ParquetWriter(prefix + "_events.parquet", tbl.schema, compression="zstd")
+            writer.write_table(tbl)
+            b = ev.sort_values(["risk", "d_cpa_nm"], ascending=[False, True]).groupby(["icao1", "icao2"]).head(1)
+            best = b if best is None else pd.concat([best, b])
+            best = best.sort_values(["risk", "d_cpa_nm"], ascending=[False, True]).groupby(
+                ["icao1", "icao2"]).head(1)
+            c = ev.sort_values("range_nm").groupby(["icao1", "icao2"]).head(1)[
+                ["icao1", "icao2", "t", "range_nm", "dz_now_ft"]]
+            closest = c if closest is None else pd.concat([closest, c])
+            closest = closest.sort_values("range_nm").groupby(["icao1", "icao2"]).head(1)
+            ins = ev[(ev.range_nm <= a.radius_nm) & (ev.dz_now_ft <= a.vertical_ft)].groupby(["icao1", "icao2"]).size()
+            inside_steps = ins if inside_steps is None else inside_steps.add(ins, fill_value=0)
+        del pos, vel, st, ev
+        w0 = w1
+    if writer is not None:
+        writer.close()
+    if best is None:
+        print("no pairs within the search volume", file=sys.stderr)
+        return 0
+
+    worst = best.set_index(["icao1", "icao2"])
+    worst = worst.join(closest.set_index(["icao1", "icao2"]).rename(
+        columns={"t": "t_min_range", "range_nm": "min_range_nm", "dz_now_ft": "dz_at_min_range_ft"}))
+    worst["time_inside_s"] = (inside_steps.reindex(worst.index).fillna(0) * a.step) if inside_steps is not None else 0.0
+    worst["kind"] = np.where(worst.time_inside_s > a.sustained_s, "sustained",
+                             np.where(worst.time_inside_s > 0, "encounter", "predicted only"))
+    worst = worst.reset_index()
+    names = ac.set_index("icao")
+    for k in ("1", "2"):
+        worst[f"hex{k}"] = worst[f"icao{k}"].map(names.icao_hex)
+        worst[f"callsign{k}"] = worst[f"icao{k}"].map(names.callsign)
+    # Ranking: real encounters before sustained proximity (formation flight,
+    # shared pattern), then by risk, then by normalised 3-D miss distance
+    # (which separates the many pairs whose probability rounds to 1).
+    worst["miss_3d"] = np.hypot(worst.d_cpa_nm / a.radius_nm, worst.dz_cpa_ft / a.vertical_ft)
+    worst["_sust"] = worst.kind == "sustained"
+    worst = worst.sort_values(["_sust", "risk", "miss_3d"], ascending=[True, False, True]).reset_index(drop=True)
+    worst.index += 1
+    cols = ["hex1", "callsign1", "hex2", "callsign2", "risk", "kind", "t", "t_cpa_s", "d_cpa_nm", "dz_cpa_ft",
+            "range_nm", "dz_now_ft", "alt1_ft", "alt2_ft", "min_range_nm", "dz_at_min_range_ft", "t_min_range",
+            "time_inside_s", "miss_3d",
+            "lat", "lon", "icao1", "icao2"]
+    worst = worst[cols]
+
+    worst.to_csv(prefix + "_pairs.csv", index_label="rank")
+
+    show = worst.head(a.top).copy()
+    show["t"] = show.t.dt.strftime("%H:%M:%SZ")
+    with pd.option_context("display.width", 200, "display.max_columns", 30):
+        print(show[["hex1", "callsign1", "hex2", "callsign2", "risk", "kind", "t", "t_cpa_s", "d_cpa_nm",
+                    "dz_cpa_ft", "min_range_nm", "dz_at_min_range_ft", "time_inside_s", "alt1_ft"]].round(
+            {"risk": 4, "t_cpa_s": 0, "d_cpa_nm": 2, "dz_cpa_ft": 0, "min_range_nm": 2, "dz_at_min_range_ft": 0, "alt1_ft": 0}
+        ).to_string())
+    print(f"\n{len(worst):,} pairs ranked -> {prefix}_pairs.csv ; {n_events:,} pair-time events -> {prefix}_events.parquet",
+          file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
