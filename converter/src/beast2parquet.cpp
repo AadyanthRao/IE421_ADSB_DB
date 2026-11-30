@@ -19,6 +19,7 @@
 //   * an aircraft table with one row per 24-bit address.
 //
 // Schema: see ../../db/schema.sql (the Parquet columns match it one to one).
+// Options, safe output, --stats-json schema and exit codes: ../../docs/converter.md
 
 #include <algorithm>
 #include <array>

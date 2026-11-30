@@ -74,6 +74,7 @@ def test_stats_json_matches_parquet(encounter, tmp_path):
     assert stats["decode"]["messages_written"] == n["messages"]
     fr = stats["frames"]
     assert fr["total"] == fr["mode_ac"] + fr["mode_s_short"] + fr["mode_s_long"] + fr["status_skipped"]
+    assert fr["outside_window"] == 0
     assert stats["msg_id"] == {"first": 1001, "last": 1000 + n["messages"], "next_id_offset": 1000 + n["messages"]}
     ids = pq.read_table(tmp_path / "pq" / "messages.parquet", columns=["msg_id"])["msg_id"].to_pylist()
     assert (min(ids), max(ids)) == (1001, 1000 + n["messages"])
@@ -86,6 +87,17 @@ def test_stats_json_matches_parquet(encounter, tmp_path):
     # the printed summary carries the same numbers (pi_ingest.py parses it)
     assert f"decode: {n['messages']} messages written" in out
     assert f"--id-offset {stats['msg_id']['next_id_offset']})" in out
+
+
+def test_stats_json_time_window(encounter, tmp_path):
+    d, _ = encounter
+    stats, _ = convert(d / "enc.beast", tmp_path / "pq", "--from", 0.05, "--hours", 0.05)
+    fr = stats["frames"]
+    assert fr["outside_window"] > 0
+    assert fr["total"] == (fr["mode_ac"] + fr["mode_s_short"] + fr["mode_s_long"] + fr["status_skipped"]
+                           + fr["outside_window"])
+    assert fr["traffic_hours"] == pytest.approx(0.05, abs=1e-3)
+    assert stats["decode"]["messages_written"] == rows(tmp_path / "pq")["messages"]
 
 
 def test_empty_input(tmp_path):
