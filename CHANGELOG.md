@@ -1,0 +1,88 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based
+on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
+follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
+0.1.0 and 0.2.0 correspond to commits on `main`; they are not tagged.
+
+## [Unreleased]
+
+### Added
+
+- Architecture overview with data-flow and schema diagrams
+  (`docs/architecture.md`), a column-level data dictionary
+  (`docs/data-dictionary.md`), a user guide (`docs/user-guide.md`) and a
+  documentation index (`docs/README.md`).
+- `CONTRIBUTING.md`, this changelog, pull request and issue templates, and
+  Dependabot configuration for pip, GitHub Actions and git submodules.
+
+### Changed
+
+- README restructured into a short landing page; the long sections moved to
+  `docs/user-guide.md`.
+
+### Pending (open pull requests)
+
+- #1 CI, linting and developer tooling: GitHub Actions workflow, ruff and
+  pytest configuration, requirements files, Makefile, pre-commit,
+  `docs/development.md`.
+- #2 Capture quality report: reception gaps, coverage by bearing, decode
+  health (`tools/qa_report.py`, `docs/qa-report.md`).
+- #3 beast2parquet hardening: safer output, machine-readable stats, C++ unit
+  and robustness tests (`docs/converter.md`).
+- #4 Database: safe re-runs, schema versioning with migrations, loader tests
+  (`docs/database.md`).
+
+## [0.2.0] - 2026-11-30
+
+Commit `d059c65`.
+
+### Added
+
+- Camera cross-check (`camera/`): camera model (WGS-84 to ECEF to ENU to
+  pixel, pixel rays, two-camera triangulation) and `camera_check.py` with
+  `survey`, `predict`, `calibrate` and `verify`.
+- Live ingest from the Raspberry Pi (`live/pi_ingest.py`): Beast feed on port
+  30005, hourly raw archive, conversion to Parquet and load into PostgreSQL
+  with continuous `msg_id`; `live/TRANSFER_OPTIONS.md` compares transfer
+  approaches with measured data rates.
+- `tools/encounter_map.py`, an offline HTML viewer of the top-ranked
+  encounters, and `tools/fake_pi.py`, which replays a capture on TCP like the
+  Pi.
+- Group 19's decoder (`external/IE421-G19-ADSB`) and dump1090-fa
+  (`external/dump1090-fa`, reference only) as git submodules; CMake prefers
+  the submodule.
+- Tests for camera geometry, calibration, verification and triangulation,
+  and for live ingest (16 tests in total).
+
+### Changed
+
+- `risk/collision_risk.py` processes the recording in time chunks
+  (`--chunk-hours`, default 3 h), keeping memory around 1 GB for any capture
+  length with identical results; `states_on_grid` accepts arbitrary times.
+- `beast2parquet --start` accepts fractional seconds.
+- `tools/run_pipeline.sh` loads into PostgreSQL before ranking, and a ranking
+  failure is no longer fatal.
+
+## [0.1.0] - 2026-11-30
+
+Commit `4fdff31`. Initial version.
+
+### Added
+
+- `beast2parquet` (C++): Beast capture to normalized Parquet tables, built on
+  Group 19's decoder, with per-aircraft CPR position resolution and
+  Address/Parity filtering.
+- Normalized PostgreSQL schema (`db/schema.sql`), post-load foreign keys and
+  indexes (`db/post_load.sql`), a COPY-based loader (`db/load_parquet.py`)
+  and example queries (`db/queries.sql`).
+- Collision-risk ranking by closest point of approach
+  (`risk/collision_risk.py`).
+- `tools/run_pipeline.sh` (end to end) and `tools/compare_pymodes.py`
+  (field-by-field check against pyModeS).
+- Results from the first 26.5 h of the real capture in `results/`.
+- Pipeline tests against a scripted capture.
+
+[Unreleased]: https://github.com/AadyanthRao/IE421_ADSB_DB/compare/d059c65...HEAD
+[0.2.0]: https://github.com/AadyanthRao/IE421_ADSB_DB/compare/4fdff31...d059c65
+[0.1.0]: https://github.com/AadyanthRao/IE421_ADSB_DB/commit/4fdff31
