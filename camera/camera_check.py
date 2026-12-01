@@ -192,15 +192,50 @@ def cmd_calibrate(a):
     return 0
 
 
+VERIFY_REPORT_COLUMNS = (
+    "t", "status", "icao_hex", "callsign", "u_det", "v_det", "u_pred", "v_pred",
+    "err_px", "err_m", "range_m", "size_px", "alt_ft",
+)
+
+
+def _read_verify_csv(path, coordinates=()):
+    try:
+        rows = pd.read_csv(path)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{path}: cannot read CSV: {exc}") from exc
+    if len(rows) and not isinstance(rows.index, pd.RangeIndex):
+        raise ValueError(f"{path}: CSV has more fields in a data row than in the header")
+
+    missing = [column for column in ("t", *coordinates) if column not in rows]
+    if missing:
+        raise ValueError(f"{path}: missing required column(s): {', '.join(missing)}")
+
+    rows["t"] = pd.to_datetime(rows["t"], utc=True, format="mixed", errors="coerce")
+    invalid = rows["t"].isna()
+    if invalid.any():
+        raise ValueError(f"{path}: data row {invalid.idxmax() + 1}: 't' must be a valid timestamp")
+
+    for column in coordinates:
+        rows[column] = pd.to_numeric(rows[column], errors="coerce").astype(float)
+        invalid = ~np.isfinite(rows[column])
+        if invalid.any():
+            raise ValueError(f"{path}: data row {invalid.idxmax() + 1}: '{column}' must be a finite number")
+    return rows
+
+
 def cmd_verify(a):
+    try:
+        det = _read_verify_csv(a.detections, ("u", "v"))
+        fr = _read_verify_csv(a.frames) if a.frames else None
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+
     cam = Camera.load(a.camera)
-    det = pd.read_csv(a.detections)
-    det["t"] = pd.to_datetime(det.t, utc=True)
     frames = pd.DatetimeIndex(det.t.unique())
-    if a.frames:
-        fr = pd.read_csv(a.frames)
-        frames = frames.union(pd.DatetimeIndex(pd.to_datetime(fr.t, utc=True)))
-    st = aircraft_states(a.parquet_dir, frames, a.qnh)
+    if fr is not None:
+        frames = frames.union(pd.DatetimeIndex(fr.t))
+    st = aircraft_states(a.parquet_dir, frames, a.qnh) if len(frames) else pd.DataFrame()
     p = project_states(cam, st) if not st.empty else pd.DataFrame(columns=["tg", "u", "v", "in_frame"])
     margin = a.gate_px
     cand = p[(p.range_m > 0) & (p.u > -margin) & (p.u < cam.width_px + margin) &
@@ -235,7 +270,7 @@ def cmd_verify(a):
                 out.append({"t": t, "status": "missing", "icao_hex": r.icao_hex, "callsign": r.callsign,
                             "u_pred": r.u, "v_pred": r.v, "range_m": r.range_m, "size_px": r.size_px,
                             "alt_ft": r.alt_ft})
-    rep = pd.DataFrame(out)
+    rep = pd.DataFrame(out, columns=VERIFY_REPORT_COLUMNS)
     rep.to_csv(a.out, index=False, float_format="%.6g")
     if rep.empty:
         print("nothing to report")

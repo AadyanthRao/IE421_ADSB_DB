@@ -108,6 +108,55 @@ def test_verify_flags_unidentified_and_missing(encounter, tmp_path):
     assert len(missing) == (truth.icao_hex == "AAA002").sum()
 
 
+def test_verify_checks_frame_with_no_detections(encounter, tmp_path):
+    d, _ = encounter
+    time = T0 + pd.Timedelta(seconds=240)
+    expected = _truth_detections(d / "pq", CAM, [time])
+    expected = expected[expected.size_px >= 1]
+    assert not expected.empty
+
+    CAM.save(tmp_path / "cam.json")
+    (tmp_path / "det.csv").write_text("t,u,v\n")
+    (tmp_path / "frames.csv").write_text(f"t\n{time.isoformat()}\n")
+    report = tmp_path / "rep.csv"
+    cmd = CLI + ["verify", str(d / "pq"), "--camera", str(tmp_path / "cam.json"),
+                 "--detections", str(tmp_path / "det.csv"), "--min-px", "1", "-o", str(report)]
+    subprocess.run(cmd + ["--frames", str(tmp_path / "frames.csv")], check=True, capture_output=True)
+    rep = pd.read_csv(report)
+    assert rep.status.tolist() == ["missing"] * len(expected)
+    assert set(rep.icao_hex) == set(expected.icao_hex)
+
+    subprocess.run(cmd, check=True, capture_output=True)
+    empty = pd.read_csv(report)
+    assert empty.empty
+    assert empty.columns.tolist() == rep.columns.tolist()
+    assert {"t", "status", "u_det", "err_px"}.issubset(empty.columns)
+
+
+@pytest.mark.parametrize(("option", "contents", "message"), [
+    ("--detections", "t,u\n", "missing required column(s): v"),
+    ("--detections", "t,u,v\ninvalid,1,2\n", "data row 1: 't' must be a valid timestamp"),
+    ("--detections", "t,u,v\n2026-11-19T15:36:00Z,abc,2\n", "data row 1: 'u' must be a finite number"),
+    ("--detections", "t,u,v\n2026-11-19T15:36:00Z,1,inf\n", "data row 1: 'v' must be a finite number"),
+    ("--frames", "time\n", "missing required column(s): t"),
+    ("--frames", "t\ninvalid\n", "data row 1: 't' must be a valid timestamp"),
+])
+def test_verify_rejects_invalid_csv(tmp_path, option, contents, message):
+    detections = tmp_path / "det.csv"
+    detections.write_text("t,u,v\n")
+    bad_csv = detections if option == "--detections" else tmp_path / "frames.csv"
+    bad_csv.write_text(contents)
+    args = ["--frames", str(bad_csv)] if option == "--frames" else []
+    result = subprocess.run(
+        CLI + ["verify", str(tmp_path / "pq"), "--camera", str(tmp_path / "cam.json"),
+               "--detections", str(detections), *args],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 2
+    assert str(bad_csv) in result.stderr
+    assert message in result.stderr
+
+
 def test_two_camera_triangulation():
     cam2 = Camera(name="b", lat=40.0392, lon=-88.2781 + 6 / 60 / np.cos(np.radians(40)), height_m=220.0,
                   yaw_deg=270.0, pitch_deg=20.0, roll_deg=0.0, width_px=1920, height_px=1080, hfov_deg=40.0)
