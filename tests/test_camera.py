@@ -5,7 +5,6 @@ Willard Airport (CMI) at about 11,000 ft. A camera 5 NM south of the field,
 looking north and up, has both in view around t = 240 s.
 """
 
-import json
 import os
 import subprocess
 import sys

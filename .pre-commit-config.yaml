@@ -1,0 +1,34 @@
+# pre-commit hooks: `pip install -r requirements-dev.txt && pre-commit install`.
+# Versions match the ruff in requirements-dev.txt and Ubuntu 24.04's clang-format 18.
+exclude: ^external/
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-merge-conflict
+      # Captures and Parquet output are tens of MB to GB and never belong in
+      # git; the largest committed file (results/encounters_first26h.html) is
+      # about 220 KB.
+      - id: check-added-large-files
+        args: [--maxkb=512]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.9
+    hooks:
+      - id: ruff-check
+
+  # Manual stage only: the converter sources are not clang-format clean (see
+  # .clang-format), so formatting whole files on every commit would rewrite
+  # them. Run it on purpose with
+  #   pre-commit run clang-format --hook-stage manual --files <file>
+  # or format just your changed lines with `git clang-format`.
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v18.1.3
+    hooks:
+      - id: clang-format
+        types_or: [c++]
+        stages: [manual]

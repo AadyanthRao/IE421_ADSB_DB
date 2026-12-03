@@ -1,0 +1,9 @@
+# Runtime dependencies of the Python tools (db/, risk/, camera/, live/, tools/).
+# pyarrow also provides the Arrow/Parquet C++ libraries the converter links
+# against (see converter/CMakeLists.txt). Lower bounds are the versions the
+# test suite was last run with.
+pyarrow>=26.0.1
+pandas>=3.0.5
+numpy>=2.5.3
+scipy>=1.18.1
+psycopg2-binary>=2.9.13

@@ -1,0 +1,17 @@
+# Matches the hand-written style of converter/: Google-based, 2-space indent,
+# 120 columns, short `if`/loop bodies kept on the condition's line, and
+# trailing comments left where the author aligned them.
+#
+# The existing sources are NOT fully clang-format clean: they use one-line
+# `if (x) a; else b;` and several statements per line, which clang-format
+# always splits. Do not reformat whole files; format only the lines you
+# change with `git clang-format` (see docs/development.md).
+BasedOnStyle: Google
+Language: Cpp
+Standard: c++20
+ColumnLimit: 120
+AlignTrailingComments:
+  Kind: Leave
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
+PenaltyBreakAssignment: 200

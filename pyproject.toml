@@ -1,0 +1,35 @@
+# Tool configuration only: this repo is a set of scripts, not an installable
+# package, so there is no [project] table. Dependencies live in
+# requirements.txt / requirements-dev.txt.
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["external", "converter/build"]
+
+[tool.ruff.lint]
+# pycodestyle errors/warnings, pyflakes, bugbear.
+select = ["E", "W", "F", "B"]
+ignore = [
+    # Line length is left to the author (and to `ruff format` for those who opt
+    # in): a handful of long lines are HTML/JS templates and table literals.
+    "E501",
+    # zip(strict=...): the existing zips pair columns of the same table.
+    "B905",
+    # `l` as a loop variable in tools/compare_pymodes.py.
+    "E741",
+]
+# Import sorting (I) is not enforced: the modules extend sys.path to import
+# their siblings, and sorting would only churn files edited in parallel PRs.
+
+[tool.ruff.format]
+# Opt-in only (`ruff format <file>`); CI does not check formatting.
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "db: needs PostgreSQL; skipped unless ADSB_TEST_DSN is set",
+    "slow: takes more than a few seconds (deselect with -m 'not slow')",
+]

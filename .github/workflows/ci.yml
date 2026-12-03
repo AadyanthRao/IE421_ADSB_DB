@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR supersedes a running build.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    # Database tests use ADSB_TEST_DSN and skip when it is unset, so the
+    # suite also runs on machines without PostgreSQL.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      ADSB_TEST_DSN: postgresql://postgres:postgres@localhost:5432/postgres
+
+    steps:
+      - name: Check out (with the decoder submodules)
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Install C++ toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Lint (ruff)
+        run: ruff check --output-format=github .
+
+      # No -DG19_CORE: CMake finds external/IE421-G19-ADSB/core from the submodule.
+      # Arrow/Parquet C++ come from the pyarrow wheel installed above.
+      - name: Build converter
+        run: |
+          cmake -S converter -B converter/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build converter/build -j"$(nproc)"
+
+      - name: Test (pytest)
+        run: python -m pytest -q
