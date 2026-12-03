@@ -19,6 +19,7 @@
 //   * an aircraft table with one row per 24-bit address.
 //
 // Schema: see ../../db/schema.sql (the Parquet columns match it one to one).
+// Options, safe output, --stats-json schema and exit codes: ../../docs/converter.md
 
 #include <algorithm>
 #include <array>
@@ -29,15 +30,23 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <csignal>
+#include <ctime>
 #include <filesystem>
+#include <limits>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+#include <unistd.h>
 
 #include "adsb/ingest/beast_import.hpp"
 #include "adsb/modes/cpr.hpp"
 #include "adsb/modes/decoder.hpp"
 #include "parquet_table.hpp"
+#include "util.hpp"
 
 namespace fs = std::filesystem;
 using adsb::modes::CprFrame;
@@ -45,6 +54,7 @@ using adsb::modes::DecodedMsg;
 using adsb::modes::DecodeStatus;
 using adsb::modes::LatLon;
 using b2p::ParquetTable;
+using namespace b2p;  // util.hpp helpers
 
 namespace {
 
@@ -52,10 +62,19 @@ namespace {
 // Options
 // ---------------------------------------------------------------------------
 
+#ifndef B2P_VERSION
+#error "B2P_VERSION is defined by converter/CMakeLists.txt (project VERSION)"
+#endif
+
+enum class StartSource { kNone, kOption, kFileName };
+
 struct Options {
   std::string in;
   std::string out_dir;
+  std::string stats_json;          // --stats-json FILE ("" = none)
+  bool force = false;              // replace the tables of an OUTDIR that has some
   bool have_start = false;
+  StartSource start_source = StartSource::kNone;
   std::int64_t start_ns = 0;       // UTC ns of the first frame of the input
   double utc_offset_h = -6.0;      // for a start time read from the file name
   bool have_receiver = false;
@@ -75,7 +94,12 @@ struct Options {
                "usage: beast2parquet IN|- -o OUTDIR [options]\n"
                "  IN                   Beast byte stream (e.g. 20261119093600_beast_binary.dat);\n"
                "                       '-' reads stdin:  tar -xOjf capture.tar.bz2 | beast2parquet - ...\n"
-               "  -o, --out DIR        output directory (created); one .parquet file per table\n"
+               "  -o, --out DIR        output directory (created); one .parquet file per table.\n"
+               "                       Tables are written to a temporary directory and moved into\n"
+               "                       DIR only when the conversion succeeds\n"
+               "  --force              replace the tables of a DIR that already holds .parquet files\n"
+               "                       (without it, such a DIR is refused)\n"
+               "  --stats-json FILE    also write every number of the summary to FILE as JSON\n"
                "  --start TIME         UTC time of the first frame, ISO 8601 with a zone, e.g.\n"
                "                       2026-11-19T09:36:00-06:00 or 2026-11-19T15:36:00.25Z.\n"
                "                       Default: read YYYYMMDDhhmmss from the input file name as\n"
@@ -88,95 +112,42 @@ struct Options {
                "  --from H             skip the first H hours of the input\n"
                "  --hours H            convert only H hours (from --from)\n"
                "  --id-offset N        first msg_id is N+1 (to load several captures into one DB)\n"
-               "  --rows-per-group N   Parquet row group size (default 1000000)\n"
+               "  --rows-per-group N   Parquet row group size (default 1000000, minimum 1000)\n"
                "  --fix-single-bit     repair DF17/18 frames one bit away from a valid CRC\n"
                "  --raw                also store each frame's raw bytes (messages.raw). Off by\n"
                "                       default: everything in them is already decoded elsewhere\n"
                "  --ticks              also store the receiver's raw 12 MHz counter (messages.ticks).\n"
                "                       Off by default: t already carries it to the nanosecond\n"
                "                       (t = start + counter / 12 MHz); useful for multilateration\n"
-               "                       across receivers or after counter resets\n");
+               "                       across receivers or after counter resets\n"
+               "  --version            print the version and exit\n"
+               "  -h, --help           print this help and exit\n"
+               "exit status: 0 success, 1 error, 128+N interrupted by signal N (see docs/converter.md)\n");
   std::exit(code);
 }
 
-// Days since 1970-01-01 of a proleptic Gregorian date (H. Hinnant).
-std::int64_t days_from_civil(std::int64_t y, unsigned m, unsigned d) {
-  y -= m <= 2;
-  const std::int64_t era = (y >= 0 ? y : y - 399) / 400;
-  const unsigned yoe = static_cast<unsigned>(y - era * 400);
-  const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-  const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  return era * 146097 + static_cast<std::int64_t>(doe) - 719468;
-}
-
-std::int64_t civil_to_ns(int Y, int M, int D, int h, int m, int s) {
-  const std::int64_t days = days_from_civil(Y, static_cast<unsigned>(M), static_cast<unsigned>(D));
-  return ((days * 86400) + h * 3600 + m * 60 + s) * 1'000'000'000LL;
-}
-
-// "2026-11-19T09:36:00-06:00", "2026-11-19T15:36:00Z", "2026-11-19T15:36:00.123456Z".
-bool parse_iso(const char* s, std::int64_t& out) {
-  int Y, M, D, h, m, sec, used = 0;
-  if (std::sscanf(s, "%4d-%2d-%2dT%2d:%2d:%2d%n", &Y, &M, &D, &h, &m, &sec, &used) < 6) return false;
-  const char* p = s + used;
-  std::int64_t frac_ns = 0;
-  if (*p == '.') {
-    ++p;
-    std::int64_t scale = 100'000'000;
-    while (*p >= '0' && *p <= '9') {
-      frac_ns += (*p - '0') * scale;
-      scale /= 10;
-      ++p;
-    }
-  }
-  char rest[16] = {};
-  std::snprintf(rest, sizeof rest, "%s", p);
-  std::int64_t off_s = 0;
-  if (std::strcmp(rest, "Z") == 0) {
-    off_s = 0;
-  } else if ((rest[0] == '+' || rest[0] == '-') && std::strlen(rest) == 6 && rest[3] == ':') {
-    const int oh = (rest[1] - '0') * 10 + (rest[2] - '0');
-    const int om = (rest[4] - '0') * 10 + (rest[5] - '0');
-    off_s = (oh * 3600 + om * 60) * (rest[0] == '-' ? -1 : 1);
-  } else {
-    return false;
-  }
-  out = civil_to_ns(Y, M, D, h, m, sec) + frac_ns - off_s * 1'000'000'000LL;
-  return true;
-}
-
-// Leading YYYYMMDDhhmmss of a file name, as local time at `offset_h`.
-bool parse_filename_time(const std::string& path, double offset_h, std::int64_t& out) {
-  const std::string name = fs::path(path).filename().string();
-  if (name.size() < 14) return false;
-  for (int i = 0; i < 14; ++i) {
-    if (name[static_cast<std::size_t>(i)] < '0' || name[static_cast<std::size_t>(i)] > '9') return false;
-  }
-  auto n = [&](int a, int len) { return std::stoi(name.substr(static_cast<std::size_t>(a), static_cast<std::size_t>(len))); };
-  const int Y = n(0, 4), M = n(4, 2), D = n(6, 2), h = n(8, 2), m = n(10, 2), s = n(12, 2);
-  if (M < 1 || M > 12 || D < 1 || D > 31 || h > 23 || m > 59 || s > 60) return false;
-  out = civil_to_ns(Y, M, D, h, m, s) - static_cast<std::int64_t>(std::llround(offset_h * 3600.0)) * 1'000'000'000LL;
-  return true;
-}
-
-std::string iso_utc(std::int64_t ns) {
-  const std::int64_t secs = ns / 1'000'000'000LL;
-  const std::time_t t = static_cast<std::time_t>(secs);
-  std::tm tm{};
-  gmtime_r(&t, &tm);
-  char buf[32];
-  std::strftime(buf, sizeof buf, "%Y-%m-%dT%H:%M:%SZ", &tm);
-  return buf;
+[[noreturn]] void bad_value(const char* flag, const char* s, const char* why) {
+  std::fprintf(stderr, "beast2parquet: bad value for %s: %s (%s)\n", flag, s, why);
+  std::exit(1);
 }
 
 double num(const char* s, const char* flag) {
   char* end = nullptr;
   const double v = std::strtod(s, &end);
-  if (end == s || *end != '\0' || !std::isfinite(v)) {
-    std::fprintf(stderr, "beast2parquet: bad value for %s: %s\n", flag, s);
-    std::exit(1);
-  }
+  if (end == s || *end != '\0' || !std::isfinite(v)) bad_value(flag, s, "not a number");
   return v;
+}
+
+// A whole number in [lo, 2^62]. Read as a double, so "1e6" is accepted, as before.
+std::uint64_t whole(const char* s, const char* flag, double lo) {
+  const double v = num(s, flag);
+  if (v < lo || v > 4.6e18 || v != std::floor(v)) bad_value(flag, s, lo > 0 ? "need a whole number >= 1" : "need a whole number >= 0");
+  return static_cast<std::uint64_t>(v);
+}
+
+// Hours to ns, saturating: --hours 1e30 means "everything".
+std::uint64_t hours_to_ns(double h) {
+  return h * 3.6e12 >= 1.8e19 ? std::numeric_limits<std::uint64_t>::max() : static_cast<std::uint64_t>(h * 3.6e12);
 }
 
 Options parse_args(int argc, char** argv) {
@@ -188,7 +159,12 @@ Options parse_args(int argc, char** argv) {
       return argv[++i];
     };
     if (a == "-h" || a == "--help") usage(0);
-    else if (a == "-o" || a == "--out") o.out_dir = next();
+    else if (a == "--version") {
+      std::printf("beast2parquet %s\n", B2P_VERSION);
+      std::exit(0);
+    } else if (a == "-o" || a == "--out") o.out_dir = next();
+    else if (a == "--force") o.force = true;
+    else if (a == "--stats-json") o.stats_json = next();
     else if (a == "--start") {
       const char* v = next();
       if (!parse_iso(v, o.start_ns)) {
@@ -196,15 +172,19 @@ Options parse_args(int argc, char** argv) {
         std::exit(1);
       }
       o.have_start = true;
+      o.start_source = StartSource::kOption;
     } else if (a == "--utc-offset") o.utc_offset_h = num(next(), "--utc-offset");
     else if (a == "--receiver") {
       const char* v = next();
       if (std::sscanf(v, "%lf,%lf", &o.receiver.lat, &o.receiver.lon) != 2) usage(1);
       o.have_receiver = true;
-    } else if (a == "--from") o.from_h = num(next(), "--from");
-    else if (a == "--hours") o.hours = num(next(), "--hours");
-    else if (a == "--id-offset") o.id_offset = static_cast<std::uint64_t>(num(next(), "--id-offset"));
-    else if (a == "--rows-per-group") o.rows_per_group = static_cast<std::int64_t>(num(next(), "--rows-per-group"));
+    } else if (a == "--from") {
+      const char* v = next();
+      o.from_h = num(v, "--from");
+      if (o.from_h < 0) bad_value("--from", v, "need >= 0");
+    } else if (a == "--hours") o.hours = num(next(), "--hours");
+    else if (a == "--id-offset") o.id_offset = whole(next(), "--id-offset", 0);
+    else if (a == "--rows-per-group") o.rows_per_group = static_cast<std::int64_t>(whole(next(), "--rows-per-group", 1));
     else if (a == "--fix-single-bit") o.fix_single_bit = true;
     else if (a == "--raw") o.keep_raw = true;
     else if (a == "--no-raw") o.keep_raw = false;
@@ -219,6 +199,7 @@ Options parse_args(int argc, char** argv) {
   if (o.rows_per_group < 1000) o.rows_per_group = 1000;
   if (!o.have_start && o.in != "-" && parse_filename_time(o.in, o.utc_offset_h, o.start_ns)) {
     o.have_start = true;
+    o.start_source = StartSource::kFileName;
     std::fprintf(stderr, "beast2parquet: start time %s from the file name (UTC offset %+g h)\n",
                  iso_utc(o.start_ns).c_str(), o.utc_offset_h);
   }
@@ -226,20 +207,6 @@ Options parse_args(int argc, char** argv) {
     std::fprintf(stderr, "beast2parquet: no start time; timestamps count from 1970-01-01T00:00:00Z\n");
   }
   return o;
-}
-
-// ---------------------------------------------------------------------------
-// Geometry
-// ---------------------------------------------------------------------------
-
-constexpr double kPi = 3.14159265358979323846;
-constexpr double kEarthNm = 3440.065;  // mean Earth radius in nautical miles
-
-double distance_nm(const LatLon& a, const LatLon& b) {
-  const double p1 = a.lat * kPi / 180, p2 = b.lat * kPi / 180;
-  const double dp = p2 - p1, dl = (b.lon - a.lon) * kPi / 180;
-  const double h = std::sin(dp / 2) * std::sin(dp / 2) + std::cos(p1) * std::cos(p2) * std::sin(dl / 2) * std::sin(dl / 2);
-  return 2 * kEarthNm * std::asin(std::min(1.0, std::sqrt(h)));
 }
 
 // ---------------------------------------------------------------------------
@@ -368,31 +335,6 @@ struct Aircraft {
   bool has_pos = false;
   bool pos_surface = false;
 };
-
-std::string hex6(std::uint32_t icao) {
-  char b[8];
-  std::snprintf(b, sizeof b, "%06X", icao & 0xFFFFFFu);
-  return b;
-}
-
-std::string squawk_str(std::uint16_t sq) {
-  char b[8];
-  std::snprintf(b, sizeof b, "%04X", sq);
-  return b;
-}
-
-std::string category_str(std::uint8_t c) {
-  if (c == 0) return "";
-  char b[4];
-  std::snprintf(b, sizeof b, "%c%u", 'A' + ((c >> 4) - 0xA), c & 0xF);
-  return b;
-}
-
-std::string trim_callsign(const char cs[8]) {
-  std::string s(cs, 8);
-  while (!s.empty() && (s.back() == ' ' || s.back() == '\0')) s.pop_back();
-  return s;
-}
 
 // ---------------------------------------------------------------------------
 // Converter
@@ -819,16 +761,371 @@ class Converter {
   std::vector<double> est_lat_, est_lon_;
 };
 
+// ---------------------------------------------------------------------------
+// Safe output: tables are written into a staging directory and moved into
+// OUTDIR only after every table has been closed successfully, so a failed,
+// interrupted or crashed run never leaves a dataset in OUTDIR that looks
+// complete.
+// ---------------------------------------------------------------------------
+
+struct Error : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+// SIGINT / SIGTERM set this; the read loop polls it between input chunks.
+volatile std::sig_atomic_t g_signal = 0;
+
+// A second Ctrl-C kills at once (the default action), leaving only the hidden
+// staging directory behind.
+extern "C" void on_signal(int sig) {
+  g_signal = sig;
+  std::signal(sig, SIG_DFL);
+}
+
+void install_signal_handlers() {
+  struct sigaction sa {};
+  sa.sa_handler = on_signal;
+  sigemptyset(&sa.sa_mask);
+  sa.sa_flags = 0;  // no SA_RESTART: a blocked read from stdin returns at once
+  sigaction(SIGINT, &sa, nullptr);
+  sigaction(SIGTERM, &sa, nullptr);
+}
+
+struct Interrupted {};
+
+void check_interrupt() {
+  if (g_signal) throw Interrupted{};
+}
+
+class Staging {
+ public:
+  // Checks OUTDIR and creates the staging directory:
+  //  * OUTDIR does not exist: stage in a hidden sibling, .NAME.beast2parquet-partial-PID,
+  //    and rename that whole directory to OUTDIR at the end (one atomic step);
+  //  * OUTDIR exists: refuse if it holds .parquet files and !force; else stage
+  //    in OUTDIR/.beast2parquet-partial-PID (same file system) and move each
+  //    table file into OUTDIR at the end (each move atomic, replacing an old
+  //    table of the same name).
+  Staging(const std::string& out_dir, bool force) {
+    const std::string tag = ".beast2parquet-partial-" + std::to_string(::getpid());
+    std::error_code ec;
+    const fs::path out(out_dir);
+    if (fs::exists(out, ec)) {
+      if (!fs::is_directory(out, ec)) throw Error(out_dir + " exists and is not a directory");
+      final_ = fs::canonical(out, ec);
+      if (ec) throw Error("cannot resolve " + out_dir + ": " + ec.message());
+      std::vector<std::string> old;
+      for (const auto& e : fs::directory_iterator(final_, ec))
+        if (e.path().extension() == ".parquet") old.push_back(e.path().filename().string());
+      if (ec) throw Error("cannot list " + out_dir + ": " + ec.message());
+      if (!old.empty() && !force) {
+        std::sort(old.begin(), old.end());
+        throw Error(out_dir + " already holds " + std::to_string(old.size()) + " .parquet file(s) (" + old.front() +
+                    (old.size() > 1 ? ", ..." : "") + "); use --force to replace them, or choose another -o");
+      }
+      into_existing_ = true;
+      stage_ = final_ / tag;
+    } else {
+      final_ = fs::absolute(out, ec).lexically_normal();
+      if (!final_.has_filename()) final_ = final_.parent_path();  // "out/" -> "out"
+      fs::create_directories(final_.parent_path(), ec);
+      if (ec) throw Error("cannot create " + final_.parent_path().string() + ": " + ec.message());
+      stage_ = final_.parent_path() / ("." + final_.filename().string() + tag);
+    }
+    fs::remove_all(stage_, ec);  // left by an earlier run that had our PID
+    if (!fs::create_directory(stage_, ec) || ec)
+      throw Error("cannot create " + stage_.string() + ": " + (ec ? ec.message() : "already exists"));
+  }
+
+  Staging(const Staging&) = delete;
+  Staging& operator=(const Staging&) = delete;
+
+  ~Staging() {
+    if (!committed_) {
+      std::error_code ec;
+      fs::remove_all(stage_, ec);
+    }
+  }
+
+  const fs::path& dir() const { return stage_; }
+
+  // Move the finished tables (file names inside dir()) into OUTDIR.
+  void commit(const std::vector<std::string>& files) {
+    std::error_code ec;
+    if (into_existing_) {
+      for (const auto& f : files) {
+        fs::rename(stage_ / f, final_ / f, ec);
+        if (ec) throw Error("cannot move " + f + " into " + final_.string() + ": " + ec.message());
+      }
+      fs::remove(stage_, ec);
+    } else {
+      fs::rename(stage_, final_, ec);
+      if (ec) throw Error("cannot rename " + stage_.string() + " to " + final_.string() + ": " + ec.message());
+    }
+    committed_ = true;
+  }
+
+ private:
+  fs::path final_, stage_;
+  bool into_existing_ = false;
+  bool committed_ = false;
+};
+
+// ---------------------------------------------------------------------------
+// Summary: every number of the end-of-run report, printed as text (the
+// historical format, parsed by live/pi_ingest.py) and optionally as JSON.
+// ---------------------------------------------------------------------------
+
+struct TableInfo {
+  std::string name;  // table name = file stem
+  std::int64_t rows = 0;
+  std::uint64_t bytes = 0;
+};
+
+struct Summary {
+  std::string run_started_utc;
+  double elapsed_s = 0;
+  std::uint64_t input_bytes = 0;
+  adsb::ingest::BeastImportStats is{};
+  adsb::ingest::BeastStats ps{};
+  Stats s{};
+  bool have_receiver = false, receiver_estimated = false;
+  LatLon receiver{};
+  std::uint64_t last_id = 0;  // ids written: id_offset+1 .. id_offset+last_id
+  std::vector<TableInfo> tables;
+  std::uint64_t parquet_bytes = 0;
+
+  double traffic_s() const { return static_cast<double>(is.last_written_rx_ns - is.first_written_rx_ns) / 1e9; }
+};
+
+// Read `in` to the end (or to --hours), decode, and write every table into
+// `dir`. Throws Interrupted on SIGINT/SIGTERM and std::exception on errors.
+Summary convert(const Options& o, std::FILE* in, const fs::path& dir) {
+  adsb::ingest::BeastImportConfig cfg;
+  cfg.from_ns = hours_to_ns(o.from_h);
+  if (o.hours > 0) {
+    const std::uint64_t span = hours_to_ns(o.hours);
+    cfg.until_ns = span > std::numeric_limits<std::uint64_t>::max() - cfg.from_ns
+                       ? std::numeric_limits<std::uint64_t>::max()
+                       : cfg.from_ns + span;
+  }
+
+  Summary sum;
+  sum.run_started_utc = iso_utc(static_cast<std::int64_t>(std::time(nullptr)) * 1'000'000'000LL);
+  Tables tables(dir.string(), o.rows_per_group);
+  Converter conv(o, tables);
+  adsb::ingest::BeastImporter imp(cfg);
+
+  const auto t0 = std::chrono::steady_clock::now();
+  std::vector<std::uint8_t> buf(8u << 20);
+  std::uint64_t bytes = 0, next_report = 1ULL << 30;
+  for (;;) {
+    const std::size_t n = std::fread(buf.data(), 1, buf.size(), in);
+    check_interrupt();
+    if (n == 0) {
+      if (std::ferror(in)) throw Error("read error on " + (o.in == "-" ? std::string("stdin") : o.in) + ": " + std::strerror(errno));
+      break;
+    }
+    bytes += n;
+    imp.feed(buf.data(), n, [&](const adsb::record::Record& r) { conv.on_record(r, imp.stats().first_rx_ns); });
+    if (bytes >= next_report) {
+      const double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      std::fprintf(stderr, "  %.1f GB read, %" PRIu64 " messages, %.0f MB/s\n", bytes / 1e9,
+                   conv.stats().written, bytes / 1e6 / el);
+      next_report += 1ULL << 30;
+    }
+    if (imp.done()) break;
+  }
+  conv.finish();
+  for (ParquetTable* t : tables.all()) t->close();
+  sum.elapsed_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+
+  sum.input_bytes = bytes;
+  sum.is = imp.stats();
+  sum.ps = imp.parser_stats();
+  sum.s = conv.stats();
+  sum.have_receiver = conv.have_receiver();
+  sum.receiver_estimated = conv.receiver_estimated();
+  sum.receiver = conv.receiver();
+  sum.last_id = conv.last_id();
+  for (ParquetTable* t : tables.all()) {
+    std::error_code ec;
+    const auto sz = fs::file_size(t->path(), ec);
+    if (ec) throw Error("cannot stat " + t->path() + ": " + ec.message());
+    sum.tables.push_back({fs::path(t->path()).stem().string(), t->rows(), sz});
+    sum.parquet_bytes += sz;
+  }
+  return sum;
+}
+
+void print_summary(const Options& o, const Summary& m) {
+  const auto& s = m.s;
+  const auto& is = m.is;
+  const auto& ps = m.ps;
+  std::printf("input: %.3f GB, %" PRIu64 " Beast frames (%" PRIu64 " Mode A/C, %" PRIu64 " short, %" PRIu64
+              " long, %" PRIu64 " status skipped), %.2f h of traffic\n",
+              m.input_bytes / 1e9, is.frames, is.mode_ac, is.mode_s_short, is.mode_s_long, is.status_skipped,
+              m.traffic_s() / 3600.0);
+  std::printf("parser: %" PRIu64 " truncated, %" PRIu64 " bad type, %" PRIu64 " bytes skipped; counter: %" PRIu64
+              " wraps, %" PRIu64 " resets, %" PRIu64 " out of order\n",
+              ps.truncated, ps.bad_type, ps.skipped_bytes, is.clock_wraps, is.clock_resets, is.out_of_order);
+  std::printf("decode: %" PRIu64 " messages written, %" PRIu64 " bad CRC, %" PRIu64 " bad length, %" PRIu64
+              " unknown DF, %" PRIu64 " Address/Parity from unconfirmed aircraft dropped\n",
+              s.written, s.bad_crc, s.bad_len, s.unknown_df, s.ap_unconfirmed);
+  std::printf("positions: airborne %" PRIu64 " (%" PRIu64 " global, %" PRIu64 " local, %" PRIu64
+              " unresolved, %" PRIu64 " rejected by speed check); surface %" PRIu64 " (%" PRIu64 " located)\n",
+              s.air_pos, s.air_global, s.air_local, s.air_none, s.air_rejected, s.sfc_pos, s.sfc_located);
+  if (m.have_receiver)
+    std::printf("receiver: %.4f, %.4f%s\n", m.receiver.lat, m.receiver.lon, m.receiver_estimated ? " (estimated)" : "");
+  std::printf("msg_id range: %" PRIu64 "..%" PRIu64 " (next capture: --id-offset %" PRIu64 ")\n", o.id_offset + 1,
+              o.id_offset + m.last_id, o.id_offset + m.last_id);
+  std::printf("tables:");
+  for (const auto& t : m.tables) std::printf(" %s=%" PRId64, t.name.c_str(), t.rows);
+  std::printf("\nwrote %.1f MB of Parquet to %s in %.1f s (%.0f MB/s input)\n", m.parquet_bytes / 1e6,
+              o.out_dir.c_str(), m.elapsed_s, m.input_bytes / 1e6 / std::max(m.elapsed_s, 1e-9));
+}
+
+// Minimal pretty-printing JSON writer: nested objects of numbers, strings,
+// booleans and nulls, which is all the stats report needs.
+class JsonWriter {
+ public:
+  JsonWriter& open(const char* k) {
+    key(k);
+    s_ += '{';
+    ++depth_;
+    first_ = true;
+    return *this;
+  }
+  JsonWriter& close() {
+    --depth_;
+    if (!first_) {
+      s_ += '\n';
+      s_.append(2 * static_cast<std::size_t>(depth_), ' ');
+    }
+    s_ += '}';
+    first_ = false;
+    return *this;
+  }
+  JsonWriter& u(const char* k, std::uint64_t v) { key(k); s_ += std::to_string(v); return *this; }
+  JsonWriter& i(const char* k, std::int64_t v) { key(k); s_ += std::to_string(v); return *this; }
+  JsonWriter& f(const char* k, double v, int decimals) {
+    key(k);
+    if (!std::isfinite(v)) {
+      s_ += "null";
+    } else {
+      char b[64];
+      std::snprintf(b, sizeof b, "%.*f", decimals, v);
+      s_ += b;
+    }
+    return *this;
+  }
+  JsonWriter& b(const char* k, bool v) { key(k); s_ += v ? "true" : "false"; return *this; }
+  JsonWriter& str(const char* k, const std::string& v) { key(k); s_ += '"' + json_escape(v) + '"'; return *this; }
+  JsonWriter& null(const char* k) { key(k); s_ += "null"; return *this; }
+  // The finished document (all objects but the root closed).
+  std::string text() const { return s_ + "\n}\n"; }
+
+ private:
+  void key(const char* k) {
+    s_ += first_ ? "\n" : ",\n";
+    s_.append(2 * static_cast<std::size_t>(depth_), ' ');
+    s_ += '"';
+    s_ += json_escape(k);
+    s_ += "\": ";
+    first_ = false;
+  }
+  std::string s_ = "{";
+  int depth_ = 1;
+  bool first_ = true;
+};
+
+// Stats JSON schema version: bump on incompatible changes (docs/converter.md).
+constexpr int kStatsSchema = 1;
+
+std::string stats_json(const Options& o, const Summary& m) {
+  const auto& s = m.s;
+  const auto& is = m.is;
+  JsonWriter j;
+  j.i("schema", kStatsSchema).str("beast2parquet_version", B2P_VERSION);
+  j.open("run").str("started_utc", m.run_started_utc).f("elapsed_s", m.elapsed_s, 3).close();
+  j.open("input").str("path", o.in).u("bytes", m.input_bytes).close();
+  j.open("start");
+  if (o.have_start) j.str("time_utc", iso_utc(o.start_ns)); else j.null("time_utc");
+  j.i("ns", o.start_ns)
+      .str("source", o.start_source == StartSource::kOption     ? "option"
+                     : o.start_source == StartSource::kFileName ? "file_name"
+                                                                : "none")
+      .close();
+  j.open("frames")
+      .u("total", is.frames)
+      .u("mode_ac", is.mode_ac)
+      .u("mode_s_short", is.mode_s_short)
+      .u("mode_s_long", is.mode_s_long)
+      .u("status_skipped", is.status_skipped)
+      .u("outside_window", is.outside_window)
+      .f("traffic_hours", m.traffic_s() / 3600.0, 6)
+      .close();
+  j.open("parser").u("truncated", m.ps.truncated).u("bad_type", m.ps.bad_type).u("skipped_bytes", m.ps.skipped_bytes).close();
+  j.open("counter").u("wraps", is.clock_wraps).u("resets", is.clock_resets).u("out_of_order", is.out_of_order).close();
+  j.open("decode")
+      .u("messages_written", s.written)
+      .u("bad_crc", s.bad_crc)
+      .u("bad_length", s.bad_len)
+      .u("unknown_df", s.unknown_df)
+      .u("ap_unconfirmed_dropped", s.ap_unconfirmed)
+      .close();
+  j.open("positions");
+  j.open("airborne")
+      .u("total", s.air_pos)
+      .u("global", s.air_global)
+      .u("local", s.air_local)
+      .u("unresolved", s.air_none)
+      .u("rejected", s.air_rejected)
+      .close();
+  j.open("surface").u("total", s.sfc_pos).u("located", s.sfc_located).close();
+  j.close();
+  if (m.have_receiver) {
+    j.open("receiver").f("lat", m.receiver.lat, 6).f("lon", m.receiver.lon, 6).b("estimated", m.receiver_estimated).close();
+  } else {
+    j.null("receiver");
+  }
+  j.open("msg_id");
+  if (m.last_id > 0) j.u("first", o.id_offset + 1).u("last", o.id_offset + m.last_id);
+  else j.null("first").null("last");
+  j.u("next_id_offset", o.id_offset + m.last_id).close();
+  j.str("out_dir", o.out_dir);
+  j.open("tables");
+  for (const auto& t : m.tables) j.open(t.name.c_str()).i("rows", t.rows).u("bytes", t.bytes).close();
+  j.close();
+  j.u("parquet_bytes", m.parquet_bytes);
+  return j.text();
+}
+
+// Write `text` to `path` through a temporary file in the same directory, so
+// the file is either the old one or the complete new one.
+void write_file_atomic(const std::string& path, const std::string& text) {
+  const std::string tmp = path + ".tmp-" + std::to_string(::getpid());
+  std::FILE* f = std::fopen(tmp.c_str(), "wb");
+  if (!f) throw Error("cannot write " + tmp + ": " + std::strerror(errno));
+  const bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
+  const int err = errno;
+  if (std::fclose(f) != 0 || !ok) {
+    std::remove(tmp.c_str());
+    throw Error("cannot write " + tmp + ": " + std::strerror(ok ? errno : err));
+  }
+  std::error_code ec;
+  fs::rename(tmp, path, ec);
+  if (ec) {
+    std::remove(tmp.c_str());
+    throw Error("cannot rename " + tmp + " to " + path + ": " + ec.message());
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   const Options o = parse_args(argc, argv);
-  std::error_code ec;
-  fs::create_directories(o.out_dir, ec);
-  if (ec) {
-    std::fprintf(stderr, "beast2parquet: cannot create %s: %s\n", o.out_dir.c_str(), ec.message().c_str());
-    return 1;
-  }
+  install_signal_handlers();
 
   std::FILE* in = o.in == "-" ? stdin : std::fopen(o.in.c_str(), "rb");
   if (!in) {
@@ -836,71 +1133,39 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  adsb::ingest::BeastImportConfig cfg;
-  cfg.from_ns = static_cast<std::uint64_t>(o.from_h * 3.6e12);
-  if (o.hours > 0) cfg.until_ns = cfg.from_ns + static_cast<std::uint64_t>(o.hours * 3.6e12);
-
+  Summary sum;
   try {
-    Tables tables(o.out_dir, o.rows_per_group);
-    Converter conv(o, tables);
-    adsb::ingest::BeastImporter imp(cfg);
-
-    const auto t0 = std::chrono::steady_clock::now();
-    std::vector<std::uint8_t> buf(8u << 20);
-    std::uint64_t bytes = 0, next_report = 1ULL << 30;
-    for (;;) {
-      const std::size_t n = std::fread(buf.data(), 1, buf.size(), in);
-      if (n == 0) break;
-      bytes += n;
-      imp.feed(buf.data(), n, [&](const adsb::record::Record& r) { conv.on_record(r, imp.stats().first_rx_ns); });
-      if (bytes >= next_report) {
-        const double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        std::fprintf(stderr, "  %.1f GB read, %" PRIu64 " messages, %.0f MB/s\n", bytes / 1e9,
-                     conv.stats().written, bytes / 1e6 / el);
-        next_report += 1ULL << 30;
-      }
-      if (imp.done()) break;
-    }
-    if (in != stdin) std::fclose(in);
-    conv.finish();
-    for (ParquetTable* t : tables.all()) t->close();
-
-    const double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    const auto& s = conv.stats();
-    const auto& is = imp.stats();
-    const auto& ps = imp.parser_stats();
-    const double span_s = static_cast<double>(is.last_written_rx_ns - is.first_written_rx_ns) / 1e9;
-
-    std::printf("input: %.3f GB, %" PRIu64 " Beast frames (%" PRIu64 " Mode A/C, %" PRIu64 " short, %" PRIu64
-                " long, %" PRIu64 " status skipped), %.2f h of traffic\n",
-                bytes / 1e9, is.frames, is.mode_ac, is.mode_s_short, is.mode_s_long, is.status_skipped,
-                span_s / 3600.0);
-    std::printf("parser: %" PRIu64 " truncated, %" PRIu64 " bad type, %" PRIu64 " bytes skipped; counter: %" PRIu64
-                " wraps, %" PRIu64 " resets, %" PRIu64 " out of order\n",
-                ps.truncated, ps.bad_type, ps.skipped_bytes, is.clock_wraps, is.clock_resets, is.out_of_order);
-    std::printf("decode: %" PRIu64 " messages written, %" PRIu64 " bad CRC, %" PRIu64 " bad length, %" PRIu64
-                " unknown DF, %" PRIu64 " Address/Parity from unconfirmed aircraft dropped\n",
-                s.written, s.bad_crc, s.bad_len, s.unknown_df, s.ap_unconfirmed);
-    std::printf("positions: airborne %" PRIu64 " (%" PRIu64 " global, %" PRIu64 " local, %" PRIu64
-                " unresolved, %" PRIu64 " rejected by speed check); surface %" PRIu64 " (%" PRIu64 " located)\n",
-                s.air_pos, s.air_global, s.air_local, s.air_none, s.air_rejected, s.sfc_pos, s.sfc_located);
-    if (conv.have_receiver())
-      std::printf("receiver: %.4f, %.4f%s\n", conv.receiver().lat, conv.receiver().lon,
-                  conv.receiver_estimated() ? " (estimated)" : "");
-    std::printf("msg_id range: %" PRIu64 "..%" PRIu64 " (next capture: --id-offset %" PRIu64 ")\n",
-                o.id_offset + 1, o.id_offset + conv.last_id(), o.id_offset + conv.last_id());
-    std::printf("tables:");
-    std::uint64_t total_bytes = 0;
-    for (ParquetTable* t : tables.all()) {
-      const auto sz = fs::file_size(t->path(), ec);
-      total_bytes += ec ? 0 : sz;
-      std::printf(" %s=%" PRId64, fs::path(t->path()).stem().string().c_str(), t->rows());
-    }
-    std::printf("\nwrote %.1f MB of Parquet to %s in %.1f s (%.0f MB/s input)\n", total_bytes / 1e6,
-                o.out_dir.c_str(), el, bytes / 1e6 / std::max(el, 1e-9));
+    Staging out(o.out_dir, o.force);
+    sum = convert(o, in, out.dir());
+    check_interrupt();  // a signal during the final writes still discards them
+    std::vector<std::string> files;
+    for (const auto& t : sum.tables) files.push_back(t.name + ".parquet");
+    out.commit(files);
+  } catch (const Interrupted&) {
+    std::fprintf(stderr, "beast2parquet: interrupted (%s); nothing written to %s\n", strsignal(g_signal),
+                 o.out_dir.c_str());
+    return 128 + g_signal;
   } catch (const std::exception& e) {
-    std::fprintf(stderr, "beast2parquet: %s\n", e.what());
+    std::fprintf(stderr, "beast2parquet: %s\nbeast2parquet: failed; nothing written to %s\n", e.what(),
+                 o.out_dir.c_str());
     return 1;
+  }
+  if (in != stdin) std::fclose(in);
+
+  // The tables are in place from here on; what can still fail is reporting.
+  print_summary(o, sum);
+  if (std::fflush(stdout) != 0) {
+    std::fprintf(stderr, "beast2parquet: cannot write the summary to stdout: %s\n", std::strerror(errno));
+    return 1;
+  }
+  if (!o.stats_json.empty()) {
+    try {
+      write_file_atomic(o.stats_json, stats_json(o, sum));
+    } catch (const std::exception& e) {
+      std::fprintf(stderr, "beast2parquet: --stats-json: %s (the tables in %s are complete)\n", e.what(),
+                   o.out_dir.c_str());
+      return 1;
+    }
   }
   return 0;
 }
