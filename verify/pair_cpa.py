@@ -36,22 +36,30 @@ def load(path: str) -> pd.DataFrame:
     with open(path) as f:
         for line in f:
             r = json.loads(line)
-            if r.get("latitude") is not None and r.get("longitude") is not None:
-                rows.append((r["icao"], r["t_utc"], r["latitude"], r["longitude"], r.get("altitude")))
+            # a position without an altitude would blank its neighbours when interpolated
+            if all(r.get(k) is not None for k in ("icao", "latitude", "longitude", "altitude")):
+                rows.append((r["icao"], r["t_utc"], r["latitude"], r["longitude"], r["altitude"]))
     d = pd.DataFrame(rows, columns=["icao", "t", "lat", "lon", "alt"])
-    d["t"] = pd.to_datetime(d.t, utc=True)
+    # ISO8601: a time landing on a whole second is written without a fraction
+    d["t"] = pd.to_datetime(d.t, utc=True, format="ISO8601")
     return d.sort_values(["icao", "t"]).drop_duplicates(["icao", "t"])
+
+
+def to_utc(text: str) -> pd.Timestamp:
+    """Parse a time given with Z, an offset, or nothing (taken as UTC)."""
+    t = pd.Timestamp(text)
+    return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
 
 
 def on_grid(track: pd.DataFrame, grid: pd.DatetimeIndex, max_gap_s: float) -> pd.DataFrame:
     """Interpolate one aircraft onto `grid`; NaN wherever the bracketing reports are too far apart."""
+    out = pd.DataFrame(index=grid, columns=["lat", "lon", "alt"], dtype=float)
+    if len(track) < 2:
+        return out  # nothing to interpolate between (also covers an aircraft with no track)
     # pin the unit: pandas may store timestamps in s, ms, us or ns, and a raw
     # integer view would silently change the meaning of --max-gap
     t = track.t.dt.as_unit("ns").astype("int64").to_numpy() / 1e9
     g = grid.as_unit("ns").astype("int64").to_numpy() / 1e9
-    out = pd.DataFrame(index=grid, columns=["lat", "lon", "alt"], dtype=float)
-    if len(t) < 2:
-        return out
     nxt = np.searchsorted(t, g, side="left")
     ok = (nxt > 0) & (nxt < len(t))
     exact = (nxt < len(t)) & (t[np.minimum(nxt, len(t) - 1)] == g)
@@ -74,14 +82,14 @@ def main() -> int:
     a = ap.parse_args()
 
     d = load(a.tracks)
-    grid = pd.date_range(pd.Timestamp(a.t_from), pd.Timestamp(a.t_until), freq="1s", tz="UTC")
+    grid = pd.date_range(to_utc(a.t_from), to_utc(a.t_until), freq="1s")
     tracks, info = {}, {}
     for icao, tr in d.groupby("icao"):
         tracks[icao] = on_grid(tr, grid, a.max_gap)
         w = tr[(tr.t >= grid[0]) & (tr.t <= grid[-1])]
         worst = w.t.diff().dt.total_seconds().max() if len(w) > 1 else float("nan")
         info[icao] = (len(w), worst)
-        print(f"{icao}: {len(w)} position reports in window, worst gap {worst:.1f} s, "
+        print(f"{icao}: {len(w)} position reports in window, worst gap between them {worst:.1f} s, "
               f"{int(tracks[icao].lat.notna().sum())}/{len(grid)} grid seconds usable")
 
     print()

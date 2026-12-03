@@ -4,3 +4,4 @@ __pycache__/
 converter/build/
 out*/
 notes/
+verify/testdata_*.txt

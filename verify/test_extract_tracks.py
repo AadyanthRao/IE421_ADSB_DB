@@ -91,6 +91,87 @@ def test_address_bytes_in_payload_of_other_aircraft_ignored():
         assert run(long_frame(1, 1, m_other), c) == [], c
 
 
+def test_addresses_containing_1a_are_found():
+    for icao in (bytes.fromhex("A3D41A"), bytes.fromhex("1AA91A"), bytes.fromhex("1A1A1A"), bytes.fromhex("A81A63")):
+        m = msg_for(icao, b"\x1a" + bytes(8) + b"\x1a")
+        stream = long_frame(3, 0x1A, msg_for(OTHER, bytes(10))) + long_frame(3 + TICK_HZ, 5, m)
+        for c in CHUNKS:
+            assert run(stream, c, targets=(icao,)) == [(1.0, 5, m)], (icao.hex(), c)
+
+
+def test_only_adsb_formats_are_taken():
+    # same three bytes in position 1..3 of a DF20 reply (address is in the parity there)
+    df20 = b"\xa0" + ICAO + bytes(10)
+    df18 = b"\x90" + ICAO + bytes(10)
+    stream = long_frame(1, 1, df20) + long_frame(1 + TICK_HZ, 2, df18)
+    for c in CHUNKS:
+        assert run(stream, c) == [(1.0, 2, df18)], c
+
+
+def test_clock_running_backwards_is_skipped_and_counted():
+    m = msg_for(ICAO, bytes(10))
+    stream = (long_frame(10 * TICK_HZ, 1, m) + long_frame(11 * TICK_HZ, 2, m)
+              + long_frame(2 * TICK_HZ, 3, m) + long_frame(12 * TICK_HZ, 4, m))
+    stats = {}
+    got = list(scan_stream(io.BytesIO(stream), {ICAO}, chunk_size=1 << 16, stats=stats))
+    assert got == [(0.0, 1, m), (1.0, 2, m), (2.0, 4, m)]
+    assert stats["backwards"] == 1
+
+
+EVEN = bytes.fromhex("8FAAC87B581153FDF68C5DF1EFAA")  # real pair, 0.43 s apart, one aircraft
+ODD = bytes.fromhex("8FAAC87B58115786870924CC53D6")    # on approach to O'Hare at 2,325 ft
+PAIR_ICAO = bytes.fromhex("AAC87B")
+
+
+def _pair_stream():
+    return long_frame(5 * TICK_HZ, 30, EVEN) + long_frame(5 * TICK_HZ + TICK_HZ * 43 // 100, 31, ODD)
+
+
+def test_first_position_of_a_track_is_not_lost():
+    """pyModeS holds a track's first position back and fills it in later; the
+    extractor must still deliver it, and only on the later message of the pair."""
+    try:
+        from pyModeS import PipeDecoder
+    except ImportError:
+        return  # pyModeS not installed: nothing to check here
+    from extract_tracks import decode_frames
+    # what a write-as-you-go script sees: no position at all
+    d = PipeDecoder()
+    naive = [dict(d.decode(m.hex().upper(), timestamp=t)) for t, _, m in run(_pair_stream(), 1 << 16, targets=(PAIR_ICAO,))]
+    assert all(r.get("latitude") is None for r in naive)
+
+    counts = {}
+    frames = scan_stream(io.BytesIO(_pair_stream()), {PAIR_ICAO})
+    got = list(decode_frames(frames, PipeDecoder(), hold_s=300.0, counts=counts))
+    assert [r["raw"] for r in got] == [EVEN.hex().upper(), ODD.hex().upper()]
+    assert got[0].get("latitude") is None, "earlier half must not inherit the later message's position"
+    assert abs(got[1]["latitude"] - 41.988) < 0.01 and abs(got[1]["longitude"] - (-87.76)) < 0.02, got[1]
+    assert got[1]["altitude"] == 2325
+    assert counts["filled_late"] == 1 and counts["earlier_half"] == 1 and counts["unresolved"] == 1
+
+
+def test_positions_keep_their_own_time():
+    """Feed a real stretch of one aircraft and check no two consecutive
+    positions are identical (a repeat means one message was given another's position)."""
+    try:
+        from pyModeS import PipeDecoder
+    except ImportError:
+        return
+    from extract_tracks import decode_frames
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "testdata_A3EED2.txt")
+    if not os.path.exists(path):
+        return  # fixture is cut from the recording and kept out of git; see verify/README.md
+    msgs = [line.split() for line in open(path) if line.strip()]
+    frames = [(float(t), 0, bytes.fromhex(h)) for t, h in msgs]
+    got = [r for r in decode_frames(iter(frames), PipeDecoder(), hold_s=300.0) if r.get("latitude") is not None]
+    assert len(got) >= 40
+    pos = [(r["latitude"], r["longitude"]) for r in got]
+    assert all(a != b for a, b in zip(pos, pos[1:]))
+    # the aircraft is flying north-east the whole time: latitude never goes backwards
+    assert all(b[0] >= a[0] for a, b in zip(pos, pos[1:]))
+
+
 def test_short_frames_and_truncated_tail_ignored():
     m = msg_for(ICAO, bytes(10))
     stream = short_frame(1, 1, b"\x5d" + ICAO + bytes(3)) + long_frame(1, 2, m) + long_frame(9, 9, m)[:15]
