@@ -30,6 +30,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -67,6 +69,7 @@ struct Options {
   bool fix_single_bit = false;
   bool keep_raw = false;
   bool keep_ticks = false;
+  std::string ap_state;
   std::uint64_t ap_window_ns = 60'000'000'000ULL;
 };
 
@@ -88,6 +91,7 @@ struct Options {
                "  --from H             skip the first H hours of the input\n"
                "  --hours H            convert only H hours (from --from)\n"
                "  --id-offset N        first msg_id is N+1 (to load several captures into one DB)\n"
+               "  --ap-state FILE      share recent address confirmations across adjacent receiver files\n"
                "  --rows-per-group N   Parquet row group size (default 1000000)\n"
                "  --fix-single-bit     repair DF17/18 frames one bit away from a valid CRC\n"
                "  --raw                also store each frame's raw bytes (messages.raw). Off by\n"
@@ -204,6 +208,7 @@ Options parse_args(int argc, char** argv) {
     } else if (a == "--from") o.from_h = num(next(), "--from");
     else if (a == "--hours") o.hours = num(next(), "--hours");
     else if (a == "--id-offset") o.id_offset = static_cast<std::uint64_t>(num(next(), "--id-offset"));
+    else if (a == "--ap-state") o.ap_state = next();
     else if (a == "--rows-per-group") o.rows_per_group = static_cast<std::int64_t>(num(next(), "--rows-per-group"));
     else if (a == "--fix-single-bit") o.fix_single_bit = true;
     else if (a == "--raw") o.keep_raw = true;
@@ -411,9 +416,37 @@ class Converter {
       receiver_ = o.receiver;
       have_receiver_ = true;
     }
+    if (!o.ap_state.empty() && fs::exists(o.ap_state)) {
+      std::ifstream state(o.ap_state);
+      std::uint32_t icao;
+      std::uint64_t tick;
+      if (!(state >> previous_tick_) || previous_tick_ >= counter_modulus)
+        throw std::runtime_error("invalid address confirmation state: " + o.ap_state);
+      have_previous_tick_ = true;
+      while (state >> icao) {
+        if (!(state >> tick) || icao > 0xffffff || tick >= counter_modulus)
+          throw std::runtime_error("invalid address confirmation state: " + o.ap_state);
+        recent_[icao] = tick;
+      }
+      if (!state.eof() || state.bad())
+        throw std::runtime_error("could not read address confirmation state: " + o.ap_state);
+    }
   }
 
   void on_record(const adsb::record::Record& r, std::uint64_t first_rx_ns) {
+    if (!o_.ap_state.empty()) {
+      // Match the Beast importer's wrap and out-of-order handling.
+      const bool backwards = have_previous_tick_ && r.radio_ts < previous_tick_;
+      const bool wrap = backwards && previous_tick_ >= counter_modulus - 60 * ticks_per_second &&
+                        r.radio_ts < 60 * ticks_per_second;
+      if (!backwards || wrap) {
+        previous_tick_ = r.radio_ts;
+      } else if (previous_tick_ - r.radio_ts > ticks_per_second) {
+        recent_.clear();
+        previous_tick_ = r.radio_ts;
+      }
+      have_previous_tick_ = true;
+    }
     ++s_.frames;
     const std::int64_t t_ns = o_.start_ns + static_cast<std::int64_t>(r.rx_ns - first_rx_ns);
 
@@ -439,13 +472,19 @@ class Converter {
     const bool ap = st == DecodeStatus::kAddressParity;
     Aircraft* ac = nullptr;
     if (ap) {
-      auto it = ac_.find(m.icao);
-      if (it == ac_.end() || !it->second.confirmed || r.rx_ns - it->second.last_confirmed_rx > o_.ap_window_ns) {
+      const auto it = ac_.find(m.icao);
+      const bool confirmed_here = it != ac_.end() && it->second.confirmed &&
+                                  r.rx_ns - it->second.last_confirmed_rx <= o_.ap_window_ns;
+      const auto recent = recent_.find(m.icao);
+      const bool confirmed_before = recent != recent_.end() &&
+                                    tick_age(previous_tick_, recent->second) <= confirmation_ticks();
+      if (o_.ap_state.empty() ? !confirmed_here : !confirmed_before) {
         ++s_.ap_unconfirmed;
         return;
       }
-      ac = &it->second;
+      ac = &ac_[m.icao];
     } else {
+      if (!o_.ap_state.empty()) recent_[m.icao] = previous_tick_;
       ac = &ac_[m.icao];
       ac->confirmed = true;
       ac->last_confirmed_rx = r.rx_ns;
@@ -521,7 +560,29 @@ class Converter {
   bool receiver_estimated() const { return have_receiver_ && !o_.have_receiver; }
   std::uint64_t last_id() const { return id_; }
 
+  void save_ap_state() const {
+    if (o_.ap_state.empty() || !have_previous_tick_) return;
+    const auto temporary = o_.ap_state + ".tmp";
+    std::ofstream state(temporary);
+    state << previous_tick_ << '\n';
+    for (const auto& [icao, tick] : recent_) {
+      if (tick_age(previous_tick_, tick) <= confirmation_ticks()) state << icao << ' ' << tick << '\n';
+    }
+    state.close();
+    if (!state) throw std::runtime_error("could not write address confirmation state: " + temporary);
+    fs::rename(temporary, o_.ap_state);
+  }
+
  private:
+  static constexpr std::uint64_t counter_modulus = 1ULL << 48;
+  static constexpr std::uint64_t ticks_per_second = 12'000'000;
+  static std::uint64_t tick_age(std::uint64_t now, std::uint64_t then) {
+    return (now - then) & (counter_modulus - 1);
+  }
+  std::uint64_t confirmation_ticks() const { return o_.ap_window_ns * 3 / 250; }
+  std::unordered_map<std::uint32_t, std::uint64_t> recent_;
+  std::uint64_t previous_tick_ = 0;
+  bool have_previous_tick_ = false;
   std::uint64_t next_id() {
     ++s_.written;
     return o_.id_offset + (++id_);
@@ -864,6 +925,7 @@ int main(int argc, char** argv) {
     if (in != stdin) std::fclose(in);
     conv.finish();
     for (ParquetTable* t : tables.all()) t->close();
+    conv.save_ap_state();
 
     const double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     const auto& s = conv.stats();
