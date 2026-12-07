@@ -1,8 +1,13 @@
-"""Replay precisely timed TCP reads through the live ingest entry point."""
+"""Verify live capture rotation and conversion failure recovery."""
 
+import datetime as dt
+import json
 from pathlib import Path
+from queue import Queue
+import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -82,3 +87,47 @@ class LiveRotationTest(unittest.TestCase):
     def test_disconnect_preserves_partial_frame_bytes(self):
         partial = beast_frame(b"3", 21)[:-1]
         self.assertEqual(self.replay([(3.0, partial)]), [(partial, False)])
+
+
+class ConversionFailureTest(unittest.TestCase):
+    def test_failures_persist_until_the_same_period_succeeds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "state.json"
+            path.write_text('{"next_id_offset": 10, "periods": 2}')
+            args = SimpleNamespace(out=directory, receiver=None, dsn=None)
+            start = dt.datetime(2026, 11, 19, tzinfo=dt.timezone.utc)
+            first, second, third = "first_beast.dat", "second_beast.dat", "third_beast.dat"
+            success = subprocess.CompletedProcess([], 0, "decode: 1 messages written\n--id-offset 11", "")
+            failed = subprocess.CompletedProcess([], 1, "", "could not write Parquet")
+
+            def process(state, periods, results):
+                queue = Queue()
+                for period in periods:
+                    queue.put((period, start, False))
+                queue.put(None)
+                with (patch.object(pi_ingest.subprocess, "run", side_effect=results),
+                      patch.object(pi_ingest, "log")):
+                    pi_ingest.processor(queue, args, state)
+                return json.loads(path.read_text())
+
+            expected_failures = {
+                first: {"start_utc": start.isoformat(), "returncode": 1, "error": "could not write Parquet"},
+                second: {"start_utc": start.isoformat(), "returncode": None, "error": "converter unavailable"},
+            }
+
+            def conversion_results():
+                yield failed
+                yield OSError("converter unavailable")
+                reloaded = pi_ingest.State(str(path))
+                self.assertEqual(reloaded.data["failed_conversions"], expected_failures)
+                self.assertEqual(reloaded.data["next_id_offset"], 10)
+                yield success
+
+            states = process(pi_ingest.State(str(path)), [first, second, third], conversion_results())
+            self.assertEqual(states["failed_conversions"], expected_failures)
+            self.assertEqual((states["next_id_offset"], states["periods"]), (11, 3))
+
+            retry = subprocess.CompletedProcess([], 0, "decode: 1 messages written\n--id-offset 12", "")
+            states = process(pi_ingest.State(str(path)), [first], [retry])
+            self.assertEqual(states["failed_conversions"], {second: expected_failures[second]})
+            self.assertEqual((states["next_id_offset"], states["periods"]), (12, 4))
