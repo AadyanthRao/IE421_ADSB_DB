@@ -10,7 +10,8 @@ script connects to it and:
 
   1. appends every byte to an archive file, one per period
      (OUT/raw/YYYYMMDDhhmmss_beast.dat, UTC, rotated on clock boundaries:
-     hourly by default); the raw archive is the master copy, everything
+     hourly by default, deferred until any in-progress frame ends); the raw
+     archive is the master copy, everything
      else can be rebuilt from it;
   2. when a period ends, converts that file with beast2parquet into
      OUT/parquet/<stamp>/, continuing msg_id from the previous period;
@@ -22,8 +23,8 @@ starts a new period. Ctrl-C closes the current period and processes it
 before exiting. State (next msg_id) lives in OUT/state.json, so restarts
 continue the numbering.
 
-Caveats: a frame cut in half at a rotation is dropped (one frame per
-period); times come from the computer's clock at the first byte of each
+Caveats: a disconnect may leave an incomplete final frame. Times come from
+the computer's clock at the first byte of each
 period (keep it NTP-synced), with the receiver's 12 MHz counter giving the
 spacing inside a period; CPR pairing restarts each period, so the first
 position of each aircraft in a period may be unresolved until its next
@@ -119,6 +120,38 @@ def period_start(now: float, every: int) -> float:
     return now - (now % every)
 
 
+class BeastBoundary:
+    """Track Beast framing without changing the bytes written to the archive."""
+    body_sizes = {ord("1"): 9, ord("2"): 14, ord("3"): 21, ord("4"): 21}
+
+    def __init__(self):
+        self.remaining = 0
+        self.marker = False
+
+    @property
+    def at_boundary(self):
+        return not self.remaining and not self.marker
+
+    def feed(self, data, stop_after_frame=False):
+        for end, byte in enumerate(data, 1):
+            if self.marker:
+                self.marker = False
+                if self.remaining and byte == 0x1A:
+                    self.remaining -= 1
+                else:
+                    self.remaining = self.body_sizes.get(byte, 0)
+            elif byte == 0x1A:
+                self.marker = True
+                continue
+            elif self.remaining:
+                self.remaining -= 1
+            else:
+                continue
+            if stop_after_frame and self.at_boundary:
+                return end
+        return len(data)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", required=True, help="the Pi's address, e.g. raspberrypi.local or 192.168.1.50")
@@ -180,15 +213,12 @@ def main() -> int:
         same_connection = False
         backoff = 1.0
         sock.settimeout(1.0)
+        boundary = BeastBoundary()
         try:
             while not stop.is_set():
                 now = time.time()
                 if a.max_seconds and now - t_begin > a.max_seconds:
                     break
-                p = period_start(now, a.rotate_seconds)
-                if cur_period is not None and p != cur_period:
-                    close_period()
-                    cur_period = None
                 try:
                     data = sock.recv(65536)
                 except socket.timeout:
@@ -196,14 +226,28 @@ def main() -> int:
                 if not data:
                     log("the Pi closed the connection")
                     break
+                received = time.time()
+                p = period_start(received, a.rotate_seconds)
+                if f is not None and p != cur_period:
+                    if not boundary.at_boundary:
+                        end = boundary.feed(data, stop_after_frame=True)
+                        f.write(data[:end])
+                        nbytes += end
+                        data = data[end:]
+                    if boundary.at_boundary:
+                        close_period()
+                        cur_period = None
+                if not data:
+                    continue
                 if f is None:
-                    cur_period = period_start(time.time(), a.rotate_seconds)
-                    cur_start = dt.datetime.fromtimestamp(time.time(), dt.timezone.utc)
+                    cur_period = p
+                    cur_start = dt.datetime.fromtimestamp(received, dt.timezone.utc)
                     stamp = cur_start.strftime("%Y%m%d%H%M%S")
                     cur_path = os.path.join(a.out, "raw", f"{stamp}_beast.dat")
                     f = open(cur_path, "ab")
                 f.write(data)
                 nbytes += len(data)
+                boundary.feed(data)
         except OSError as e:
             log(f"connection error: {e}")
         finally:
