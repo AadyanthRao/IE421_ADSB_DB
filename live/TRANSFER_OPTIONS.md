@@ -43,5 +43,5 @@ ADS-B gives positions, the cameras give pixels, and matching them depends on bot
 
 - Run **chrony** (NTP) on the Pi, the camera host and the computer. On a home LAN that's typically good to about 1–5 ms.
 - Put the **frame capture time** (libcamera / V4L2 sensor timestamp) in every detection, not the time it was processed.
-- `pi_ingest.py` times each period from the computer's clock at its first byte. The receiver's 12 MHz counter then spaces the messages inside the period, so the computer's clock must be NTP-synced too.
+- `pi_ingest.py` anchors each connection to the computer's clock at its first captured bytes. The converter carries the receiver's 12 MHz clock across rotations and handles wraps and resets. A reconnect or failed conversion starts a new anchor, so keep the computer's clock NTP-synced.
 - For better than 1 ms, a GPS module with a PPS output on the Pi gives about microsecond time. It's also what multilateration across receivers would need.

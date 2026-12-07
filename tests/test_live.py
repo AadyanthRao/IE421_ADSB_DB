@@ -10,6 +10,7 @@ import sys
 import time
 
 import pytest
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -60,6 +61,47 @@ def _free_port():
     return p
 
 
+@pytest.mark.parametrize("ticks", [
+    [1, 2, 3, 6, 25],
+    [(1 << 48) - 2, (1 << 48) - 1, 0, 2, 7],
+    [25_000_001, 26_000_002, 2, 3, 15],
+    [24_000_000, 36_000_001, 35_000_002, 36_000_001, 36_000_002],
+])
+def test_clock_matches_whole_capture_at_every_split(tmp_path, ticks):
+    converter = os.path.join(ROOT, "converter", "build", "beast2parquet")
+    if not os.path.isfile(converter):
+        pytest.skip("build converter/ first")
+    frames = [_beast_reply(tick, 11 << 3, 0xABC123) for tick in ticks]
+    start = "2026-11-19T15:36:00.123456789Z"
+    later_arrival = "2026-11-19T15:37:00Z"
+
+    def convert(name, data, anchor, state=None):
+        src = tmp_path / f"{name}.beast"
+        src.write_bytes(b"".join(data))
+        out = tmp_path / name
+        cmd = [converter, str(src), "-o", str(out), "--start", anchor, "--ticks", "--raw"]
+        if state is not None:
+            cmd.extend(["--ap-state", str(state)])
+        subprocess.run(cmd, check=True, capture_output=True)
+        table = pq.read_table(out / "messages.parquet", columns=["t", "ticks", "raw"])
+        return list(zip(table["t"].cast(pa.int64()).to_pylist(),
+                        table["ticks"].to_pylist(), table["raw"].to_pylist()))
+
+    expected = convert("whole", frames, start)
+    assert [row[1] for row in expected] == ticks
+    assert all(a[0] <= b[0] for a, b in zip(expected, expected[1:]))
+    for cut in range(1, len(frames)):
+        state = tmp_path / f"state-{cut}"
+        first = convert(f"first-{cut}", frames[:cut], start, state)
+        second = convert(f"second-{cut}", frames[cut:], later_arrival, state)
+        assert first + second == expected
+
+    state.unlink()
+    reconnected = convert("reconnected", frames[-1:], later_arrival, state)
+    assert reconnected == convert("standalone", frames[-1:], later_arrival)
+    assert reconnected[0][0] > expected[-1][0]
+
+
 def test_live_ingest_rotates_without_loss(encounter, tmp_path):
     d, _ = encounter
     port = _free_port()
@@ -76,6 +118,11 @@ def test_live_ingest_rotates_without_loss(encounter, tmp_path):
     dirs = sorted(glob.glob(str(tmp_path / "parquet" / "*")))
     assert len(dirs) >= 3  # 15 s of replay, 4 s periods
     ids = []
+    timestamps = []
     for p in dirs:
-        ids += pq.read_table(os.path.join(p, "messages.parquet"), columns=["msg_id"]).column(0).to_pylist()
+        table = pq.read_table(os.path.join(p, "messages.parquet"), columns=["msg_id", "t"])
+        ids.extend(table["msg_id"].to_pylist())
+        timestamps.extend(table["t"].cast(pa.int64()).to_pylist())
     assert ids == list(range(1, 25241))  # all 25,240 messages, numbered continuously across periods
+    whole = pq.read_table(d / "pq" / "messages.parquet", columns=["t"])["t"].cast(pa.int64()).to_pylist()
+    assert [t - timestamps[0] for t in timestamps] == [t - whole[0] for t in whole]

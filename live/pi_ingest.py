@@ -24,10 +24,10 @@ before exiting. State (next msg_id) lives in OUT/state.json, so restarts
 continue the numbering.
 Failed conversions are listed under failed_conversions in OUT/state.json.
 
-Caveats: a disconnect may leave an incomplete final frame. Times come from
-the computer's clock at the first byte of each
-period (keep it NTP-synced), with the receiver's 12 MHz counter giving the
-spacing inside a period; CPR pairing restarts each period, so the first
+Caveats: a disconnect may leave an incomplete final frame. The first
+conversion on each connection anchors the receiver clock to the computer's
+clock (keep it NTP-synced). Later periods on the same connection keep that
+anchor unless a conversion fails. CPR pairing restarts each period, so the first
 position of each aircraft in a period may be unresolved until its next
 even/odd pair (a fraction of a second later).
 """
