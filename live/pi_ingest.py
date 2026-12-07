@@ -22,6 +22,7 @@ Reconnects with back-off if the Pi drops off the network; each reconnect
 starts a new period. Ctrl-C closes the current period and processes it
 before exiting. State (next msg_id) lives in OUT/state.json, so restarts
 continue the numbering.
+Failed conversions are listed under failed_conversions in OUT/state.json.
 
 Caveats: a disconnect may leave an incomplete final frame. Times come from
 the computer's clock at the first byte of each
@@ -58,7 +59,7 @@ def log(msg: str) -> None:
 class State:
     def __init__(self, path: str):
         self.path = path
-        self.data = {"next_id_offset": 0, "periods": 0}
+        self.data = {"next_id_offset": 0, "periods": 0, "failed_conversions": {}}
         if os.path.exists(path):
             with open(path) as f:
                 self.data.update(json.load(f))
@@ -73,6 +74,7 @@ class State:
 def processor(q: "queue.Queue", a: argparse.Namespace, state: State) -> None:
     """Convert (and load) closed period files, one at a time, in order."""
     ap_state = os.path.join(a.out, ".ap-confirmations")
+    failed = state.data["failed_conversions"]
     converted = False
     while True:
         item = q.get()
@@ -84,16 +86,29 @@ def processor(q: "queue.Queue", a: argparse.Namespace, state: State) -> None:
                 os.unlink(ap_state)
             except FileNotFoundError:
                 pass
-        stamp = os.path.basename(path).split("_")[0]
+        filename = os.path.basename(path)
+        stamp = filename.split("_")[0]
         outdir = os.path.join(a.out, "parquet", stamp)
         cmd = [B2P, path, "-o", outdir, "--start", start.strftime("%Y-%m-%dT%H:%M:%S.%f") + "Z",
                "--id-offset", str(state.data["next_id_offset"]), "--ap-state", ap_state]
         if a.receiver:
             cmd += ["--receiver", a.receiver]
-        r = subprocess.run(cmd, capture_output=True, text=True)
-        converted = r.returncode == 0
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            returncode = r.returncode
+            error = r.stderr.strip()[-300:]
+        except OSError as exc:
+            returncode = None
+            error = str(exc)
+        converted = returncode == 0
         if not converted:
-            log(f"!! beast2parquet failed on {path}: {r.stderr.strip()[-300:]}")
+            failed[filename] = {
+                "start_utc": start.isoformat(),
+                "returncode": returncode,
+                "error": error or "converter exited without an error message",
+            }
+            state.save()
+            log(f"!! beast2parquet failed on {path}: {failed[filename]['error']}")
             continue
         m = re.search(r"--id-offset (\d+)", r.stdout)
         n = re.search(r"decode: (\d+) messages written", r.stdout)
@@ -101,6 +116,7 @@ def processor(q: "queue.Queue", a: argparse.Namespace, state: State) -> None:
             state.data["next_id_offset"] = int(m.group(1))
         state.data["periods"] += 1
         state.data["last_period"] = stamp
+        failed.pop(filename, None)
         state.save()
         log(f"converted {os.path.basename(path)}: {n.group(1) if n else '?'} messages -> {outdir}")
         if a.dsn:
@@ -259,6 +275,8 @@ def main() -> int:
     log("finishing conversions...")
     q.put(None)
     worker.join()
+    if state.data["failed_conversions"]:
+        log(f"!! {len(state.data['failed_conversions'])} failed conversion(s); see {state.path}")
     log(f"done; next msg_id offset {state.data['next_id_offset']}")
     return 0
 

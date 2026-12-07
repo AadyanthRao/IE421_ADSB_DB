@@ -1,5 +1,7 @@
 # Getting data from the Raspberry Pi to the computer
 
+For recordings delivered as files, see the [receiver capture intake checklist](CAPTURE_INTAKE.md).
+
 ## How much data there is
 
 Measured from the professor's capture (same receiver, 5 days):
