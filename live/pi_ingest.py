@@ -71,19 +71,27 @@ class State:
 
 def processor(q: "queue.Queue", a: argparse.Namespace, state: State) -> None:
     """Convert (and load) closed period files, one at a time, in order."""
+    ap_state = os.path.join(a.out, ".ap-confirmations")
+    converted = False
     while True:
         item = q.get()
         if item is None:
             return
-        path, start = item
+        path, start, same_connection = item
+        if not (same_connection and converted):
+            try:
+                os.unlink(ap_state)
+            except FileNotFoundError:
+                pass
         stamp = os.path.basename(path).split("_")[0]
         outdir = os.path.join(a.out, "parquet", stamp)
         cmd = [B2P, path, "-o", outdir, "--start", start.strftime("%Y-%m-%dT%H:%M:%S.%f") + "Z",
-               "--id-offset", str(state.data["next_id_offset"])]
+               "--id-offset", str(state.data["next_id_offset"]), "--ap-state", ap_state]
         if a.receiver:
             cmd += ["--receiver", a.receiver]
         r = subprocess.run(cmd, capture_output=True, text=True)
-        if r.returncode != 0:
+        converted = r.returncode == 0
+        if not converted:
             log(f"!! beast2parquet failed on {path}: {r.stderr.strip()[-300:]}")
             continue
         m = re.search(r"--id-offset (\d+)", r.stdout)
@@ -142,15 +150,17 @@ def main() -> int:
     cur_path = cur_start = None
     cur_period = None
     nbytes = 0
+    same_connection = False
 
     def close_period():
-        nonlocal f, cur_path, nbytes
+        nonlocal f, cur_path, nbytes, same_connection
         if f is None:
             return
         f.close()
         if nbytes > 0:
             log(f"closed {os.path.basename(cur_path)} ({nbytes / 1e6:.1f} MB)")
-            q.put((cur_path, cur_start))
+            q.put((cur_path, cur_start, same_connection))
+            same_connection = True
         else:
             os.remove(cur_path)
         f, cur_path, nbytes = None, None, 0
@@ -167,6 +177,7 @@ def main() -> int:
             backoff = min(backoff * 2, 60)
             continue
         log(f"connected to {a.host}:{a.port}")
+        same_connection = False
         backoff = 1.0
         sock.settimeout(1.0)
         try:
