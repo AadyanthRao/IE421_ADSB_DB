@@ -6,6 +6,9 @@ so normal traffic can be separated from pairs worth a human look.
 
 Nothing here changes the pipeline. Data stays outside the repository.
 
+A separate check compares radio positions with what a camera saw:
+[VIDEO_MATCH.md](VIDEO_MATCH.md).
+
 ## How to run
 
 ```bash
@@ -27,7 +30,7 @@ python3 verify/pair_cpa.py tracks.jsonl --from 2026-11-20T16:52:30Z --until 2026
 # how often do the model's predictions come true? (writes calibration tables)
 python3 verify/forecast_check.py --help
 
-# tests (47; no recording needed)
+# tests (54; no recording needed)
 for t in verify/test_*.py; do python3 "$t"; done
 ```
 
