@@ -100,6 +100,35 @@ recording, ranked and audited again:
 - Labels: vertical 500 ft 82, airfield traffic 43, unexplained 27, never close
   27, close pass 13, no data 5, vertical 1,000 ft 2, parallel approach 1.
 
+### The close passes and the 27 "unexplained" pairs, one by one
+
+Ranks are those of the fixed ranking. The explanations are our reading of the
+tracks. We have no air traffic control or pilot information, so none of this
+says a rule was broken or that anything was dangerous.
+
+- All 13 close-pass pairs hold up in the aircraft's own reports. Seven are near
+  DuPage airport. Rank 1 was within about 0.06 NM on both sides of a 30 s
+  silence from N685MC, so a planned join-up or an overtake would also fit.
+
+| Likely explanation of the 27 | Pairs |
+|---|---|
+| Ordinary crossing or opposite-direction pass | 10 |
+| One or both manoeuvring, probably practice | 7 |
+| Similar height, one changed course or height near the pass, reason unknown | 6 |
+| Overtaking on the same route | 2 |
+| Helicopters or the Chicago lakefront route | 2 |
+
+Most worth a human look:
+
+- **Rank 4, N1486X / N9250C**, 16:36:21 UTC Nov 24: 0.28 NM and 50 ft, fully
+  received. N9250C turned left by about 50 to 60 degrees just before.
+- **Rank 97, N2441D / N8398L**, 17:25:55 UTC Nov 24: opposite directions, both
+  reporting 2,400 ft, 0.68 NM. N2441D turned right and then back to its heading.
+- **Ranks 133 and 168** were still closing when one aircraft was not received,
+  so the true closest point is unknown.
+
+Ten of the 27 have their closest point at the edge of a reception gap.
+
 The next section describes the ranking before the fixes.
 
 ## Results before the fixes: full recording (123.4 hours), top 200 pairs
@@ -163,6 +192,36 @@ volume.
   describe all traffic. 18% of predictions had no usable outcome because of
   reception gaps and are left out.
 
+### The same test on all traffic
+
+To remove that selection, the test was repeated on every aircraft received from
+08:00 to 20:00 Central on Nov 23 (2,631 aircraft; positions from the group's own
+converter): 1,764,382 usable predictions, 39,455 pairs, 86 entries.
+
+| Predicted | Entered | 95% interval | Pairs |
+|---|---|---|---|
+| 7% | 11% | 7 to 15% | 570 |
+| 14% | 19% | 13 to 25% | 379 |
+| 24% | 27% | 19 to 36% | 214 |
+| 40% | 34% | 24 to 44% | 166 |
+| 58% | 53% | 42 to 65% | 102 |
+| 79% | 72% | 55 to 84% | 51 |
+| 96% | 85% | 67 to 98% | 24 |
+
+- From 14% up, every interval contains the predicted value: no clear sign of
+  over- or under-confidence on ordinary traffic. The 7% row is borderline, a
+  little too low. The top rows rest on few pairs.
+- Below 1% it is too low: where it says 0.4% on average, 1.5% entered (0.9 to
+  2.1%, 2,265 pairs). 47 of the 85 pairs that entered had at some point been
+  given less than 0.1%, so a low figure minutes ahead is not an all-clear.
+- Compared with a simple alarm using current distance *and* height, set to
+  alarm equally often, the model's alarms are right 29% against 15% of the time
+  at a 10% threshold, and 62% against 32% at 50%.
+- At 10%, 66 of 86 entries were flagged beforehand, by a median of 144 s.
+- 29% of predictions had no usable outcome because of reception gaps. If none
+  of those pairs entered, the true rates are lower (96% predicted would be 74%).
+- One 12-hour window on one day.
+
 ## Things found along the way
 
 1. **The course's example pyModeS script loses positions.** pyModeS's
@@ -207,8 +266,7 @@ volume.
 
 ## Limits
 
-- Only the top 200 pairs of each ranking are audited. The 27 unexplained pairs
-  of the full recording have not been examined one by one.
+- Only the top 200 pairs of each ranking are audited.
 - Recording start time is taken from the file name read as US Central. If it
   is UTC, every clock time shifts by 6 hours; separations do not change.
 - Airport positions are a small built-in table of approximate coordinates,
