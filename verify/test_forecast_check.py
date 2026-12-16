@@ -154,7 +154,8 @@ def test_same_numbers_as_the_model_itself():
     P = pd.DataFrame(prow, columns=["t", "icao", "lat", "lon", "alt_ft"])
     V = pd.DataFrame(vrow, columns=["t", "icao", "gs_kt", "track_deg", "vrate_fpm"])
     P["t"], V["t"] = pd.to_datetime(P.t, utc=True), pd.to_datetime(V.t, utc=True)
-    theirs = model.states_on_grid(P[P.alt_ft >= o.min_alt_ft], V, o.step, o.max_age)
+    theirs = model.states_on_grid(P, V, o.step, o.max_age)
+    theirs = theirs[theirs.alt_ft >= o.min_alt_ft]
     theirs = theirs.sort_values(["tg", "icao"]).reset_index(drop=True)
     ours = fc.states(pos, vel, o)
     assert len(ours) == len(theirs) > 300

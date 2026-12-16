@@ -153,13 +153,10 @@ def drop_jumps(pos, max_kt: float, slack_nm: float = 0.5):
 def states(pos, vel, o) -> pd.DataFrame:
     """Each aircraft's state at each grid time, from reports at or before that time only."""
     step, tol = int(round(o.step * NS)), int(round(o.max_age * NS))
-    used = {ic: t[p[:, 2] >= o.min_alt_ft] for ic, (t, p) in pos.items()}
-    end = max((t[-1] for t in used.values() if len(t)), default=0)  # the grid stops at the last position (125)
+    end = max((t[-1] for t, _ in pos.values() if len(t)), default=0)  # the grid stops at the last position (125)
     out = []
     for ic in sorted(pos):
         t, p = pos[ic]
-        keep = p[:, 2] >= o.min_alt_ft
-        t, p = t[keep], p[keep]
         if not len(t):
             continue
         g = np.arange(-(-t[0] // step) * step, min(t[-1] + tol, end) + 1, step, dtype=np.int64)
@@ -184,11 +181,12 @@ def states(pos, vel, o) -> pd.DataFrame:
             fresh = (k >= 0) & (g - tv[np.maximum(k, 0)] <= tol)
             gs[fresh], trk[fresh], vr[fresh] = v[k[fresh]].T
         age = (g - t[i]) / 1e9
-        have = ~np.isnan(gs)
+        alt = p[i, 2] + vr * age / 60.0
+        have = ~np.isnan(gs) & (alt >= o.min_alt_ft)  # the floor applies to where the aircraft is now
         rad, hrs = np.radians(trk), age / 3600.0
         lat = p[i, 0] + gs * np.cos(rad) * hrs / NM_PER_DEG_LAT
         lon = p[i, 1] + gs * np.sin(rad) * hrs / (NM_PER_DEG_LAT * np.cos(np.radians(lat)))
-        out.append(pd.DataFrame({"tg": g, "icao": ic, "lat": lat, "lon": lon, "alt": p[i, 2] + vr * age / 60.0,
+        out.append(pd.DataFrame({"tg": g, "icao": ic, "lat": lat, "lon": lon, "alt": alt,
                                  "gs": gs, "trk": trk, "vr": vr, "age": age})[have])
     if not out:
         return pd.DataFrame()

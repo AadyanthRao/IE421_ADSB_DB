@@ -80,13 +80,36 @@ def load_aircraft(pqdir: str) -> pd.DataFrame:
     return ac
 
 
+def df17_position_senders(pqdir: str) -> set:
+    """Addresses that broadcast their own airborne position (DF17) anywhere in
+    the recording. Type codes 9-18 and 20-22 are airborne positions."""
+    tc = ds.field("tc")
+    own = (ds.field("df") == 17) & (((tc >= 9) & (tc <= 18)) | ((tc >= 20) & (tc <= 22)))
+    out = set()
+    for b in ds.dataset(os.path.join(pqdir, "messages.parquet")).to_batches(columns=["icao"], filter=own):
+        out.update(b.column(0).unique().to_pylist())
+    out.discard(None)
+    return out
+
+
+def longest_meeting(inside: pd.DataFrame, step_s: float, gap_s: float) -> pd.DataFrame:
+    """Time inside the proximity volume per pair, from one row per (pair, grid
+    time inside). Times more than gap_s apart are separate meetings. Returns
+    time_inside_s (the longest meeting) and time_inside_total_s (all of them)."""
+    d = inside.sort_values(["icao1", "icao2", "t"])
+    new = d.groupby(["icao1", "icao2"]).t.diff() > pd.Timedelta(seconds=gap_s)
+    d = d.assign(meeting=new.cumsum())
+    n = d.groupby(["icao1", "icao2", "meeting"]).size().groupby(["icao1", "icao2"])
+    return pd.DataFrame({"time_inside_s": n.max() * step_s, "time_inside_total_s": n.sum() * step_s})
+
+
 def load_tracks(pqdir: str, t_from: pd.Timestamp, t_until: pd.Timestamp):
     """Positions and velocities in [t_from, t_until), joined with time and
     address. Reads only the row groups that overlap the window: messages are
     in time order and msg_id increases with time, so a time window is a
     msg_id range in every table."""
     mds = ds.dataset(os.path.join(pqdir, "messages.parquet"))
-    msgs = mds.to_table(columns=["msg_id", "t", "icao"],
+    msgs = mds.to_table(columns=["msg_id", "t", "icao", "df"],
                         filter=(ds.field("t") >= _ts(t_from)) & (ds.field("t") < _ts(t_until))).to_pandas()
     msgs = msgs.dropna(subset=["icao"])
     if msgs.empty:
@@ -266,12 +289,16 @@ def main() -> int:
     ap.add_argument("--search-ft", type=float, default=6000.0)
     ap.add_argument("--min-alt-ft", type=float, default=1500.0,
                     help="ignore positions below this barometric altitude, MSL (not above ground: Chicago-area "
-                         "airports sit at 600-800 ft, so the default 1500 drops runway / taxi traffic)")
+                         "airports sit at 600-800 ft, so the default 1500 drops runway / taxi traffic). Applied "
+                         "to where the aircraft is at each step, after its latest position has been picked")
     ap.add_argument("--include-non-icao", action="store_true",
-                    help="keep DF18 non-ICAO (TIS-B / ADS-R) targets; by default they are dropped")
+                    help="keep DF18 non-ICAO (TIS-B / ADS-R) targets, and DF18 reports under the address of an "
+                         "aircraft that broadcasts its own position; by default both are dropped")
     ap.add_argument("--sustained-s", type=float, default=60.0,
-                    help="pairs inside the proximity volume longer than this are flagged 'sustained' "
-                         "(formation flight, same traffic pattern) rather than an encounter")
+                    help="pairs inside the proximity volume longer than this in one meeting are flagged "
+                         "'sustained' (formation flight, same traffic pattern) rather than an encounter")
+    ap.add_argument("--meeting-gap-s", type=float, default=60.0,
+                    help="a pair outside the volume (or not received) for longer than this starts a new meeting")
     ap.add_argument("--sigma-pos-nm", type=float, default=0.05)
     ap.add_argument("--sigma-vel-kt", type=float, default=15.0)
     ap.add_argument("--sigma-alt-ft", type=float, default=50.0)
@@ -291,6 +318,7 @@ def main() -> int:
 
     ac = load_aircraft(a.parquet_dir)
     drop_icao = set() if a.include_non_icao else set(ac.icao[ac.non_icao])
+    own_position = set() if a.include_non_icao else df17_position_senders(a.parquet_dir)
     span_lo, span_hi = time_span(a.parquet_dir)
     t_from = max(t_from, span_lo) if t_from is not None else span_lo
     t_until = min(t_until, span_hi + pd.Timedelta(seconds=1)) if t_until is not None else span_hi + pd.Timedelta(seconds=1)
@@ -300,10 +328,10 @@ def main() -> int:
 
     # Work through the recording chunk by chunk, so memory stays bounded by
     # one chunk whatever the capture length. Per pair we keep only: the
-    # riskiest moment, the closest actual range, and the time spent inside.
+    # riskiest moment, the closest actual range, and the times spent inside.
     best = None          # riskiest event per pair
     closest = None       # smallest actual range per pair
-    inside_steps = None  # grid steps inside the proximity volume per pair
+    inside = []          # (pair, grid time) for every step inside the proximity volume
     n_events = 0
     writer = None
     w0 = t_from
@@ -311,15 +339,23 @@ def main() -> int:
         w1 = min(w0 + chunk, t_until)
         pos, vel = load_tracks(a.parquet_dir, w0 - pad, w1)
         if not pos.empty:
-            pos = pos[pos.alt_ft >= a.min_alt_ft]
             # DF18 non-ICAO addresses are mostly TIS-B / ADS-R rebroadcasts of
             # aircraft already tracked under their own address: the same
             # aircraft twice, which would otherwise top the ranking at ~0 NM.
             if drop_icao:
                 pos = pos[~pos.icao.isin(drop_icao)]
+            # DF18 can also carry an ordinary aircraft's address. If that
+            # aircraft broadcasts its own position (DF17), use only its own:
+            # a rebroadcast can follow a different aircraft and fake a near
+            # miss. Aircraft heard only through DF18 are kept.
+            if own_position:
+                pos = pos[~((pos.df == 18) & pos.icao.isin(own_position))]
+                vel = vel[~((vel.df == 18) & vel.icao.isin(own_position))]
         st = states_on_grid(pos, vel, a.step, a.max_age) if not pos.empty else pd.DataFrame()
         if not st.empty:
-            st = st[(st.tg >= w0) & (st.tg < w1)]
+            # The altitude floor comes last. Removing low positions earlier would
+            # make an older, higher one the "latest" and carry it forward.
+            st = st[(st.tg >= w0) & (st.tg < w1) & (st.alt_ft >= a.min_alt_ft)]
         ev = pair_events(st, a) if not st.empty else pd.DataFrame()
         print(f"  {w0:%Y-%m-%d %H:%M}Z +{a.chunk_hours:g} h: {len(pos):,} positions, "
               f"{pos.icao.nunique() if len(pos) else 0:,} aircraft, {len(st):,} states, {len(ev):,} pair events",
@@ -338,8 +374,8 @@ def main() -> int:
                 ["icao1", "icao2", "t", "range_nm", "dz_now_ft"]]
             closest = c if closest is None else pd.concat([closest, c])
             closest = closest.sort_values("range_nm").groupby(["icao1", "icao2"]).head(1)
-            ins = ev[(ev.range_nm <= a.radius_nm) & (ev.dz_now_ft <= a.vertical_ft)].groupby(["icao1", "icao2"]).size()
-            inside_steps = ins if inside_steps is None else inside_steps.add(ins, fill_value=0)
+            inside.append(ev.loc[(ev.range_nm <= a.radius_nm) & (ev.dz_now_ft <= a.vertical_ft),
+                                 ["icao1", "icao2", "t"]])
         del pos, vel, st, ev
         w0 = w1
     if writer is not None:
@@ -351,7 +387,8 @@ def main() -> int:
     worst = best.set_index(["icao1", "icao2"])
     worst = worst.join(closest.set_index(["icao1", "icao2"]).rename(
         columns={"t": "t_min_range", "range_nm": "min_range_nm", "dz_now_ft": "dz_at_min_range_ft"}))
-    worst["time_inside_s"] = (inside_steps.reindex(worst.index).fillna(0) * a.step) if inside_steps is not None else 0.0
+    worst = worst.join(longest_meeting(pd.concat(inside, ignore_index=True), a.step, a.meeting_gap_s))
+    worst = worst.fillna({"time_inside_s": 0.0, "time_inside_total_s": 0.0})
     worst["kind"] = np.where(worst.time_inside_s > a.sustained_s, "sustained",
                              np.where(worst.time_inside_s > 0, "encounter", "predicted only"))
     worst = worst.reset_index()
@@ -368,7 +405,7 @@ def main() -> int:
     worst.index += 1
     cols = ["hex1", "callsign1", "hex2", "callsign2", "risk", "kind", "t", "t_cpa_s", "d_cpa_nm", "dz_cpa_ft",
             "range_nm", "dz_now_ft", "alt1_ft", "alt2_ft", "min_range_nm", "dz_at_min_range_ft", "t_min_range",
-            "time_inside_s", "miss_3d",
+            "time_inside_s", "time_inside_total_s", "miss_3d",
             "lat", "lon", "icao1", "icao2"]
     worst = worst[cols]
 

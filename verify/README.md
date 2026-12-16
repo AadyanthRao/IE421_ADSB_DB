@@ -78,7 +78,31 @@ Where both decoders have fresh positions they agree in every case but one.
   the independently decoded tracks. Most of these rest on dead-reckoned
   positions.
 
-## Results: full recording (123.4 hours), top 200 pairs
+## Results after the ranking fixes: full recording, top 200 pairs
+
+Findings 4, 6 and 7 below are now fixed in `risk/collision_risk.py`, with tests
+in `tests/test_ranking_rules.py` (three of them fail on the old code). The same
+recording, ranked and audited again:
+
+| Check | Before | After |
+|---|---|---|
+| agrees | 130 | 138 |
+| ranking dead-reckoned | 61 | 56 |
+| cannot check | 7 | 5 |
+| disagrees: range | 2 | 0 |
+| disagrees: vertical | 0 | 1 (rank 175, see finding 8) |
+
+- 185 of the 200 pairs stay in the top 200. The false rank 2 drops to rank
+  1,385 and is "predicted only".
+- 17 of the 49 "sustained" pairs become encounters.
+- 13 close-pass pairs, which are 12 events. Two are new to the list: N499DR /
+  EJA504 (rank 29) and N225SF / N3262L (rank 47).
+- Labels: vertical 500 ft 82, airfield traffic 43, unexplained 27, never close
+  27, close pass 13, no data 5, vertical 1,000 ft 2, parallel approach 1.
+
+The next section describes the ranking before the fixes.
+
+## Results before the fixes: full recording (123.4 hours), top 200 pairs
 
 Converted and ranked with `main` at `5d6e626`: 171,778,734 messages, 11,031
 aircraft, 441,819 pairs. Restricted to the first 26.5 hours, the same run
@@ -119,23 +143,24 @@ reproduces all 200 published pairs.
 ## Do the predictions come true?
 
 `forecast_check.py` repeats the model's prediction every 5 s using only earlier
-data, then looks at what the two aircraft did. 480,219 usable predictions,
-5,031 pairs, 114 entries into the 1 NM / 1,000 ft volume.
+data, then looks at what the two aircraft did. With the fixed altitude floor:
+461,611 usable predictions, 5,030 pairs, 110 entries into the 1 NM / 1,000 ft
+volume.
 
 | Alarm when risk is at least | Alarms correct | Same number of alarms from current distance alone |
 |---|---|---|
-| 10% | 47% | 27% |
-| 50% | 66% | 41% |
-| 90% | 77% | 16% |
+| 10% | 46% | 27% |
+| 50% | 65% | 40% |
+| 90% | 77% | 17% |
 
-- At a 10% threshold 95 of 114 entries were flagged beforehand, by a median of
-  109 s.
+- At a 10% threshold 90 of 110 entries were flagged beforehand, by a median of
+  110 s.
 - Very high probabilities are too high: where it says 96% on average, 77%
-  entered (95% interval 63 to 90%, 44 pairs).
+  entered (95% interval 62 to 90%, 43 pairs).
 - Straight-line prediction fades quickly: the median horizontal error is
-  0.07 NM at 30 s, 0.26 at 60 s, 0.88 at 120 s and 3.4 at 300 s.
+  0.07 NM at 30 s, 0.25 at 60 s, 0.87 at 120 s and 3.4 at 300 s.
 - **These are aircraft the model itself ranked high**, so the rates do not
-  describe all traffic. 19% of predictions had no usable outcome because of
+  describe all traffic. 18% of predictions had no usable outcome because of
   reception gaps and are left out.
 
 ## Things found along the way
@@ -156,7 +181,7 @@ data, then looks at what the two aircraft did. 480,219 usable predictions,
    as the closest the pair actually came, with no prediction. It is computed
    from positions dead-reckoned up to 20 s (`--max-age`), which is where 58 of
    200 figures come from.
-4. **Rank 69, altitude: the minimum-altitude filter makes positions stale.** At
+4. **Rank 69, altitude: the minimum-altitude filter made positions stale (fixed).** At
    17:32:10 UTC on Nov 20 the ranking has N35213 (A3EED2) at 1,358 ft; the
    converter and pyModeS both have 1,200 ft. `collision_risk.py` removes
    positions below 1,500 ft *before* picking each aircraft's latest one, so it
@@ -167,17 +192,22 @@ data, then looks at what the two aircraft did. 480,219 usable predictions,
    one that ended in an escaped `0x1A` were dropped (0.37% of messages), and
    the "do not interpolate across gaps" guard was disabled by a time-unit
    mismatch.
-6. **Rebroadcast positions under a real address.** The ranking drops aircraft
+6. **Rebroadcast positions under a real address (fixed).** The ranking drops aircraft
    flagged non-ICAO, but DF18 messages can also carry an ordinary aircraft's
    address. That created rank 2 of the full recording. Using DF17 only changes
    10 of its 200 labels (one to "never close", nine to "no data").
-7. **"Sustained" adds up time over the whole recording.** Two aircraft that
+7. **"Sustained" added up time over the whole recording (fixed).** Two aircraft that
    meet briefly on several days can pass 60 s in total and drop to the bottom
    of the list. 15 of 49 sustained pairs never exceeded 60 s in one stretch.
+8. **Climb rate from two close reports (not fixed).** Without a recent velocity
+   message the ranking takes the climb rate from the last two positions, which
+   can be 0.5 s apart. One 25 ft altitude step then looks like about
+   2,900 ft/min. At rank 175 that moved one aircraft's altitude by about
+   200 ft. Measuring over a few seconds would avoid it.
 
 ## Limits
 
-- Only the top 200 pairs of each ranking are audited. The 24 unexplained pairs
+- Only the top 200 pairs of each ranking are audited. The 27 unexplained pairs
   of the full recording have not been examined one by one.
 - Recording start time is taken from the file name read as US Central. If it
   is UTC, every clock time shifts by 6 hours; separations do not change.
