@@ -24,7 +24,10 @@ python3 verify/audit_pairs.py results/risk_top200_first26h.csv \
 # closest approach for a few aircraft, second by second
 python3 verify/pair_cpa.py tracks.jsonl --from 2026-11-20T16:52:30Z --until 2026-11-20T16:55:30Z
 
-# tests (28; no recording needed)
+# how often do the model's predictions come true? (writes calibration tables)
+python3 verify/forecast_check.py --help
+
+# tests (47; no recording needed)
 for t in verify/test_*.py; do python3 "$t"; done
 ```
 
@@ -75,6 +78,66 @@ Where both decoders have fresh positions they agree in every case but one.
   the independently decoded tracks. Most of these rest on dead-reckoned
   positions.
 
+## Results: full recording (123.4 hours), top 200 pairs
+
+Converted and ranked with `main` at `5d6e626`: 171,778,734 messages, 11,031
+aircraft, 441,819 pairs. Restricted to the first 26.5 hours, the same run
+reproduces all 200 published pairs.
+
+| Check | Pairs | | Label | Pairs |
+|---|---|---|---|---|
+| agrees | 130 | | vertical 500 ft | 77 |
+| ranking dead-reckoned | 61 | | airfield traffic | 48 |
+| cannot check | 7 | | never close | 28 |
+| disagrees: range (ranks 2, 170) | 2 | | unexplained | 24 |
+| | | | close pass | 13 |
+| | | | no data | 7 |
+| | | | vertical 1,000 ft | 2 |
+| | | | parallel approach | 1 |
+
+- **Rank 1, N28230 / N685MC**, near DeKalb, 21:10:57 UTC on Nov 20: about
+  160 to 190 ft apart horizontally and 75 ft vertically, both at about
+  1,700 ft. N685MC was not received for the 30 s before, so they may have been
+  closer.
+- **Rank 2, N5270G / N6180X, is false.** N5270G's own reports (DF17) never come
+  within 1 NM. The "close" positions are DF18 rebroadcasts under its address
+  that follow N6180X (see finding 6).
+- Without rank 2 there are 12 close-pass pairs, which are 11 events. Most are
+  within 2 NM of DuPage airport. We have no air traffic control or
+  visual-contact information, so none of this says a rule was broken.
+
+### The 10 "unexplained" pairs of the first 26.5 hours
+
+- Ranks 21, 51, 53 and 55 look like ordinary crossing or practice traffic.
+- Rank 91 (EDV4901 / SWA459): EDV4901 descended to 525 ft (pressure altitude)
+  approaching Midway as SWA459 took off, climbed away, and landed about 14
+  minutes later. Consistent with a go-around; the reason is not in this data.
+- Ranks 3, 20, 29 and 42 have their closest point at the edge of a reception
+  gap, so the true minimum is unknown.
+- Rank 63: both aircraft manoeuvring, probably training.
+
+## Do the predictions come true?
+
+`forecast_check.py` repeats the model's prediction every 5 s using only earlier
+data, then looks at what the two aircraft did. 480,219 usable predictions,
+5,031 pairs, 114 entries into the 1 NM / 1,000 ft volume.
+
+| Alarm when risk is at least | Alarms correct | Same number of alarms from current distance alone |
+|---|---|---|
+| 10% | 47% | 27% |
+| 50% | 66% | 41% |
+| 90% | 77% | 16% |
+
+- At a 10% threshold 95 of 114 entries were flagged beforehand, by a median of
+  109 s.
+- Very high probabilities are too high: where it says 96% on average, 77%
+  entered (95% interval 63 to 90%, 44 pairs).
+- Straight-line prediction fades quickly: the median horizontal error is
+  0.07 NM at 30 s, 0.26 at 60 s, 0.88 at 120 s and 3.4 at 300 s.
+- **These are aircraft the model itself ranked high**, so the rates do not
+  describe all traffic. 19% of predictions had no usable outcome because of
+  reception gaps and are left out.
+
 ## Things found along the way
 
 1. **The course's example pyModeS script loses positions.** pyModeS's
@@ -93,21 +156,29 @@ Where both decoders have fresh positions they agree in every case but one.
    as the closest the pair actually came, with no prediction. It is computed
    from positions dead-reckoned up to 20 s (`--max-age`), which is where 58 of
    200 figures come from.
-4. **Rank 69, altitude.** For N35213 (A3EED2) at 17:32:10 UTC on Nov 20 the
-   ranking has 1,358 ft; pyModeS has 1,200 ft, from reports arriving twice a
-   second and consistent with the aircraft's own descent rate. This aircraft
-   sends altitude in the older 100 ft Gillham code (Q bit 0) in all 3,227 of
-   its position messages. Worth comparing the converter's rows for this
-   aircraft over 17:31:45 to 17:32:14.
+4. **Rank 69, altitude: the minimum-altitude filter makes positions stale.** At
+   17:32:10 UTC on Nov 20 the ranking has N35213 (A3EED2) at 1,358 ft; the
+   converter and pyModeS both have 1,200 ft. `collision_risk.py` removes
+   positions below 1,500 ft *before* picking each aircraft's latest one, so it
+   used a 19 s old report at 1,500 ft and carried it down. Picking the latest
+   position first and applying the floor afterwards gives 1,200 ft. This
+   affects 11 of the full recording's top 200.
 5. **Two bugs in these scripts, found by review and fixed:** frames following
    one that ended in an escaped `0x1A` were dropped (0.37% of messages), and
    the "do not interpolate across gaps" guard was disabled by a time-unit
    mismatch.
+6. **Rebroadcast positions under a real address.** The ranking drops aircraft
+   flagged non-ICAO, but DF18 messages can also carry an ordinary aircraft's
+   address. That created rank 2 of the full recording. Using DF17 only changes
+   10 of its 200 labels (one to "never close", nine to "no data").
+7. **"Sustained" adds up time over the whole recording.** Two aircraft that
+   meet briefly on several days can pass 60 s in total and drop to the bottom
+   of the list. 15 of 49 sustained pairs never exceeded 60 s in one stretch.
 
 ## Limits
 
-- First 26.5 hours and the published top 200 only. The 5-day ranking has not
-  been audited.
+- Only the top 200 pairs of each ranking are audited. The 24 unexplained pairs
+  of the full recording have not been examined one by one.
 - Recording start time is taken from the file name read as US Central. If it
   is UTC, every clock time shifts by 6 hours; separations do not change.
 - Airport positions are a small built-in table of approximate coordinates,
