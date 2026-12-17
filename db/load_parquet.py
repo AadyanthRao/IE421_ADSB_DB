@@ -25,6 +25,8 @@ rows and messages already in the database:
   * not present                  -> loaded
   * the same capture is present  -> skipped (exit 0), or with --replace
                                     deleted and reloaded
+  * only part of it is present   -> aborted (exit 1), or with --replace the
+    (e.g. its first hours)          part is deleted and the whole loaded
   * overlaps a different capture -> aborted (exit 1): re-convert with a free
                                     --id-offset
 Everything for one load (the delete of a replaced capture, aircraft, messages,
@@ -50,11 +52,12 @@ import psycopg2
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as pacsv
+import pyarrow.dataset as pads
 import pyarrow.parquet as pq
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import migrate
+import migrate  # noqa: E402
 
 # Load order: aircraft before messages, messages before the per-kind tables
 # (only matters once post_load.sql has added the foreign keys). Deletes go in
@@ -224,9 +227,33 @@ def load_table(cur, cap: Capture, table: str, no_raw: bool, excl: Exclusion | No
 
 @dataclass
 class Existing:
-    status: str                  # "new", "loaded" or "conflict"
-    capture: dict | None = None  # the matching capture row ("loaded")
-    reason: str = ""             # explanation ("conflict")
+    status: str                  # "new", "loaded", "partial" or "conflict"
+    capture: dict | None = None  # the matching capture row ("loaded", "partial")
+    reason: str = ""             # explanation ("partial", "conflict")
+
+
+def is_partial(cur, cap: Capture, c: dict) -> bool:
+    """Whether capture row c covers only part of cap (say, its first hours).
+
+    The loader records the whole Parquet range. Older versions recorded the
+    first and last message actually loaded, so with --exclude-df a complete
+    capture can also be narrower: then every message outside the recorded range
+    has a downlink format that was excluded, i.e. that the database does not
+    hold for this capture.
+    """
+    if (c["first_msg_id"], c["last_msg_id"]) == (cap.lo, cap.hi):
+        return False
+    mid = pads.field("msg_id")
+    outside = (mid < c["first_msg_id"]) | (mid > c["last_msg_id"])
+    seen = set()
+    for b in pads.dataset(cap.file("messages")).to_batches(columns=["df"], filter=outside):
+        for df in set(b.column(0).unique().to_pylist()) - seen:
+            seen.add(df)
+            cur.execute("SELECT EXISTS (SELECT 1 FROM adsb.messages WHERE msg_id BETWEEN %s AND %s "
+                        "AND df IS NOT DISTINCT FROM %s)", (c["first_msg_id"], c["last_msg_id"], df))
+            if cur.fetchone()[0]:
+                return True
+    return False
 
 
 def find_existing(cur, cap: Capture) -> Existing:
@@ -234,9 +261,8 @@ def find_existing(cur, cap: Capture) -> Existing:
 
     The same capture is recognised by its capture row: the only one that
     overlaps the range, lying inside it, with a start time inside the
-    capture's time span. (Rows written before this loader recorded the range
-    actually loaded, which is narrower than the Parquet range with
-    --exclude-df, hence "inside" rather than "equal".)
+    capture's time span. If that row covers only part of the capture, the rest
+    is not in the database: see is_partial.
     """
     cur.execute("SELECT capture_id, source_file, first_msg_id, last_msg_id, start_time, end_time, loaded_at "
                 "FROM adsb.capture WHERE first_msg_id <= %s AND last_msg_id >= %s ORDER BY capture_id",
@@ -247,7 +273,12 @@ def find_existing(cur, cap: Capture) -> Existing:
         c = rows[0]
         if cap.lo <= c["first_msg_id"] and c["last_msg_id"] <= cap.hi and \
                 (c["start_time"] is None or cap.t_min <= c["start_time"] <= cap.t_max):
-            return Existing("loaded", c)
+            if not is_partial(cur, cap, c):
+                return Existing("loaded", c)
+            return Existing("partial", c, reason=(
+                f"only part of {cap.path} (msg_id {cap.lo}..{cap.hi}) is loaded, as capture {c['capture_id']} "
+                f"(msg_id {c['first_msg_id']}..{c['last_msg_id']}, {c['source_file']}).\n"
+                "Use --replace to delete that part and load the whole capture."))
 
     if rows:
         listed = "; ".join(f"capture {c['capture_id']} (msg_id {c['first_msg_id']}..{c['last_msg_id']}, "
@@ -410,6 +441,11 @@ def dry_run(a, cap: Capture, excl: Exclusion | None) -> int:
                 ex = find_existing(cur, cap)
                 if ex.status == "new":
                     print("  status     not loaded yet: would be loaded as a new capture")
+                elif ex.status == "partial":
+                    print("  status     PARTLY LOADED, " + (
+                        "the loaded part would be deleted and the whole loaded (--replace)" if a.replace
+                        else "the load would abort") + ":\n" + "\n".join(
+                        "             " + line for line in ex.reason.splitlines()))
                 elif ex.status == "loaded":
                     c = ex.capture
                     act = "would be deleted and loaded again (--replace)" if a.replace else \
@@ -484,7 +520,7 @@ def run(conn, a, cap: Capture, excl: Exclusion | None) -> int:
     t0 = time.time()
     cur.execute("SELECT pg_advisory_xact_lock(%s)", (LOAD_LOCK_KEY,))
     ex = find_existing(cur, cap)
-    if ex.status == "conflict":
+    if ex.status == "conflict" or (ex.status == "partial" and not a.replace):
         print(ex.reason, file=sys.stderr)
         return 1
     if ex.status == "loaded" and not a.replace:
@@ -493,12 +529,12 @@ def run(conn, a, cap: Capture, excl: Exclusion | None) -> int:
               f"{c['first_msg_id']}..{c['last_msg_id']}, loaded {c['loaded_at']:%Y-%m-%d %H:%M:%S}); "
               "skipped. Use --replace to load it again.")
         return 0
-    if ex.status == "loaded":
+    if ex.capture:
         problem = legacy_replace_problem(cur, ex.capture)
         if problem:
             print(problem, file=sys.stderr)
             return 1
-    s = load(cur, cap, a, excl, ex.capture if ex.status == "loaded" else None)
+    s = load(cur, cap, a, excl, ex.capture)
     conn.commit()
 
     dt = time.time() - t0

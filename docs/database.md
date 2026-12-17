@@ -151,6 +151,7 @@ present:
 |---|---|---|
 | range not present | load | load |
 | the same capture is loaded (the only capture overlapping the range, inside it, starting within the capture's time span) | skip, exit 0 | delete it from every table, reload |
+| only part of this capture is loaded (e.g. converted with `--hours` before) | abort, exit 1, suggesting `--replace` | delete the part, load the whole |
 | range overlaps a different capture, or messages no capture accounts for | abort, exit 1, suggesting the `--id-offset` to re-convert with | abort, exit 1 |
 
 Loading the same directory twice is therefore harmless (`pi_ingest.py`

@@ -16,13 +16,13 @@ import pyarrow.parquet as pq
 import pytest
 
 psycopg2 = pytest.importorskip("psycopg2")
-from psycopg2.extensions import make_dsn, parse_dsn
+from psycopg2.extensions import make_dsn, parse_dsn  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "converter", "build")
 sys.path.insert(0, os.path.join(ROOT, "db"))
-import load_parquet as L
-import migrate
+import load_parquet as L  # noqa: E402
+import migrate  # noqa: E402
 
 pytestmark = pytest.mark.db
 
@@ -228,6 +228,40 @@ def test_overlapping_range_aborts(db, cap_a, cap_overlap, capsys):
         assert "msg_id range 101..25340" in err and "overlaps a different capture: capture 1" in err
         assert "--id-offset 25240" in err
         assert snapshot(db) == before
+
+
+def test_longer_version_of_a_loaded_capture_is_not_skipped(db, encounter, cap_a, capsys, tmp_path_factory):
+    part = _convert(encounter, tmp_path_factory, "enc_part", "--start", "2026-11-19T15:36:00Z", "--hours", "0.05")
+    load(capsys, db, cap_a)
+    whole = snapshot(db)
+    for exclude in ([], ["--exclude-df", "0,4,11,16"]):
+        load(capsys, db, part, "--reset", *exclude)
+        before = snapshot(db)
+        assert 0 < before["counts"]["messages"] < 25240
+        rc, out, _ = run(capsys, cap_a, "--dsn", db, "--dry-run")
+        assert rc == 0 and "PARTLY LOADED" in out
+        rc, _, err = run(capsys, cap_a, "--dsn", db)
+        assert rc == 1 and "only part of" in err and "--replace" in err
+        assert snapshot(db) == before
+        load(capsys, db, cap_a, "--replace")
+        assert snapshot(db) == whole
+
+
+def test_old_row_of_an_exclude_df_load_is_still_the_same_capture(db, tmp_path, cap_a, capsys):
+    # End the capture on a DF11, which --exclude-df drops. Older loaders recorded the
+    # last message loaded, not the last in the Parquet file.
+    m = pq.read_table(os.path.join(cap_a, "messages.parquet"), columns=["msg_id", "df"]).to_pydict()
+    last = max(i for i, df in zip(m["msg_id"], m["df"]) if df == 11)
+    loaded = max(i for i, df in zip(m["msg_id"], m["df"]) if i < last and df not in (0, 4, 11, 16))
+    for f in os.listdir(cap_a):
+        t = pq.read_table(os.path.join(cap_a, f))
+        if "msg_id" in t.column_names:
+            t = t.slice(0, sum(i <= last for i in t["msg_id"].to_pylist()))
+        pq.write_table(t, tmp_path / f)
+    load(capsys, db, tmp_path, "--exclude-df", "0,4,11,16")
+    query(db, "UPDATE adsb.capture SET last_msg_id = %s, end_time = (SELECT max(t) FROM adsb.messages) RETURNING 1",
+          (loaded,))
+    assert "already loaded as capture 1" in load(capsys, db, tmp_path, "--exclude-df", "0,4,11,16")
 
 
 def test_messages_without_capture_row_abort(db, cap_a, capsys):
