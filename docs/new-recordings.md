@@ -136,5 +136,11 @@ Helipads have no direction (`H1 -`).
 Against the FAA coded-procedures file (CIFP, what `risk/ground.py` reads),
 the 157 airports in both agree on position (0 m) and on elevation (max 0.5 ft).
 
-`airports.csv` is public FAA data and small. It is not committed, so that it
-can be rebuilt for each FAA cycle with the commands above.
+The files for this cycle are in [`results/`](../results/README.md)
+(`airports.csv`, `runways.csv`, about 35 and 31 kB). Rebuild them with the
+commands above when the FAA publishes a new cycle (every 28 days; runway
+changes near Chicago are rare).
+
+`recordings.csv` can be committed to `results/` the same way once it exists.
+It has no coordinates. The Parquet folders and the recordings stay out of
+git: they are far too large, and they contain positions.

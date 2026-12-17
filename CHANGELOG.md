@@ -16,7 +16,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   messages, aircraft, errors). No ranking, no coordinates.
 - `tools/airports.py`: airports, heliports and runway directions within 60 NM
   of Chicago from the FAA NASR airport database (`airports.csv`,
-  `runways.csv`), with a CIFP cross-check.
+  `runways.csv`, committed in `results/` for cycle 2026-11-26), with a CIFP
+  cross-check.
 - `tools/run_pipeline.sh --no-rank`, saved `conversion_stats.json`, flags in
   any order.
 - `beast2parquet` and `run_pipeline.sh` read start times from names like
