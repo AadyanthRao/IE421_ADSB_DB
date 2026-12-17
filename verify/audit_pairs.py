@@ -68,7 +68,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pair_cpa import FT_PER_NM, on_grid  # noqa: E402
+from pair_cpa import on_grid  # noqa: E402
 
 # code: (lat, lon, is_major). Approximate; used only with radii of 5 NM or more.
 AIRPORTS = {

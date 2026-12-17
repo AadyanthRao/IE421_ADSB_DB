@@ -54,6 +54,9 @@ class Settings:
     busy_memory_s: float = 60.0
 
 
+DEFAULTS = Settings()
+
+
 # columns of a filtered state
 COLS = ("lat", "lon", "vn", "ve", "pp", "pv", "vv", "head", "turn", "alt", "climb", "zz", "zc", "cc", "busy", "busy_z")
 
@@ -62,7 +65,7 @@ def _wrap(a):
     return (a + 180.0) % 360.0 - 180.0
 
 
-def run(t_pos, pos, t_vel, vel, s: Settings = Settings()):
+def run(t_pos, pos, t_vel, vel, s: Settings = DEFAULTS):
     """Filter one aircraft. Times in seconds, sorted. pos: lat, lon, alt_ft; vel: speed_kt, track_deg,
     climb_fpm. Returns (times, states), one row per report, each from that report and earlier ones only."""
     t = np.concatenate([t_pos, t_vel])
@@ -163,7 +166,7 @@ def run(t_pos, pos, t_vel, vel, s: Settings = Settings()):
     return np.array(T), out
 
 
-def ahead(st: np.ndarray, t, s: Settings = Settings()):
+def ahead(st: np.ndarray, t, s: Settings = DEFAULTS):
     """Where aircraft in states `st` (n rows) are after t seconds (broadcastable to n, or n x m with
     st[:, None, :]). Returns dict: north, east (NM from the state's position), alt_ft, and the
     likely error: var_h (NM^2 per axis), var_v (ft^2)."""

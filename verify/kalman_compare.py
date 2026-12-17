@@ -335,7 +335,7 @@ def live_check(job, moments=6):
     everything = load_roads(road_paths)
     busy = d.groupby("t_s").size().sort_values(ascending=False).index[:200]
     for now in np.random.default_rng(1).choice(busy, moments, replace=False):
-        def cut(x):
+        def cut(x, now=now):
             return {k: (t[t <= now * NS], v[t <= now * NS]) for k, (t, v) in x.items()}
         q = d[d.t_s == now].reset_index(drop=True)
         libs = [roads.library(cut(P))]

@@ -150,7 +150,7 @@ def main() -> int:
         if len(t) < 3:
             continue
         for ic, a in paths.items():
-            def score(shift):
+            def score(shift, a=a, t=t, light=light):
                 p = at_times(a, t - o.time_offset_s - shift, o.max_gap_s)
                 plane, r = aircraft_directions(cam, p[:, 0], p[:, 1], p[:, 2])
                 return compare(light, plane), r
