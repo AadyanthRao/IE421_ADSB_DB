@@ -126,10 +126,11 @@ The [documentation index](docs/README.md) lists every page. The main ones:
 external/      git submodules: IE421-G19-ADSB (decoder we build against), dump1090-fa (reference)
 converter/     C++: beast2parquet (+ make_encounter, a scripted test capture)
 db/            schema.sql, post_load.sql, load_parquet.py (Parquet -> PostgreSQL), queries.sql
-risk/          collision_risk.py: closest-point-of-approach risk ranking; kalman.py, autopilot.py,
-               roads.py: prediction experiments, not used by the ranking (verify/KALMAN.md)
+risk/          collision_risk.py: closest-point-of-approach risk ranking; live_engine.py: warnings from
+               a stream of reports (kalman.py, autopilot.py, pair_risk.py, ground.py); roads.py: an
+               experiment (verify/KALMAN.md)
 camera/        camera_model.py (geometry), camera_check.py (survey / predict / calibrate / verify)
-live/          pi_ingest.py (Pi feed -> hourly archive -> Parquet -> PostgreSQL), TRANSFER_OPTIONS.md
+live/          pi_ingest.py (Pi feed -> hourly archive -> Parquet -> PostgreSQL), live_warnings.py, TRANSFER_OPTIONS.md
 tools/         run_pipeline.sh, compare_pymodes.py, encounter_map.py, fake_pi.py
 verify/        checks of the ranking, its predictions and the positions
 tests/         pytest suite (decoding vs. truth, ranking, camera, live ingest)

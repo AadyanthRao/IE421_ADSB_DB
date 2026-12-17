@@ -42,12 +42,16 @@ def read_airports(path) -> np.ndarray:
     return np.array(out).reshape(-1, 3)
 
 
+def pressure_usable(selected_alt_ft, hpa):
+    return (hpa > 950) & (hpa < 1060) & (selected_alt_ft < 10000)  # higher up 1013.25 is set by rule
+
+
 def pressure_correction(targets, when_s) -> np.ndarray:
     """Feet to add to a pressure altitude at each time (s), from settings sent before it. 0 if none.
     targets: {icao: (times ns, [selected altitude, pressure setting hPa, ...])}, as autopilot.plan reads."""
     t, p = [np.zeros(0, np.int64)], [np.zeros(0)]
     for times, v in targets.values():
-        use = (v[:, 1] > 950) & (v[:, 1] < 1060) & (v[:, 0] < 10000)  # higher up 1013.25 is set by rule
+        use = pressure_usable(v[:, 0], v[:, 1])
         # one value per aircraft and step, so that nobody counts a hundred times
         _, first = np.unique(times[use] // (PRESSURE_STEP_S * NS), return_index=True)
         t.append(times[use][first])

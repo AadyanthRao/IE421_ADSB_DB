@@ -32,6 +32,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 - #10, #11, #12 Prediction experiments: Kalman filter, broadcast autopilot
   settings, paths of earlier aircraft (`verify/KALMAN.md`). The ranking does
   not use them.
+- Close-approach warnings from a stream of reports with the best tested model:
+  `live/live_warnings.py` (replay, or follow `pi_ingest.py`), `risk/live_engine.py`;
+  `verify/live_equality.py` checks that it equals the evaluation.
 
 ### Changed
 

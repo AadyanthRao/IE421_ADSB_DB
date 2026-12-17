@@ -91,6 +91,9 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pair_cpa import on_grid  # noqa: E402
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "risk"))
+from pair_risk import normal_cdf, p_within  # noqa: E402
+
 NM_PER_DEG_LAT = 60.0
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 NS = 1_000_000_000
@@ -203,37 +206,6 @@ def cpa(rx, ry, vx, vy, dz, dvz, horizon_s):
         t_h = np.where(vv > 1e-9, -(rx * vx + ry * vy) / vv, 0.0)  # hours
     t_h = np.clip(t_h, 0.0, horizon_s / 3600.0)
     return t_h * 3600.0, np.hypot(rx + vx * t_h, ry + vy * t_h), dz + dvz * t_h * 60.0
-
-
-_NODES, _WEIGHTS = np.polynomial.legendre.leggauss(80)
-
-
-def scaled_i0(x):
-    """exp(-x) * I0(x), without overflow."""
-    big = np.maximum(x, 1.0)
-    series = (1 + 1 / (8 * big) + 9 / (128 * big ** 2) + 225 / (3072 * big ** 3)) / np.sqrt(2 * np.pi * big)
-    small = np.minimum(x, 500.0)
-    return np.where(x > 500.0, series, np.exp(-small) * np.i0(small))
-
-
-def p_within(d, radius, sigma):
-    """P(distance < radius) when each horizontal axis has error sigma about a miss of d.
-    Equals scipy's ncx2.cdf((radius/sigma)^2, 2, (d/sigma)^2): the integral of the Rice density."""
-    a, b = np.atleast_1d(d / sigma).astype(float), np.atleast_1d(radius / sigma).astype(float)
-    a, b = np.broadcast_arrays(a, b)
-    out = np.zeros(a.shape)
-    for s in range(0, len(a), 20000):
-        aa, bb = a[s:s + 20000], b[s:s + 20000]
-        lo, hi = np.maximum(aa - 10.0, 0.0), np.minimum(bb, aa + 10.0)  # nothing beyond 10 sigma
-        use = hi > lo
-        half, mid = (hi - lo)[use, None] / 2, (hi + lo)[use, None] / 2
-        r, c = mid + half * _NODES, aa[use, None]
-        out[s:s + 20000][use] = (r * np.exp(-(r - c) ** 2 / 2) * scaled_i0(r * c) * _WEIGHTS).sum(axis=1) * half[:, 0]
-    return np.minimum(out, 1.0)
-
-
-def normal_cdf(x):
-    return np.array([0.5 * math.erfc(-v / math.sqrt(2.0)) for v in np.ravel(x)]).reshape(np.shape(x))
 
 
 def sigmas(t_s, age_s, o):
