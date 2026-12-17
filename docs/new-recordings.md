@@ -19,12 +19,13 @@ inside without extracting anything. It sorts files by their content:
 | Kind | Meaning |
 |---|---|
 | `adsb-beast` | Mode S Beast bytes, as dump1090/readsb write them. `beast2parquet` converts these. |
-| `radio-samples` | Raw receiver samples (IQ). **Not converted**: they need a demodulator first (Group 19's or Group 09's). |
+| `radio-samples` | Raw receiver samples (IQ), e.g. the professor's `rx2_20261130_192146.sc16`. Demodulated with Group 09's `adsb-demod`, then converted (see [Raw samples](#raw-samples-iq)). Listed, with their length, if `adsb-demod` isn't built. |
 | `video` | MP4/MOV (length and creation time read from the file's own header), MKV, AVI. |
 | `incomplete` | Still downloading (`*.crdownload`, `*.part`, …, or changed in the last 5 minutes). Skipped. |
 | `other` | Anything else. |
 
-`convert` converts every `adsb-beast` recording that starts on or after
+`convert` converts every radio recording (`adsb-beast`, and `radio-samples` when
+`adsb-demod` is available) that starts on or after
 **Nov 25, 2026** (`--after`). Each one gets its own Parquet folder in the
 work folder. Then it writes `recordings.csv` there, with one row per recording:
 
@@ -32,9 +33,10 @@ work folder. Then it writes `recordings.csv` there, with one row per recording:
 |---|---|
 | `source` | Path relative to the upload folder; `archive.zip!member` for a file inside a zip. |
 | `kind`, `container`, `receiver` | What it is, whether it sits in a zip/tar, the receiver label from the name (`rx1`, `rx2`, …). |
+| `iq_format` | For raw samples: the `adsb-demod` format (`cs16` for `.sc16`). |
 | `size_bytes` | Size of the recording (of the member, for a zip). |
 | `name_start_utc` | Start time read from the name, as UTC. |
-| `start_utc`, `end_utc`, `duration_s` | ADS-B: first and last decoded message. Video: name time plus the file's length. |
+| `start_utc`, `end_utc`, `duration_s` | Radio: first and last decoded message (unconverted IQ: name time plus samples ÷ 2.4 MS/s). Video: name time plus the file's length. |
 | `n_gaps`, `gaps_over_limit` | Silences longer than 60 s with no message at all (`--gap-s`). |
 | `n_messages`, `n_aircraft`, `n_positions` | From the conversion. |
 | `errors` | Bad CRC, truncated frames, skipped bytes, receiver-counter resets, out-of-order frames: `none` if clean. |
@@ -55,22 +57,55 @@ work folder. Then it writes `recordings.csv` there, with one row per recording:
 
 ### Times
 
-A recording's name starts with its local start time, in one of two forms:
+A recording's name carries its local start time, in any of these forms:
 
 - `20261119093600_beast_binary.tar.bz2`
 - `20261214T192114.916818175_3rx_4kvideo_helicopters.zip` (the fraction is kept to the nanosecond)
+- `rx2_20261130_192146.sc16` (the professor's SDR: receiver, then date and time)
 
-Both are read as **US Central** (UTC−6 in winter; `--utc-offset`). The Dec 14
+All are read as **US Central** (UTC−6 in winter; `--utc-offset`). The Dec 14
 video check ([`verify/VIDEO_MATCH.md`](../verify/VIDEO_MATCH.md)) supports
 this: with Central time, radio and video agree to within a second.
 `beast2parquet` and `run_pipeline.sh` now read the `T` form too. Before this,
 such a file was converted with times counted from 1970.
 
+That name time is the recording's **first sample**. Beast written by
+`adsb-demod` (and by readsb from a file) counts its 12 MHz clock from that
+sample, so the first message is the name time plus that count ÷ 12 MHz, as
+Group 09 describe for their replay into our database. A receiver's own Beast
+output, whose clock has been running since power-on, gets the name time for its
+first message. `recordings.py` decides by the first counter value (under
+60 s means "from the first sample") and passes the result to
+`run_pipeline.sh` as `START`.
+
+Two uploads can share a file name (two December 9 archives do). Each gets its
+own folder: the second one's name ends in a short hash of its path.
+
+### Raw samples (IQ)
+
+The professor's receiver (a Pluto+) records signed 16-bit I/Q at 2.4 MS/s
+(`.sc16`, SC16Q11). Group 09's demodulator reads that as `cs16`. Build it once
+from the submodule (needs cmake and a C++20 compiler):
+
+```bash
+git submodule update --init external/IE421-G19-ADSB
+cmake -S external/IE421-G19-ADSB/core -B external/IE421-G19-ADSB/core/build/release \
+      -DCMAKE_BUILD_TYPE=Release -DADSB_BUILD_TESTS=OFF
+cmake --build external/IE421-G19-ADSB/core/build/release --target adsb-demod -j2
+```
+
+`recordings.py convert` then finds it by itself (or pass `--demod PATH`). Each
+IQ recording is demodulated to a `.beast` file kept beside its Parquet folder
+(IQ inside a zip is streamed, not extracted), then converted like any other.
+Other rates: `--iq-rate`. IQ inside a tar archive must be extracted first.
+The repository is named `IE421-G19-ADSB`, but the tools are **Group 09's**.
+
 ### Before converting a new upload
 
 1. **Wait for the download to finish.** Unfinished files are skipped anyway.
-2. **Run `scan`.** If the receivers show up as `radio-samples`, they need a
-   demodulator first, and `convert` will list them without converting.
+2. **Run `scan`.** If the receivers show up as `radio-samples`, build
+   `adsb-demod` (above) before converting; otherwise `convert` lists them
+   without converting.
 3. **Run `convert --dry-run`, then `convert`.** Large recordings take about
    one minute per GB (the converter does ~25 MB/s on two CPU cores).
 4. **Share `recordings.csv`.** It has no coordinates.
@@ -86,7 +121,9 @@ tools/run_pipeline.sh RECORDING [OUT_DIR] --no-rank [--no-db]
 
 Flags can go in any order, an unknown flag is an error, and the conversion
 summary is saved as `OUT_DIR/conversion_stats.json`. `UTC_OFFSET` (hours)
-sets the time zone of the file-name time.
+sets the time zone of the file-name time. `START` (an ISO time with a zone,
+e.g. `2026-12-09T18:00:00.006503Z`) gives the first message's time outright,
+and the name is not read.
 
 ## 3. Airports near Chicago: `airports.csv`
 

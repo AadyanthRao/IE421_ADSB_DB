@@ -13,13 +13,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   samples, video and unfinished downloads by content, reads inside zips without
   extracting) and batch conversion of the ADS-B recordings after a date into
   one Parquet folder each, with `recordings.csv` (times, gaps over 60 s,
-  messages, aircraft, errors). No ranking, no coordinates.
+  messages, aircraft, errors). Raw IQ (`.sc16` from the professor's Pluto+)
+  is demodulated with Group 09's `adsb-demod` first; start times come from the
+  name plus the demodulator's counter offset. No ranking, no coordinates.
 - `tools/airports.py`: airports, heliports and runway directions within 60 NM
   of Chicago from the FAA NASR airport database (`airports.csv`,
   `runways.csv`, committed in `results/` for cycle 2026-11-26), with a CIFP
   cross-check.
 - `tools/run_pipeline.sh --no-rank`, saved `conversion_stats.json`, flags in
-  any order.
+  any order, `START` to set the first message's time.
 - `beast2parquet` and `run_pipeline.sh` read start times from names like
   `20261214T192114.916818175_...` (fraction kept); such files were converted
   with times from 1970 before.
