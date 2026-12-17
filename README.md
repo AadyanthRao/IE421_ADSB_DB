@@ -1,5 +1,8 @@
 # IE 421 ADS-B historical database
 
+IE 421 (High-Frequency Trading), University of Illinois Urbana-Champaign,
+**Group 24**. Professor: David Lariviere.
+
 Turns raw ADS-B recordings (Mode S "Beast" bytes from a receiver, such as the
 professor's `20261119093600_beast_binary.tar.bz2`, or the live feed from our
 Raspberry Pi) into compact **Parquet tables** and a **normalized PostgreSQL
@@ -58,7 +61,7 @@ Saved outputs (conversion log, top-200 ranking, encounter viewer) are in
 
 ## Quick start
 
-Build on Linux or in **WSL** on Windows (Group 19's decoder needs GCC/Clang;
+Build on Linux or in **WSL** on Windows (Group 09's decoder needs GCC/Clang;
 MSVC won't work). Click-by-click WSL setup is in the
 [user guide](docs/user-guide.md#setup-on-windows-wsl). In short, in Ubuntu:
 
@@ -144,7 +147,8 @@ docs/          documentation (start at docs/README.md)
   `altitude`, `cpr`, `decoder`) and their header-only `BeastImporter`; the
   test generator also uses their `encoder.cpp`. Their repository is a git
   submodule (`external/IE421-G19-ADSB`), pinned to the commit we tested
-  against.
+  against. The repository's name and its license notice still say Group 19,
+  after an earlier team.
 - **FlightAware [dump1090-fa](https://github.com/flightaware/dump1090)**: a
   second submodule (`external/dump1090-fa`), not built; a reference decoder
   for cross-checking, and the kind of decoder that serves the Pi's Beast feed.

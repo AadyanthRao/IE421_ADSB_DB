@@ -60,7 +60,7 @@ Run `make` (or `make help`) to list them.
 Variables you can override on the command line or in the environment:
 
 - `G19_CORE=<path>/IE421-G19-ADSB/core` if the submodule is not checked out
-  and you have the Group 19 decoder somewhere else. When unset, CMake uses the
+  and you have the Group 09 decoder somewhere else. When unset, CMake uses the
   submodule, else a clone next to this repo.
 - `PYTHON=python3.12` interpreter for `make test`.
 - `BUILD_DIR`, `BUILD_TYPE` (default `Release`), `JOBS`.
