@@ -95,6 +95,15 @@ void test_parse_filename_time() {
   CHECK(!b2p::parse_filename_time("20260230093600.dat", -6.0, v));     // Feb 30
   CHECK(!b2p::parse_filename_time("20261119253600.dat", -6.0, v));     // hour 25
   CHECK(!b2p::parse_filename_time("/20261119093600/x.dat", -6.0, v));  // only the file name counts
+  // the newer recordings: 20261214T192114.916818175_3rx_..., Central time
+  const std::int64_t kDec14 = b2p::civil_to_ns(2026, 12, 15, 1, 21, 14);  // 19:21:14 CST = 01:21:14 UTC next day
+  CHECK(b2p::parse_filename_time("20261214T192114.916818175_3rx_4kvideo.zip", -6.0, v) && v == kDec14 + 916818175);
+  CHECK(b2p::parse_filename_time("20261214T192114_rx1.dat", -6.0, v) && v == kDec14);
+  CHECK(b2p::parse_filename_time("20261214T192114.5", -6.0, v) && v == kDec14 + 500'000'000);
+  CHECK(b2p::parse_filename_time("20261214T192114.9168181751234_x", -6.0, v) && v == kDec14 + 916818175);  // beyond ns dropped
+  CHECK(!b2p::parse_filename_time("20261214T19211.dat", -6.0, v));     // 5 time digits
+  CHECK(!b2p::parse_filename_time("20261214T256000.dat", -6.0, v));    // hour 25
+  CHECK(!b2p::parse_filename_time("202611190936001.dat", -6.0, v));    // 15 digits
 }
 
 void test_iso_utc() {

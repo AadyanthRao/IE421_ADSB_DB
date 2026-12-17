@@ -86,14 +86,31 @@ inline bool parse_iso(const char* s, std::int64_t& out) {
 }
 
 // Leading YYYYMMDDhhmmss of a file name, as local time at `offset_h`.
+// Two naming styles are recognised, both local time at offset_h:
+//   20261119093600_beast_binary.dat             YYYYMMDDhhmmss
+//   20261214T192114.916818175_3rx_...           YYYYMMDDThhmmss[.fraction] (any number of digits, up to ns kept)
 inline bool parse_filename_time(const std::string& path, double offset_h, std::int64_t& out) {
   const std::string name = std::filesystem::path(path).filename().string();
-  if (name.size() < 14) return false;
+  const bool with_t = name.size() >= 15 && name[8] == 'T';
+  if (name.size() < (with_t ? 15u : 14u)) return false;
   const char* c = name.c_str();
+  const char* t = c + (with_t ? 9 : 8);  // start of hhmmss
   const int Y = fixed_digits(c, 4), M = fixed_digits(c + 4, 2), D = fixed_digits(c + 6, 2);
-  const int h = fixed_digits(c + 8, 2), m = fixed_digits(c + 10, 2), s = fixed_digits(c + 12, 2);
+  const int h = fixed_digits(t, 2), m = fixed_digits(t + 2, 2), s = fixed_digits(t + 4, 2);
   if (Y < 0 || !valid_civil(Y, M, D, h, m, s)) return false;
-  out = civil_to_ns(Y, M, D, h, m, s) - static_cast<std::int64_t>(std::llround(offset_h * 3600.0)) * 1'000'000'000LL;
+  std::int64_t frac_ns = 0;
+  const char* p = t + 6;
+  if (with_t && *p == '.' && p[1] >= '0' && p[1] <= '9') {
+    std::int64_t scale = 100'000'000;
+    for (++p; *p >= '0' && *p <= '9'; ++p) {
+      frac_ns += (*p - '0') * scale;
+      scale /= 10;
+    }
+  } else if (!with_t && *p >= '0' && *p <= '9') {
+    return false;  // more than 14 digits: not this format
+  }
+  out = civil_to_ns(Y, M, D, h, m, s) + frac_ns -
+        static_cast<std::int64_t>(std::llround(offset_h * 3600.0)) * 1'000'000'000LL;
   return true;
 }
 
