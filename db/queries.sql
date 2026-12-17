@@ -61,3 +61,12 @@ SELECT relname, pg_size_pretty(pg_total_relation_size(c.oid)) AS total, reltuple
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'adsb' AND c.relkind = 'r'
 ORDER BY pg_total_relation_size(c.oid) DESC;
+
+-- 12. Per capture: aircraft and messages received (capture_aircraft keeps each
+--     capture's own aircraft rows; aircraft holds the totals over all captures)
+SELECT c.capture_id, c.start_time, c.end_time, count(*) AS aircraft, sum(ca.n_messages) AS messages_received
+FROM capture c JOIN capture_aircraft ca USING (capture_id)
+GROUP BY c.capture_id ORDER BY c.capture_id;
+
+-- 13. Schema version (applied migrations)
+SELECT version, name, applied_at FROM schema_version ORDER BY version;
