@@ -9,7 +9,8 @@ Nothing here changes the pipeline. Data stays outside the repository.
 A separate check compares radio positions with what a camera saw:
 [VIDEO_MATCH.md](VIDEO_MATCH.md).
 
-Would a Kalman filter predict better? [KALMAN.md](KALMAN.md).
+Better predictions with a Kalman filter and the autopilot settings aircraft
+broadcast: [KALMAN.md](KALMAN.md).
 
 The checks we repeat are one command each, see `recheck.py --help`:
 

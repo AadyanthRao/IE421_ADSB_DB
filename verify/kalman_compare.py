@@ -10,6 +10,8 @@ forecast_check.py) and is checked against the same outcomes:
     kalman      Kalman filter, straight-line prediction, one error growth for all
     kalman+     the same, but it finishes the present turn and climb gradually,
                 and recently manoeuvring aircraft get a faster growing error
+    autopilot   kalman+, and aircraft follow the altitude and heading selected on
+                their autopilot, which they broadcast (risk/autopilot.py)
 
 MAIN SCORE, fixed before any test day was looked at: the share of alarms that
 are false when each version is set to catch as many of the entries (samples
@@ -37,10 +39,12 @@ import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "risk")]
+import autopilot  # noqa: E402
 import forecast_check as fc  # noqa: E402
 import kalman  # noqa: E402
 
 NS = 1_000_000_000
+VERSIONS = ["current", "retuned", "kalman", "kalman+", "autopilot"]
 TAU = np.arange(0, 301, 5.0)  # seconds ahead at which a pair is examined
 CURRENT = dict(sigma_pos_nm=0.05, sigma_vel_kt=15.0, sigma_alt_ft=50.0, sigma_vrate_fpm=400.0)
 
@@ -75,10 +79,10 @@ def volume_probability(d, dz, var_h, var_v, radius_nm=1.0, vertical_ft=1000.0):
     return fc.p_within(d, radius_nm, sh) * (fc.normal_cdf((vertical_ft - dz) / sv) - fc.normal_cdf((-vertical_ft - dz) / sv))
 
 
-def pair_risk(st, age, i, j, s: kalman.Settings, chunk: int = 100_000) -> np.ndarray:
+def pair_risk(st, age, i, j, s: kalman.Settings, chunk: int = 100_000, table=None) -> np.ndarray:
     """Probability that each pair (rows i, j of `st`) is inside the volume at its most dangerous
     moment in the next 300 s: the one where the volume is fewest sigmas away."""
-    a = kalman.ahead(st[:, None, :], age[:, None] + TAU[None, :], s)
+    a = table if table is not None else kalman.ahead(st[:, None, :], age[:, None] + TAU[None, :], s)
     tab = {k: v.astype(np.float32) for k, v in a.items()}
     lat, lon = st[:, 0], st[:, 1]
     out = np.zeros(len(i))
@@ -96,6 +100,28 @@ def pair_risk(st, age, i, j, s: kalman.Settings, chunk: int = 100_000) -> np.nda
         if m.any():
             r[m] = volume_probability(d[n, k][m].astype(float), dz[n, k][m].astype(float), vh[n, k][m], vv[n, k][m])
         out[c:c + chunk] = r
+    return out
+
+
+def grid_plans(targets, keys: pd.DataFrame, st):
+    """What the autopilot settings say at each (icao, t_s). `targets`: {icao: (times, settings)}."""
+    out = np.column_stack([np.zeros(len(keys)), np.full((len(keys), 2), np.nan)])
+    t_all = keys.t_s.to_numpy()
+    for ic, row in keys.groupby("icao").indices.items():
+        if ic in targets:
+            out[row] = autopilot.plan(*targets[ic], t_all[row] * NS, st[row])
+    return out
+
+
+def pair_risk_with_plans(st, age, i, j, s: kalman.Settings, plans, follow_alt, follow_head, hold_fpm) -> np.ndarray:
+    """Two possible futures, weighted: both aircraft follow their settings, or they go on as they are.
+    follow_alt, follow_head: how far each kind of setting is trusted."""
+    trust = np.where(plans[:, 0] > 0, follow_alt, 1.0) * np.where(np.isnan(plans[:, 2]), 1.0, follow_head)
+    w = trust[i] * trust[j]
+    out = pair_risk(st, age, i, j, s)
+    has = np.flatnonzero((plans[i, 0] > 0) | (plans[j, 0] > 0) | ~np.isnan(plans[i, 2]) | ~np.isnan(plans[j, 2]))
+    tab = autopilot.ahead(st[:, None, :], plans[:, None, :], age[:, None] + TAU[None, :], s, hold_fpm)
+    out[has] = w[has] * pair_risk(st, age, i[has], j[has], s, table=tab) + (1 - w[has]) * out[has]
     return out
 
 
@@ -150,7 +176,7 @@ def compare(d: pd.DataFrame, names, main="current", threshold=0.10, n_boot=500, 
         diff = np.array(boot[n]) - np.array(boot[main])
         rows.append({"version": n, "caught": hit.sum() / entered.sum(), "cut": cut, "alarms": int(alarm.sum()),
                      "false_share": fs, "lo": np.percentile(boot[n], 2.5), "hi": np.percentile(boot[n], 97.5),
-                     "minus_current": fs - false_share(risks[main], entered, catch)[0],
+                     "minus_main": fs - false_share(risks[main], entered, catch)[0],
                      "diff_lo": np.percentile(diff, 2.5), "diff_hi": np.percentile(diff, 97.5),
                      "entries_warned": len(lead), "of": len(np.unique(event[entered])), "median_lead_s": lead.median(),
                      "log_loss": log_loss(risks[n], entered), "brier": float(((risks[n] - entered) ** 2).mean())})
@@ -184,11 +210,39 @@ def prepare(job):
     return path
 
 
+def targets_of(job):
+    """Autopilot settings sent in one window: {icao: (times, [altitude, pressure, heading, navigation mode])}."""
+    parquet, work, name, t0, t1 = job
+    path = os.path.join(work, name + ".targets")
+    if os.path.exists(path):
+        return path
+    import pyarrow.compute as pc
+    import pyarrow.dataset as ds
+    import collision_risk as cr
+    f = ds.field
+    m = ds.dataset(os.path.join(parquet, "messages.parquet")).to_table(
+        columns=["msg_id", "t", "icao"], filter=(f("tc") == 29) & (f("df") == 17)
+        & (f("t") >= cr._ts(pd.Timestamp(t0))) & (f("t") < cr._ts(pd.Timestamp(t1))))
+    lo, hi = pc.min(m["msg_id"]), pc.max(m["msg_id"])
+    t = ds.dataset(os.path.join(parquet, "target_state.parquet")).to_table(
+        columns=["msg_id", "selected_alt_ft", "baro_setting_hpa", "selected_heading_deg", "lnav"],
+        filter=(f("msg_id") >= lo) & (f("msg_id") <= hi)).to_pandas().merge(m.to_pandas(), on="msg_id")
+    t["lnav"] = t.lnav.map({True: 1.0, False: 0.0}).astype(float)
+    t["ns"] = t.t.astype("datetime64[ns, UTC]").astype("int64")
+    t = t.sort_values(["icao", "ns"], kind="stable").drop_duplicates(["icao", "ns"])
+    cols = ["selected_alt_ft", "baro_setting_hpa", "selected_heading_deg", "lnav"]
+    with open(path, "wb") as out:
+        pickle.dump({f"{k:06X}": (g.ns.to_numpy(), g[cols].to_numpy(float)) for k, g in t.groupby("icao")}, out, protocol=5)
+    return path
+
+
 def score_day(job):
     """All versions' risk for the usable predictions of one prepared day."""
-    path, settings = job
-    with open(path, "rb") as f:  # our own file from prepare()
+    path, target_path, settings = job
+    with open(path, "rb") as f:  # our own files from prepare() and targets_of()
         P, V, ev = pickle.load(f)
+    with open(target_path, "rb") as f:
+        targets = pickle.load(f)
     d = ev[ev.group.isin(["entered", "stayed out"])].reset_index(drop=True)
     d["t_s"] = d.t_s.astype("int64")
     d["day"] = os.path.basename(path)[:-4]
@@ -197,7 +251,12 @@ def score_day(job):
     for name in ("kalman", "kalman+"):
         s = kalman.Settings(**settings[name])
         d[name] = pair_risk(*grid_states(P, V, keys, s), i, j, s)
-    return d[["day", "icao1", "icao2", "t_s", "t_enter_s", "entered", "current", "retuned", "kalman", "kalman+"]]
+    own = dict(settings["autopilot"])
+    trust = {k: own.pop(k) for k in ("follow_alt", "follow_head", "hold_fpm")}
+    s = kalman.Settings(**own)
+    st, age = grid_states(P, V, keys, s)
+    d["autopilot"] = pair_risk_with_plans(st, age, i, j, s, grid_plans(targets, keys, st), **trust)
+    return d[["day", "icao1", "icao2", "t_s", "t_enter_s", "entered", *VERSIONS]]
 
 
 def main() -> int:
@@ -206,17 +265,20 @@ def main() -> int:
     ap.add_argument("work_dir")
     ap.add_argument("--day", nargs=3, action="append", required=True, metavar=("NAME", "FROM", "UNTIL"))
     ap.add_argument("--settings", default=os.path.join(HERE, "kalman_settings.json"))
+    ap.add_argument("--against", default="current", choices=VERSIONS, help="the version the others are compared with")
     ap.add_argument("--jobs", type=int, default=2)
     a = ap.parse_args()
     os.makedirs(a.work_dir, exist_ok=True)
     with open(a.settings) as f:
         settings = json.load(f)
     with ProcessPoolExecutor(a.jobs) as ex:
-        paths = list(ex.map(prepare, [(a.parquet_dir, a.work_dir, *d) for d in a.day]))
-        u = pd.concat(ex.map(score_day, [(p, settings) for p in paths]), ignore_index=True)
-    names = ["current", "retuned", "kalman", "kalman+"]
-    t = compare(u, names)
-    t.to_csv(os.path.join(a.work_dir, "compare.csv"), index=False)
+        jobs = [(a.parquet_dir, a.work_dir, *d) for d in a.day]
+        paths, targets = list(ex.map(prepare, jobs)), list(ex.map(targets_of, jobs))
+        u = pd.concat(ex.map(score_day, [(p, q, settings) for p, q in zip(paths, targets)]), ignore_index=True)
+    t = compare(u, VERSIONS, main=a.against)
+    name = "_".join(d[0] for d in a.day)
+    t.to_csv(os.path.join(a.work_dir, f"compare_{name}_against_{a.against}.csv"), index=False)
+    u.to_pickle(os.path.join(a.work_dir, f"scored_{name}.pkl"))
     print(f"{len(u):,} predictions with a known outcome, {', '.join(d[0] for d in a.day)}")
     print(t.round(4).to_string(index=False))
     return 0

@@ -1,7 +1,8 @@
 # Does a Kalman filter predict close approaches better?
 
-Short answer: a basic one does not reduce false alarms. One that also models
-turns may help a little. `risk/collision_risk.py` is unchanged.
+Short answer: a basic one does not reduce false alarms, and modelling turns may
+help a little. **Using the autopilot settings that aircraft broadcast does help:
+62% false alarms instead of 71%.** `risk/collision_risk.py` is unchanged.
 
 ## What was compared
 
@@ -14,6 +15,7 @@ the same outcomes (`forecast_check.py` describes both).
 | retuned | the same with its four error sizes tuned. A control: without it, a gain from tuning could pass for a gain from filtering |
 | kalman | Kalman filter (`risk/kalman.py`), straight line |
 | kalman+ | the same, finishes the present turn and climb gradually, and is less sure about aircraft that have just been manoeuvring |
+| autopilot | kalman+, and aircraft go to the altitude and heading selected on their autopilot (`risk/autopilot.py`; suggested by Prof. Lariviere) |
 
 Tuned on Nov 19 and 20 only, then scored once on Nov 21 to 24 (352 entries into
 the 1 NM / 1,000 ft volume). The main score was chosen before that: the share
@@ -28,6 +30,7 @@ samples as the current one does at 10%.
 | retuned | 74.7% | +4.0 (+0.2 to +6.8) | 286 | 118 s |
 | kalman | 71.6% | +0.9 (-2.7 to +3.9) | 279 | 117 s |
 | kalman+ | 68.1% | -2.5 (-5.4 to +0.0) | 272 | 118 s |
+| **autopilot** | **62.4%** | **-8.2 (-11.5 to -4.8)** | 271 | 116 s |
 
 - **Filtering alone changes nothing.** The predicted position is as good or bad
   as before (tuning days, two minutes ahead: 0.30 NM median either way). ADS-B
@@ -42,19 +45,47 @@ samples as the current one does at 10%.
   Tuning for the rare entries made every tuned version too cautious at the top.
 
 What limits the prediction is mostly what the pilot does next, which no filter
-of past reports can know. Flight plans, usual routes or airport patterns would
-add information that a better filter cannot.
+of past reports can know. The autopilot settings tell part of it.
+
+## The autopilot settings
+
+Most aircraft (89% on Nov 20) send their selected altitude and often their
+heading, about once a second. On the tuning days:
+
+- Level aircraft whose selected altitude had changed within 15 s: 91% had moved
+  towards it two minutes later.
+- After a new heading, predicting a turn to it was 5 degrees off a minute later
+  (median), against 34 for keeping the old course (airliners and others that do
+  not report a navigation mode).
+- A heading set long ago is mostly not followed, so it is ignored.
+
+On the four test days:
+
+- Better than the current model on each day: by 8, 11, 7 and 4 points (the last,
+  Nov 24, is within the margin of error).
+- Against kalman+: -5.6 points (-7.6 to -3.7). The altitude alone gives -4.2,
+  the heading alone -1.0.
+- At the current model's 50% threshold 23% against 37% false, at 1% 83% against 90%.
+- Its percentages are still too low when risk is high (37% said, 73% entered).
+
+**How independent is this test?** The rules and settings come from Nov 19 and 20
+only, but the four days had been scored once before, for the versions above. The
+nights between them had never been scored: there it has 73% false alarms against
+75%, -1.9 points (-8.5 to +4.3). That agrees in direction but proves nothing, as
+those nights have only 29 entries.
 
 ## Limits
 
 - Nov 23 had been used before to test the current model, though not to tune
   anything here. Nov 22 has only 19 entries.
 - About a third of predictions have no usable outcome (reception gaps).
+- In about one in five real entries neither aircraft sends autopilot settings.
 - The Kalman versions judge a pair at its most dangerous moment, the current one
   at its closest horizontal moment. Part of any difference may come from that.
 
 ## How to run
 
 ```bash
-python3 verify/recheck.py kalman
+python3 verify/recheck.py kalman            # the four days
+python3 verify/recheck.py kalman --nights   # the nights between
 ```
