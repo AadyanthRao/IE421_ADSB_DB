@@ -5,7 +5,7 @@ changes get into `main`.
 
 ## 1. Environment (WSL Ubuntu or Linux)
 
-On Windows, work inside WSL (Ubuntu 22.04 or 24.04) and keep the clone and
+On Windows, work inside WSL (Ubuntu 24.04) and keep the clone and
 `converter/build` on the Linux side; building from `/mnt/c/...` works but is
 much slower.
 
@@ -27,7 +27,8 @@ much slower.
    ```
 
 3. A virtual environment with the runtime and developer tools (Python 3.12 is
-   what CI uses; 3.13 works too):
+   what CI uses, and the oldest that `requirements.txt` installs on; Ubuntu
+   22.04 comes with 3.10, which is too old):
 
    ```bash
    python3 -m venv .venv
@@ -79,6 +80,8 @@ python3 -m pytest -q -k camera    # a subset, once the build exists
 python3 -m pytest -q -m "not slow"
 ```
 
+- `pytest` without a path runs `tests/` and `verify/` (the checks of the
+  verification scripts, which need only the Python packages).
 - `tests/conftest.py` builds a scripted capture with known answers using the
   binaries in `converter/build`; tests that need it skip when the converter
   has not been built.
@@ -103,7 +106,7 @@ CI. It runs pycodestyle (E, W), pyflakes (F) and bugbear (B) with a
 `l` variable name (E741) are not reported, and `external/` is excluded.
 Fix what it reports with `ruff check --fix .` (only safe fixes) or by hand.
 
-`ruff format` is **not** enforced: 11 of the 15 Python files would change
+`ruff format` is **not** enforced: most of the Python files would change
 today, and reformatting them would collide with work in other branches. To
 opt in for a file you are already rewriting:
 
@@ -160,9 +163,11 @@ currently fixes two files that predate the hooks (a missing final newline in
 2. `apt-get install build-essential cmake`;
 3. Python 3.12 with the pip cache keyed on both requirements files;
 4. `pip install -r requirements-dev.txt`;
-5. `ruff check .` (findings appear as annotations on the PR diff);
-6. configure and build the converter;
-7. `python -m pytest -q`.
+5. configure and build the converter;
+6. `python -m pytest -q`.
+
+A separate `lint` job runs `ruff check .` (findings appear as annotations on
+the PR diff), so the tests run even when lint fails.
 
 A PostgreSQL 18 service container runs alongside, and
 `ADSB_TEST_DSN=postgresql://postgres:postgres@localhost:5432/postgres` is

@@ -27,7 +27,7 @@ ignore = [
 quote-style = "double"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "verify"]
 addopts = "-ra --strict-markers"
 markers = [
     "db: needs PostgreSQL; skipped unless ADSB_TEST_DSN is set",

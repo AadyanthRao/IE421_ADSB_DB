@@ -13,6 +13,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Its own job, so a lint finding never hides the build and test results.
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Lint (ruff, the version in requirements-dev.txt)
+        run: |
+          pip install "$(grep '^ruff' requirements-dev.txt)"
+          ruff check --output-format=github .
+
   build-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -60,9 +78,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Lint (ruff)
-        run: ruff check --output-format=github .
-
       # No -DG19_CORE: CMake finds external/IE421-G19-ADSB/core from the submodule.
       # Arrow/Parquet C++ come from the pyarrow wheel installed above.
       - name: Build converter
@@ -70,5 +85,6 @@ jobs:
           cmake -S converter -B converter/build -DCMAKE_BUILD_TYPE=Release
           cmake --build converter/build -j"$(nproc)"
 
+      # tests/ and verify/ (testpaths in pyproject.toml)
       - name: Test (pytest)
         run: python -m pytest -q
