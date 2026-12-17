@@ -182,6 +182,49 @@ def link(points, fps):
     return tracks
 
 
+def coherent_motion(frames, xy, fps, extent):
+    """Check actual sightings for repeated oscillation and switches between fixed lights."""
+    # Median positions in occupied half-seconds suppress centroid jitter.
+    # A turn can double back, but repeated sweeps cover the same ground many times.
+    bins = np.floor((frames - frames[0]) * 2 / fps)
+    chunks = np.split(xy, np.flatnonzero(np.diff(bins)) + 1)
+    centers = np.array([np.median(chunk, axis=0) for chunk in chunks])
+    distances = np.linalg.norm(np.diff(centers, axis=0), axis=1)
+    if np.maximum(distances - 1, 0).sum() > 4 * extent:
+        return False
+
+    # Interpolating a dark gap can make a switch between stationary lamps
+    # look like steady travel. Check for motion *within* each visible burst.
+    breaks = np.flatnonzero(np.diff(frames) >= max(2, 0.2 * fps)) + 1
+    if not len(breaks):
+        return True
+    bursts = np.split(xy, breaks)
+    if len(bursts) == 2:
+        # Two compact clusters with no other observations along the path.
+        if all(np.percentile(np.linalg.norm(b - np.median(b, axis=0), axis=1), 90) <= 2
+               for b in bursts):
+            return False
+
+    # A row of lights flashing in succession can have a smooth overall
+    # trajectory. Only veto it with repeated evidence that each light stays
+    # still long enough for the apparent speed to predict measurable travel.
+    stationary = 0
+    measurable = 0
+    spans = np.split(frames, breaks)
+    for j, (burst, times) in enumerate(zip(bursts, spans)):
+        if len(burst) < 5:
+            continue
+        left, right = max(0, j - 1), min(len(bursts) - 1, j + 1)
+        delta = np.median(bursts[right], axis=0) - np.median(bursts[left], axis=0)
+        speed = np.linalg.norm(delta) / (np.median(spans[right]) - np.median(spans[left]))
+        if speed * (times[-1] - times[0]) < 3:
+            continue
+        measurable += 1
+        if np.linalg.norm(np.ptp(np.percentile(burst, [10, 90], axis=0), axis=0)) < 1.5:
+            stationary += 1
+    return stationary < 3 or stationary < 0.8 * measurable
+
+
 def moving(track, fps):
     """Require sustained, smooth travel beyond ordinary centroid and camera jitter."""
     span = track[-1][0] - track[0][0]
@@ -191,19 +234,51 @@ def moving(track, fps):
     if strength.max() < 20:
         return False
     # Robust extent still permits a U-turn with nearby endpoints.
-    extent = np.ptp(np.percentile([x, y], [5, 95], axis=1), axis=0)
-    if np.linalg.norm(extent) < 8:
+    extent = np.linalg.norm(np.ptp(np.percentile([x, y], [5, 95], axis=1), axis=0))
+    if extent < 8:
         return False
     # A single jump between two static lights should not qualify as travel.
     steps = np.arange(i[0], i[-1] + 1, max(1, round(fps / 2)))
     path = np.array([np.interp(steps, i, coord) for coord in (x, y)])
     lengths = np.linalg.norm(np.diff(path, axis=1), axis=0)
-    return lengths.max() < 0.6 * lengths.sum()
+    return lengths.max() < 0.6 * lengths.sum() and coherent_motion(i, np.column_stack((x, y)), fps, extent)
+
+
+def repeated_sweeps(track, points, fps):
+    """Check for rapid repeated returns, including peaks hidden by the fixed-light mask."""
+    frames, x, y, _ = np.asarray(track).T
+    xy = np.column_stack((x, y))
+    axis = np.argmax(np.ptp(np.percentile(xy, [5, 95], axis=0), axis=0))
+    order = np.argsort(xy[:, axis])
+    n = max(1, len(track) // 5)
+    a, b = (np.median(xy[group], axis=0).tolist() for group in (order[:n], order[-n:]))
+    if math.dist(a, b) < 6:
+        return False
+
+    # Count a visit only when exactly one end is visible for consecutive frames.
+    # Look just beyond the linked fragment because the mask can split an oscillation.
+    pad = round(6 * fps)
+    first = max(0, int(frames[0]) - pad)
+    last = min(len(points), int(frames[-1]) + pad + 1)
+    # Four traversals in ten seconds allow one ordinary U-turn.
+    visits = []
+    previous = None
+    for i in range(first, last):
+        near_a = any(abs(u - a[0]) <= 2 and abs(v - a[1]) <= 2 for u, v, _ in points[i])
+        near_b = any(abs(u - b[0]) <= 2 and abs(v - b[1]) <= 2 for u, v, _ in points[i])
+        side = near_a if near_a != near_b else None
+        if side is not None and side == previous and (not visits or visits[-1][1] != side):
+            visits.append((i, side))
+            if len(visits) >= 5 and i - visits[-5][0] <= 10 * fps:
+                if i >= frames[0] and visits[-5][0] <= frames[-1]:
+                    return True
+        previous = side
+    return False
 
 
 def detect(points, fps):
     tracks = link(remove_fixed(points, fps), fps)
-    return [t for t in tracks if moving(t, fps)]
+    return [t for t in tracks if moving(t, fps) and not repeated_sweeps(t, points, fps)]
 
 
 def rows(tracks, times):

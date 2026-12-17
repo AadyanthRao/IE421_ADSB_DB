@@ -90,6 +90,69 @@ class DetectorTests(unittest.TestCase):
         self.assertEqual(len(detector.detect(points, 25)), 2)
 
 
+class FalsePositiveTests(unittest.TestCase):
+    """Brief events in a longer clip can escape the whole-clip fixed-light mask."""
+
+    def detect(self, positions):
+        points = [[] if x is None else [(x, 100, 90)] for x in positions]
+        return detector.detect(points + [[] for _ in range(1000)], 20)
+
+    def test_dark_gap_cannot_turn_two_beacons_into_travel(self):
+        positions = [100] * 30 + [None] * 40 + [115] * 30
+        self.assertEqual(self.detect(positions), [])
+
+    def test_mixed_lights_from_images(self):
+        def images():
+            for i in range(600):
+                frame = np.full((160, 320), 40, np.uint8)
+                if i < 30 or 70 <= i < 100:
+                    x = 50 if i < 30 else 65
+                    frame[29:32, x-1:x+2] = 220
+                if i < 140 and i % 20 < 8:
+                    x = 120 + 9 * (i // 20)
+                    frame[59:62, x-1:x+2] = 220
+                if i < 158:
+                    x = round(70 + 9 * np.sin(i * np.pi / 20))
+                    frame[89:92, x-1:x+2] = 220
+                if i < 180 and i % 20 < 6:
+                    frame[124:127, 269-i:272-i] = 220
+                yield frame
+
+        tracks = detector.detect(detector.extract(images(), 600), 20)
+        self.assertEqual(len(tracks), 1)
+        self.assertEqual([(i, x, y) for i, x, y, _ in tracks[0]],
+                         [(i, 270-i, 125) for i in range(180) if i % 20 < 6])
+
+    def test_repeated_sway(self):
+        positions = [100 + 9 * np.sin(i * np.pi / 20) for i in range(158)]
+        self.assertEqual(self.detect(positions), [])
+
+    def test_ordered_lamps_vs_blinking_motion(self):
+        # The centers of both sequences move nine pixels per second. Only
+        # the second light actually travels while it is visible.
+        lamps = [100 + 9 * (i // 20) if i % 20 < 8 else None for i in range(140)]
+        moving = [100 + 9 * i / 20 if i % 20 < 8 else None for i in range(140)]
+        self.assertEqual(self.detect(lamps), [])
+        self.assertEqual(len(self.detect(moving)), 1)
+
+    def test_interrupted_motion_and_slow_drift(self):
+        positions = [100 + i / 2 if i < 30 or i >= 70 else None for i in range(100)]
+        self.assertEqual(len(self.detect(positions)), 1)
+        self.assertEqual(len(self.detect([100 + i / 20 for i in range(200)])), 1)
+
+    def test_single_turn_is_not_repeated_sway(self):
+        positions = [100 + 40 * np.cos(2 * np.pi * i / 200) for i in range(200)]
+        self.assertEqual(len(self.detect(positions)), 1)
+
+    def test_raw_peaks_reveal_returns_outside_a_short_fragment(self):
+        positions = [100 + 10 * np.sin(i * np.pi / 20) for i in range(200)]
+        fragment = [(i, positions[i], 100, 90) for i in range(81, 114)]
+        points = [[(x, 100, 90)] for x in positions]
+        self.assertTrue(detector.repeated_sweeps(fragment, points, 20))
+        # Simultaneous steady lights at both ends do not count as crossings.
+        self.assertFalse(detector.repeated_sweeps(fragment, [[(90, 100, 90), (110, 100, 90)]] * 200, 20))
+
+
 class TrackQualityTests(unittest.TestCase):
     def setUp(self):
         self.times = [1_800_000_000_000_000_000 + i * 50_000_000 for i in range(301)]

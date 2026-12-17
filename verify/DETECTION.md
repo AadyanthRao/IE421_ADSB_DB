@@ -24,6 +24,28 @@ It counts how often each neighborhood lights up to remove fixed lights, includin
 It predicts motion between observations and assigns each light at most once per frame. Tracks must persist
 for at least 1.5 seconds with at least 20 sightings, show substantial motion and pass contrast and continuity checks.
 
+### Rejecting false motion
+
+The detector checks the original sightings before filling gaps or computing confidence.
+It rejects three common patterns in fixed-camera footage.
+
+- **Switches between fixed lights.** If a dark gap divides a track into just two tight groups of
+  sightings, the straight line between them could be entirely due to interpolation.
+- **Lights flashing in sequence.** The tracker compares travel within each visible burst to the
+  speed suggested by neighboring bursts. It rejects a track if at least three bursts appear
+  stationary and they account for at least 80% of the bursts with enough data to measure motion.
+- **Repeated sweeps.** A light that moves back and forth over the same small area can look like
+  an aircraft for part of a cycle. The detector checks the distance traveled across half-second
+  groups and looks for four crossings between opposite ends within ten seconds. For the crossing
+  check it also examines the original peaks up to six seconds before and after the track, since
+  filtering out persistent lights can split a repeated movement into fragments.
+
+These rules allow a single U-turn and intermittent strobes. They can miss an aircraft visible
+in just two short flashes or one that repeatedly retraces the same path. A low quality score
+alone never excludes a track. No radio or landmark information enters these checks.
+
+### Frame coverage and limitations
+
 Every frame between a track's first and last sightings gets a row. Positions between flashes are **estimates**
 interpolated by frame index across linked gaps of up to three seconds at the clip's average frame rate.
 UTC always comes directly from the frame CSV. The console shows the frame range and observed count for each ID.
