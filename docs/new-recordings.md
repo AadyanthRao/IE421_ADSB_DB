@@ -1,0 +1,140 @@
+# Getting the new recordings ready
+
+The professor's December recordings (several receivers, skyline video) are the
+**unseen test**: nothing is tuned or scored on them until
+[`verify/fresh_test.py`](../verify/fresh_test.py)'s plan says so. This page
+covers getting them ready without breaking that rule. It also covers the
+airport list the ranking's ground-height check uses.
+
+## 1. Inventory: `recordings.csv`
+
+```bash
+python3 tools/recordings.py scan /path/to/uploads           # what is there, in seconds
+python3 tools/recordings.py convert /path/to/uploads --out ~/recordings_work
+```
+
+`scan` reads only the first 64 kB of each file. For zip archives it reads
+inside without extracting anything. It sorts files by their content:
+
+| Kind | Meaning |
+|---|---|
+| `adsb-beast` | Mode S Beast bytes, as dump1090/readsb write them. `beast2parquet` converts these. |
+| `radio-samples` | Raw receiver samples (IQ). **Not converted**: they need a demodulator first (Group 19's or Group 09's). |
+| `video` | MP4/MOV (length and creation time read from the file's own header), MKV, AVI. |
+| `incomplete` | Still downloading (`*.crdownload`, `*.part`, …, or changed in the last 5 minutes). Skipped. |
+| `other` | Anything else. |
+
+`convert` converts every `adsb-beast` recording that starts on or after
+**Nov 25, 2026** (`--after`). Each one gets its own Parquet folder in the
+work folder. Then it writes `recordings.csv` there, with one row per recording:
+
+| Column | Meaning |
+|---|---|
+| `source` | Path relative to the upload folder; `archive.zip!member` for a file inside a zip. |
+| `kind`, `container`, `receiver` | What it is, whether it sits in a zip/tar, the receiver label from the name (`rx1`, `rx2`, …). |
+| `size_bytes` | Size of the recording (of the member, for a zip). |
+| `name_start_utc` | Start time read from the name, as UTC. |
+| `start_utc`, `end_utc`, `duration_s` | ADS-B: first and last decoded message. Video: name time plus the file's length. |
+| `n_gaps`, `gaps_over_limit` | Silences longer than 60 s with no message at all (`--gap-s`). |
+| `n_messages`, `n_aircraft`, `n_positions` | From the conversion. |
+| `errors` | Bad CRC, truncated frames, skipped bytes, receiver-counter resets, out-of-order frames: `none` if clean. |
+| `status` | `converted`, `skipped: …`, `failed (…)` (with the log file), `not converted: …`. |
+| `out_dir`, `notes` | Where the Parquet went; anything worth knowing (e.g. a video header time that disagrees with the name). |
+
+**Rules it keeps:**
+
+- **The uploads are only read.** Files are opened read-only. Zip members are
+  streamed into the converter through a named pipe, and tar archives are
+  streamed by `run_pipeline.sh`. `--out` must be outside the upload folder.
+- **No ranking or scoring.** It calls `tools/run_pipeline.sh --no-rank`, and
+  loads PostgreSQL only with `--db`. Check what it will do first with
+  `--dry-run`.
+- **No coordinates.** Receivers are named, not located. The Parquet output
+  and the stats files do contain positions (aircraft, and the receiver
+  position estimated from traffic), so keep them out of git, like all data.
+
+### Times
+
+A recording's name starts with its local start time, in one of two forms:
+
+- `20261119093600_beast_binary.tar.bz2`
+- `20261214T192114.916818175_3rx_4kvideo_helicopters.zip` (the fraction is kept to the nanosecond)
+
+Both are read as **US Central** (UTC−6 in winter; `--utc-offset`). The Dec 14
+video check ([`verify/VIDEO_MATCH.md`](../verify/VIDEO_MATCH.md)) supports
+this: with Central time, radio and video agree to within a second.
+`beast2parquet` and `run_pipeline.sh` now read the `T` form too. Before this,
+such a file was converted with times counted from 1970.
+
+### Before converting a new upload
+
+1. **Wait for the download to finish.** Unfinished files are skipped anyway.
+2. **Run `scan`.** If the receivers show up as `radio-samples`, they need a
+   demodulator first, and `convert` will list them without converting.
+3. **Run `convert --dry-run`, then `convert`.** Large recordings take about
+   one minute per GB (the converter does ~25 MB/s on two CPU cores).
+4. **Share `recordings.csv`.** It has no coordinates.
+
+## 2. `run_pipeline.sh --no-rank`
+
+`tools/run_pipeline.sh` used to always finish with the collision-risk ranking.
+For held-out recordings, use:
+
+```bash
+tools/run_pipeline.sh RECORDING [OUT_DIR] --no-rank [--no-db]
+```
+
+Flags can go in any order, an unknown flag is an error, and the conversion
+summary is saved as `OUT_DIR/conversion_stats.json`. `UTC_OFFSET` (hours)
+sets the time zone of the file-name time.
+
+## 3. Airports near Chicago: `airports.csv`
+
+```bash
+python3 tools/airports.py download --dir ~/faa          # current 28-day FAA cycle, ~9 MB
+python3 tools/airports.py build --nasr ~/faa/*_APT_CSV.zip -o airports.csv --runways runways.csv \
+    [--cifp FAACIFP18]                                   # optional cross-check
+```
+
+From the FAA's airport database (NASR: `APT_BASE`, `APT_RWY`,
+`APT_RWY_END`). By default it covers every operational facility within
+**60 NM of the Chicago city centre** (41.8781 N, 87.6298 W): airports,
+heliports, seaplane bases, gliderports and ultralight fields.
+
+- **`airports.csv`**, one row per facility:
+  - FAA and ICAO codes, name, city, state, type, public or private use, status
+  - latitude, longitude, elevation in feet
+  - distance and bearing from the centre
+  - magnetic variation, tower
+  - each runway's **true** direction, e.g. `04L/22R 039/219; 09C/27C 090/270`
+- **`runways.csv`**, one row per runway end: true and magnetic heading,
+  length, width, surface, end position and elevation, and where the heading
+  came from.
+
+**Where runway headings come from.** About two thirds of runway ends (mostly
+small private fields) have no FAA alignment. They are filled, in this order:
+
+1. **From the two ends' surveyed positions.**
+2. **From the runway number** (×10, magnetic) plus the airport's magnetic
+   variation. Measured against the FAA's own alignments near Chicago, this
+   gives a median error of 2° (95% within 7°).
+
+Helipads have no direction (`H1 -`).
+
+**Cycle 2026-11-26 results:**
+
+| | Count |
+|---|---|
+| Facilities | 258: 148 airports, 101 heliports, 5 seaplane bases, 3 ultralight, 1 gliderport |
+| Public use | 48 |
+| Runway ends | 524 |
+| Heading from FAA alignment | 172 |
+| Heading from end positions | 50 |
+| Heading from runway number | 136 |
+| No direction (helipads and similar) | 166 |
+
+Against the FAA coded-procedures file (CIFP, what `risk/ground.py` reads),
+the 157 airports in both agree on position (0 m) and on elevation (max 0.5 ft).
+
+`airports.csv` is public FAA data and small. It is not committed, so that it
+can be rebuilt for each FAA cycle with the commands above.

@@ -9,6 +9,20 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 
 ### Added
 
+- `tools/recordings.py`: inventory of an upload folder (sorts Beast, raw
+  samples, video and unfinished downloads by content, reads inside zips without
+  extracting) and batch conversion of the ADS-B recordings after a date into
+  one Parquet folder each, with `recordings.csv` (times, gaps over 60 s,
+  messages, aircraft, errors). No ranking, no coordinates.
+- `tools/airports.py`: airports, heliports and runway directions within 60 NM
+  of Chicago from the FAA NASR airport database (`airports.csv`,
+  `runways.csv`), with a CIFP cross-check.
+- `tools/run_pipeline.sh --no-rank`, saved `conversion_stats.json`, flags in
+  any order.
+- `beast2parquet` and `run_pipeline.sh` read start times from names like
+  `20261214T192114.916818175_...` (fraction kept); such files were converted
+  with times from 1970 before.
+
 - Architecture overview with data-flow and schema diagrams
   (`docs/architecture.md`), a column-level data dictionary
   (`docs/data-dictionary.md`), a user guide (`docs/user-guide.md`) and a
