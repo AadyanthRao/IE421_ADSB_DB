@@ -244,6 +244,10 @@ def main() -> int:
                     cur_start = dt.datetime.fromtimestamp(received, dt.timezone.utc)
                     stamp = cur_start.strftime("%Y%m%d%H%M%S")
                     cur_path = os.path.join(a.out, "raw", f"{stamp}_beast.dat")
+                    n = 2
+                    while os.path.exists(cur_path):  # a reconnect within the same second
+                        cur_path = os.path.join(a.out, "raw", f"{stamp}x{n}_beast.dat")
+                        n += 1
                     f = open(cur_path, "ab")
                 f.write(data)
                 nbytes += len(data)

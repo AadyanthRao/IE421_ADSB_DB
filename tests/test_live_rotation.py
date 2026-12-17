@@ -79,6 +79,11 @@ class LiveRotationTest(unittest.TestCase):
         reads = [(3.0, frame[:1]), (4.0, frame[1:8]), (5.0, frame[8:]), (6.0, next_frame)]
         self.assertEqual(self.replay(reads), [(frame, False), (next_frame, True)])
 
+    def test_reconnect_within_a_second_starts_a_new_file(self):
+        first, second = beast_frame(b"3", 21), beast_frame(b"2", 14)
+        reads = [(3.0, first), (3.1, b""), (3.2, second)]
+        self.assertEqual(self.replay(reads), [(first, False), (second, False)])
+
     def test_disconnect_preserves_partial_frame_bytes(self):
         partial = beast_frame(b"3", 21)[:-1]
         self.assertEqual(self.replay([(3.0, partial)]), [(partial, False)])

@@ -5,7 +5,8 @@
 #
 #   ARCHIVE_OR_DAT  the professor's 20261119093600_beast_binary.tar.bz2 (despite the
 #                   name it is gzip; tar detects either), or an extracted .dat
-#   OUT_DIR         where the Parquet tables go (default ./out_<capture name>)
+#   OUT_DIR         where the Parquet tables go (default ./out_<capture name>);
+#                   tables from an earlier run are replaced
 #   --no-db         stop after Parquet + risk ranking (skip PostgreSQL)
 #
 # Environment: ADSB_DSN (default postgresql://postgres@localhost/postgres)
@@ -40,10 +41,10 @@ case "$IN" in
     # Stream the capture out of the archive: nothing is extracted to disk.
     # The start time comes from the archive's name (YYYYMMDDhhmmss, US Central).
     START="$(echo "$NAME" | sed -E 's/^([0-9]{4})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2}).*/\1-\2-\3T\4:\5:\6-06:00/')"
-    tar -xOf "$IN" | "$B2P" - -o "$OUT" --start "$START"
+    tar -xOf "$IN" | "$B2P" - -o "$OUT" --force --start "$START"
     ;;
   *)
-    "$B2P" "$IN" -o "$OUT"
+    "$B2P" "$IN" -o "$OUT" --force
     ;;
 esac
 

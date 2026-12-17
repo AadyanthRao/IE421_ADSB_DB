@@ -30,6 +30,7 @@ cmake --build converter/build -j
 | `--from H` | Skip the first `H` hours of the input (`H` >= 0). |
 | `--hours H` | Convert only `H` hours, starting at `--from` (`H` <= 0 means everything). |
 | `--id-offset N` | The first `msg_id` is `N+1` (to load several captures into one database). `N` is a whole number >= 0. |
+| `--ap-state FILE` | For consecutive files of one receiver connection (`live/pi_ingest.py`): read which addresses were confirmed in the last 60 s of the previous file, and write them for the next. |
 | `--rows-per-group N` | Parquet row group size, default 1000000 (values below 1000 become 1000). |
 | `--fix-single-bit` | Repair DF17/18 frames one bit away from a valid CRC. |
 | `--raw` | Also store each frame's raw bytes (`messages.raw`). |

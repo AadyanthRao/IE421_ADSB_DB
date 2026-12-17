@@ -10,6 +10,7 @@ import random
 import re
 import signal
 import subprocess
+import sys
 import time
 
 import pyarrow.parquet as pq
@@ -208,3 +209,22 @@ def test_sigint_leaves_nothing(encounter, tmp_path):
     assert p.returncode == 128 + signal.SIGINT, err
     assert b"interrupted" in err
     assert not out.exists() and leftovers(tmp_path) == []
+
+
+def test_pipeline_can_be_run_twice(encounter, tmp_path):
+    """tools/run_pipeline.sh replaces the tables of its earlier run."""
+    d, _ = encounter
+    inp = tmp_path / "20261119093600_enc.dat"
+    inp.write_bytes((d / "enc.beast").read_bytes())
+    nproc = tmp_path / "bin" / "nproc"  # not on every system
+    nproc.parent.mkdir()
+    nproc.write_text("#!/bin/sh\necho 2\n")
+    nproc.chmod(0o755)
+    env = dict(os.environ, PATH=os.pathsep.join([str(nproc.parent), os.path.dirname(sys.executable),
+                                                 os.environ["PATH"]]))
+    for _ in range(2):
+        r = subprocess.run([os.path.join(ROOT, "tools", "run_pipeline.sh"), str(inp), str(tmp_path / "out"),
+                            "--no-db"], env=env, capture_output=True, text=True, check=False)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert rows(tmp_path / "out") == rows(d / "pq")
+        assert (tmp_path / "out" / "risk_pairs.csv").exists()
