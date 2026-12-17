@@ -136,7 +136,7 @@ properly 1,000 ft apart show 975 now and then. Of 141 times that two large
 aircraft were inside 1 NM and 1,000 ft, 136 never went below 950 ft. An autopilot
 may wander about 65 ft, so normal spacing can shrink to about 845 ft as reported.
 
-**Height above the ground instead of 1,500 ft above sea level** (`risk/ground.py`).
+**Height above the ground instead of 1,500 ft pressure altitude** (`risk/ground.py`).
 A pair is left out when both are within 5 NM of an airport and under 1,000 ft
 above it, or when one is on the ground. These values were chosen in advance.
 
