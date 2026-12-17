@@ -6,7 +6,7 @@ Turns the professor's raw ADS-B capture (`20261119093600_beast_binary.tar.bz2`) 
 2. **A normalized PostgreSQL schema** with a loader (`db/`).
 3. **A ranked list of the aircraft pairs most at risk of colliding** (`risk/`).
 
-> **Credit.** The Beast framing, the 12 MHz counter handling and the Mode S / ADS-B decoder (including the even/odd position math) are **IE 421 Group 19's**, from [github.com/ryan-air/IE421-G19-ADSB](https://github.com/ryan-air/IE421-G19-ADSB) (`core/`). `beast2parquet` compiles four of their source files (`crc24`, `altitude`, `cpr`, `decoder`) and their header-only `BeastImporter`. The test generator also uses their `encoder.cpp`. Everything else here is ours: per-aircraft position resolution, Address/Parity filtering, the Parquet and Postgres schemas, the loader and the collision-risk model. Their repo is a git submodule (`external/IE421-G19-ADSB`), pinned to the commit we tested against. FlightAware's [dump1090-fa](https://github.com/flightaware/dump1090) is a second submodule (`external/dump1090-fa`). It isn't built; it's a reference decoder for cross-checking.
+> **Credit.** The Beast framing, the 12 MHz counter handling and the Mode S / ADS-B decoder (including the even/odd position math) are **IE 421 Group 09's**, from [github.com/ryan-air/IE421-G19-ADSB](https://github.com/ryan-air/IE421-G19-ADSB) (`core/`). `beast2parquet` compiles four of their source files (`crc24`, `altitude`, `cpr`, `decoder`) and their header-only `BeastImporter`. The test generator also uses their `encoder.cpp`. Everything else here is ours: per-aircraft position resolution, Address/Parity filtering, the Parquet and Postgres schemas, the loader and the collision-risk model. Their repo is a git submodule (`external/IE421-G19-ADSB`), pinned to the commit we tested against. FlightAware's [dump1090-fa](https://github.com/flightaware/dump1090) is a second submodule (`external/dump1090-fa`). It isn't built; it's a reference decoder for cross-checking.
 
 ## Results on the real capture
 
@@ -151,12 +151,12 @@ Every 5 s, `collision_risk.py`:
 4. **Converts that into the probability** of coming within **1 NM and 1,000 ft**. The uncertainty grows with look-ahead time, because aircraft turn and level off.
 5. **Keeps each pair's riskiest moment,** plus the closest the pair *actually* came in the recorded tracks.
 
-Pairs that stay inside the volume for more than 60 s are labelled `sustained` (formation flight, the same traffic pattern) and ranked below real `encounter`s.
+Pairs that stay inside the volume for more than 60 s in one meeting are labelled `sustained` (formation flight, the same traffic pattern) and ranked below real `encounter`s.
 
 **What the real data taught us** (all are now defaults):
 
-- **Drop non-ICAO addresses.** Rebroadcasts of an aircraft under a stand-in address (TIS-B / ADS-R) look like the same aircraft twice at 0 NM.
-- **Raise the altitude floor.** Altitudes are above sea level, and Chicago-area airports sit at 600–800 ft, so a 500 ft floor still lets runway traffic in. The default floor is 1,500 ft (`--min-alt-ft`).
+- **Drop non-ICAO addresses.** Rebroadcasts of an aircraft under a stand-in address (TIS-B / ADS-R) look like the same aircraft twice at 0 NM. Rebroadcasts under a normal address are dropped too when that aircraft broadcasts its own position; aircraft heard only through rebroadcasts are kept.
+- **Raise the altitude floor.** Altitudes are above sea level, and Chicago-area airports sit at 600–800 ft, so a 500 ft floor still lets runway traffic in. The default floor is 1,500 ft (`--min-alt-ft`), applied to each aircraft's position at that moment.
 - **Expect light aircraft near small airports to dominate the top of the list.** That's real proximity, but for traffic that is often in visual contact or under ATC control. Raise `--min-alt-ft` (e.g. 10000) to look at airliner-altitude traffic only.
 
 All thresholds and uncertainties are command-line options (`--radius-nm`, `--vertical-ft`, `--horizon`, `--sigma-*`).
