@@ -1,10 +1,12 @@
 """Synthetic checks independent of any flight or radio recording."""
 
 import csv
+import io
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -86,6 +88,116 @@ class DetectorTests(unittest.TestCase):
     def test_gap_over_three_seconds_splits_tracks(self):
         points = [[(100 + i, 100, 90)] if i < 80 or i >= 160 else [] for i in range(240)]
         self.assertEqual(len(detector.detect(points, 25)), 2)
+
+
+class TrackQualityTests(unittest.TestCase):
+    def setUp(self):
+        self.times = [1_800_000_000_000_000_000 + i * 50_000_000 for i in range(301)]
+        self.steady = [(i, 200 + i, 180, 80) for i in range(301)]
+
+    def quality(self, track):
+        return detector.track_quality(track, self.times, "T2")
+
+    def test_bright_continuous_track(self):
+        result = self.quality(self.steady)
+        self.assertEqual(result["confidence_score"], 100)
+        self.assertEqual(result["quality"], "high")
+        self.assertEqual(result["track_id"], "T2")
+        self.assertEqual(result["duration_s"], 15)
+        self.assertEqual(result["max_gap_s"], 0)
+        self.assertEqual(result["observed_fraction"], 1)
+        self.assertEqual(result["flash_interval_cv"], "")
+        self.assertLess(self.quality(self.steady[:50])["confidence_score"], 100)
+        dim = [(i, x, y, 12) for i, x, y, _ in self.steady]
+        self.assertLess(self.quality(dim)["confidence_score"], 100)
+
+    def test_interpolation_is_not_evidence(self):
+        track = self.steady[:100] + self.steady[140:]
+        result = self.quality(track)
+        self.assertEqual(result["observed_frames"], 261)
+        self.assertEqual(result["interpolated_frames"], 40)
+        self.assertEqual(result["max_gap_s"], 2.05)
+        self.assertEqual(result["motion_max_px"], 0)
+        self.assertLess(result["confidence_score"], 100)
+        self.assertEqual(len(detector.rows([track], self.times)), 301)
+
+    def test_flash_regularity_at_equal_coverage(self):
+        def bursts(starts):
+            return [self.steady[i] for start in starts for i in range(start, start+5)]
+
+        regular = self.quality(bursts([0, 40, 80, 120, 160, 200]))
+        variable = self.quality(bursts([0, 40, 60, 120, 160, 200]))
+        self.assertEqual(regular["flash_interval_cv"], 0)
+        self.assertGreater(variable["flash_interval_cv"], 0)
+        self.assertGreater(regular["confidence_score"], variable["confidence_score"])
+        self.assertEqual(regular["quality"], "medium")
+
+    def test_gap_uses_actual_timestamps(self):
+        track = self.steady[:100] + self.steady[101:]
+        self.times[101:] = [t + 400_000_000 for t in self.times[101:]]
+        result = self.quality(track)
+        self.assertEqual(result["max_gap_s"], 0.5)
+        self.assertEqual(result["duration_s"], 15.4)
+        self.assertEqual(result["flash_interval_cv"], "")
+        self.assertEqual(result["motion_max_px"], 0)
+
+    def test_jump_in_full_resolution_pixels(self):
+        track = self.steady.copy()
+        track[150] = (150, 350, 190, 80)
+        result = self.quality(track)
+        self.assertEqual(result["motion_max_px"], 20)
+        self.assertEqual(result["motion_p90_px"], 0)
+        self.assertLess(result["confidence_score"], 100)
+
+    def test_sparse_erratic_track(self):
+        track = [(i, 200 + i, 180 + 10 * (-1)**i, 12) for i in range(0, 301, 5)]
+        result = self.quality(track)
+        self.assertEqual(result["quality"], "low")
+        self.assertGreaterEqual(result["confidence_score"], 0)
+
+    def test_empty_clip_writes_both_headers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / "scene.mp4"
+            video.with_suffix(".csv").write_text("serial,ffmpeg_unix_ns\n1,0\n2,50000000\n")
+            output = Path(tmp) / "detections.csv"
+            images = [np.zeros((320, 640), dtype=np.uint8)] * 2
+            with patch.object(sys, "argv", ["detect", str(video), "-o", str(output)]), \
+                    patch.object(detector, "frames", return_value=images), patch("sys.stdout", new=io.StringIO()):
+                detector.main()
+            self.assertEqual(output.read_text().splitlines(), ["utc_time,u,v,track_id"])
+            report = Path(tmp) / "track_quality.csv"
+            self.assertEqual(report.read_text().splitlines(), [",".join(detector.QUALITY_FIELDS)])
+
+    def test_custom_report_matches_detection_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / "scene.mp4"
+            stamp_rows = [f"{i},{t}" for i, t in enumerate(self.times, 1)]
+            video.with_suffix(".csv").write_text("serial,ffmpeg_unix_ns\n" + "\n".join(stamp_rows))
+            output = Path(tmp) / "positions.csv"
+            report = Path(tmp) / "scene_quality.csv"
+            argv = ["detect", str(video), "-o", str(output), "--quality-output", str(report)]
+            points = [[(200 + i, 180, 80), (900 - i, 70, 40)] for i in range(len(self.times))]
+            with patch.object(sys, "argv", argv), patch.object(detector, "extract", return_value=points), \
+                    patch("sys.stdout", new=io.StringIO()):
+                detector.main()
+            with output.open() as file:
+                rows = list(csv.DictReader(file))
+            with report.open() as file:
+                summaries = list(csv.DictReader(file))
+            self.assertEqual([s["track_id"] for s in summaries], ["T1", "T2"])
+            for summary in summaries:
+                count = sum(row["track_id"] == summary["track_id"] for row in rows)
+                self.assertEqual(count, int(summary["observed_frames"]) + int(summary["interpolated_frames"]))
+            self.assertFalse((Path(tmp) / "track_quality.csv").exists())
+
+    def test_quality_output_cannot_replace_inputs_or_detections(self):
+        for path in ("input.mp4", "input.csv", "detections.csv"):
+            with self.subTest(path=path), patch("sys.stderr", new=io.StringIO()) as stderr, \
+                    patch.object(sys, "argv", ["detect", "input.mp4", "--quality-output", path]), \
+                    self.assertRaises(SystemExit) as error:
+                detector.main()
+            self.assertEqual(error.exception.code, 2)
+            self.assertIn("output", stderr.getvalue())
 
 
 class ScoringTests(unittest.TestCase):

@@ -219,15 +219,76 @@ def rows(tracks, times):
     return sorted(out)
 
 
+QUALITY_FIELDS = (
+    "track_id", "confidence_score", "quality", "duration_s", "observed_frames",
+    "interpolated_frames", "observed_fraction", "median_contrast", "max_gap_s",
+    "motion_p90_px", "motion_max_px", "flash_interval_cv",
+)
+
+
+def track_quality(track, times, track_id):
+    """Rank the evidence for a track using only original sightings. See DETECTION.md."""
+    frames, x, y, contrast = np.asarray(track).T
+    indices = frames.astype(int)
+    span = indices[-1] - indices[0] + 1
+    observed = len(track) / span
+    t = np.array([times[i] - times[indices[0]] for i in indices]) / 1e9
+    gaps = np.diff(indices) > 1
+    max_gap = np.diff(t)[gaps].max(initial=0.0)
+    signal = np.median(contrast)
+
+    # Predict each interior sighting from its two neighbors. Use frame spacing
+    # like the tracker, and report deviations in full-resolution pixels.
+    fraction = np.diff(frames)[:-1] / (frames[2:] - frames[:-2])
+    xy = np.array([x, y])
+    predicted = xy[:, :-2] + fraction * (xy[:, 2:] - xy[:, :-2])
+    errors = 2 * np.linalg.norm(xy[:, 1:-1] - predicted, axis=0)
+    p90, worst = np.percentile(errors, [90, 100])
+
+    # Repeated dark gaps separate flash bursts. Skip the potentially partial
+    # first burst and omit this measure when there are too few intervals.
+    starts = t[1:][gaps & (np.diff(t) >= 0.2)]
+    intervals = np.diff(starts)
+    flash_cv = intervals.std() / intervals.mean() if len(intervals) >= 3 else None
+
+    # Weights describe review priorities, not a fitted probability model.
+    components = [
+        (15, t[-1] / 10),
+        (25, observed),
+        (15, (signal - 8) / (60 - 8)),
+        (15, 1 - p90 / 8),
+        (10, 1 - worst / 24),
+        (10, 1 - max_gap / 3),
+    ]
+    if flash_cv is not None:
+        components.append((10, 1 - flash_cv))
+    weights, values = zip(*components)
+    score = round(float(100 * np.average(np.clip(values, 0, 1), weights=weights)), 1)
+    quality = "high" if score >= 80 else "medium" if score >= 55 else "low"
+    return {
+        "track_id": track_id, "confidence_score": score, "quality": quality,
+        "duration_s": round(t[-1], 3), "observed_frames": len(track),
+        "interpolated_frames": int(span) - len(track), "observed_fraction": round(observed, 4),
+        "median_contrast": signal, "max_gap_s": round(max_gap, 3),
+        "motion_p90_px": round(p90, 3), "motion_max_px": round(worst, 3),
+        "flash_interval_cv": "" if flash_cv is None else round(flash_cv, 4),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("video", type=Path)
     parser.add_argument("--timestamps", type=Path, help="default: video basename with .csv")
     parser.add_argument("-o", "--output", type=Path, default=Path("detections.csv"))
+    parser.add_argument("--quality-output", type=Path, help="default: track_quality.csv beside detections")
     parser.add_argument("--ffmpeg", default=os.environ.get("FFMPEG", "ffmpeg"))
     args = parser.parse_args()
     timestamps = args.timestamps or args.video.with_suffix(".csv")
-    if args.output.resolve() in (args.video.resolve(), timestamps.resolve()):
+    quality_path = args.quality_output or args.output.with_name("track_quality.csv")
+    outputs = {args.output.resolve(), quality_path.resolve()}
+    if len(outputs) != 2:
+        parser.error("detections and track quality require separate output paths")
+    if outputs.intersection((args.video.resolve(), timestamps.resolve())):
         parser.error("output would overwrite an input")
     try:
         times = read_times(timestamps)
@@ -235,15 +296,22 @@ def main():
         points = extract(frames(args.video, args.ffmpeg), len(times))
         tracks = detect(points, fps)
         detections = rows(tracks, times)
+        quality = [track_quality(track, times, f"T{k}") for k, track in enumerate(tracks, 1)]
         with args.output.open("w", newline="", encoding="utf-8") as file:
             writer = csv.writer(file)
             writer.writerow(["utc_time", "u", "v", "track_id"])
             writer.writerows(detections)
+        with quality_path.open("w", newline="", encoding="utf-8") as file:
+            report = csv.DictWriter(file, fieldnames=QUALITY_FIELDS)
+            report.writeheader()
+            report.writerows(quality)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"{len(times)} frames, {len(tracks)} tracks, {len(detections)} rows in {args.output}")
-    for k, track in enumerate(tracks, 1):
-        print(f"T{k}: frames {track[0][0]+1}..{track[-1][0]+1}, {len(track)} observed")
+    print(f"Track quality in {quality_path}")
+    for track, info in zip(tracks, quality):
+        print(f"{info['track_id']}: frames {track[0][0]+1}..{track[-1][0]+1}, {len(track)} observed, "
+              f"{info['confidence_score']}/100 ({info['quality']})")
 
 
 if __name__ == "__main__":

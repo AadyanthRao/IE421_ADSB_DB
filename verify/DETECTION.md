@@ -33,6 +33,44 @@ It ignores the top 5% to avoid overlays. Dim, stationary, overlapping or obscure
 A moving reflection or a car above an incorrectly estimated skyline can still produce a false track.
 Daylight and moving cameras are outside the tested use case.
 
+## Review track quality
+
+The same command also writes `track_quality.csv` beside the detections. For multiple videos in one
+directory, give each run a different `--quality-output PATH` and `-o PATH` to avoid overwriting reports.
+Join the two files on `track_id` within a clip. Only the original light sightings contribute evidence.
+The four-column detections file includes interpolated positions and lacks contrast measurements,
+so generating the report requires rerunning the detector on the original video.
+
+Sort by `confidence_score` ascending to review the weakest tracks first. This is a heuristic
+measure of tracking quality on a 0–100 scale. It cannot establish whether a light belongs to an
+aircraft. A reflection moving smoothly could score highly, and a real aircraft seen only between
+clouds could score poorly. No score changes a track's ID or removes any detections.
+
+Each component scales linearly from zero to full credit and is clipped to that range.
+The score is 100 times the weighted mean of the available components, rounded to one decimal.
+The initial review bands are **high** (80 or more), **medium** (55 to below 80) and **low** (below 55).
+These thresholds and weights have not been calibrated against labeled footage.
+
+| Evidence | Weight | Zero credit | Full credit |
+| --- | ---: | --- | --- |
+| Duration between first and last sightings | 15 | 0 s | 10 s |
+| Direct sightings as a fraction of all frames in the track | 25 | 0 | 1 |
+| Median brightness above the local surroundings, in 8-bit luma levels | 15 | 8 | 60 |
+| 90th percentile of local motion errors | 15 | 8 px | 0 px |
+| Largest local motion error | 10 | 24 px | 0 px |
+| Longest interval spanning missing frames | 10 | 3 s | 0 s |
+| Variation in time between flash bursts, when available | 10 | 1 | 0 |
+
+For motion, predict each interior sighting from its neighbors by linear interpolation at the
+corresponding frame index. The distance to the actual sighting is measured in full-resolution
+pixels. This measures local consistency, which differs from error against a reference.
+
+The timing measures use the frame CSV. `max_gap_s` measures elapsed time between sightings
+with at least one missing frame between them. A gap of at least 0.2 s starts a new burst.
+`flash_interval_cv` is the population standard deviation of the intervals between those burst
+starts divided by their mean. With fewer than three complete intervals the field is blank
+and the other six weights are normalized to sum to 100%. Steady lights can earn full credit.
+
 ## Check against an independent reference
 
 ```sh
