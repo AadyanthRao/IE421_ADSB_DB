@@ -10,7 +10,10 @@ receivers at the same time.
 Three pieces of work were done separately, each without seeing the others:
 
 1. **Radio.** All three recordings decoded: 135 aircraft, 130 with positions.
-2. **Video.** Every moving light in the sky tracked from the pictures alone: 6.
+2. **Video.** Moving lights in the sky, from the pictures alone: 6. Not fully
+   automatic: code proposed 43 candidate tracks, an AI agent looked at the
+   pictures, chose the 6 and marked their rough paths, and code then measured
+   each one frame by frame. It was done without any radio data.
 3. **Camera.** Position, heading, tilt and field of view worked out from
    buildings only. Points left out of the fit land 0.19 degrees (rms) away.
 
