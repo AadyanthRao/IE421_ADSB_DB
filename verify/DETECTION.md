@@ -55,9 +55,51 @@ It ignores the top 5% to avoid overlays. Dim, stationary, overlapping or obscure
 A moving reflection or a car above an incorrectly estimated skyline can still produce a false track.
 Daylight and moving cameras are outside the tested use case.
 
+## Check frame timing
+
+Run this independent check from the repo root. Omit `--detections` to audit a recording before detection.
+
+```sh
+python verify/audit_video_timing.py ../IE421-video/20261214T192114.916818175_android.mp4 --detections ../IE421-video/detections.csv
+python verify/test_audit_video_timing.py -v
+```
+
+The audit decodes the first video stream with FFmpeg's `showinfo` filter. It checks presentation
+timestamps (PTS), CSV frame serials and the FFmpeg and optional FFplay timestamps. Where available,
+it compares each embedded `HostFrameClock01` record with the CSV in decoded frame order.
+It leaves the original timestamps, detections and track scores unchanged.
+
+The command writes two files beside the video. Use a separate `--output-dir` per recording to
+keep previous reports. The detector's `--timestamps` and `--ffmpeg` options also work here.
+
+- `timing_summary.json` gives frame counts, interval and offset statistics, flag counts and status.
+- `timing_issues.csv` lists each flagged frame once. The one-based frame number identifies the end
+  of the interval. Multiple flags or track IDs use a vertical bar as the separator.
+
+The nominal interval is the median positive video interval. A **gap** exceeds 1.5 times that
+interval and a **burst** is shorter than half. Both are review flags. A host timestamp gap
+alone cannot establish that an image was dropped. These thresholds assume roughly steady frame
+rates. Variable-rate recordings can trigger flags during normal operation.
+
+`ffmpeg_elapsed_minus_video_ms` compares elapsed time since the first row with elapsed video PTS.
+Startup buffering can shift the median substantially. `ffplay_minus_ffmpeg_ms` is the signed
+difference between the two timestamps on the same row. An offset outlier differs from its own
+clip median by more than one nominal interval. For clips of at least 30 seconds and ten frames,
+the trend is a line fitted to ten successive block medians in milliseconds per minute.
+These measurements cannot establish the camera's exposure time or absolute synchronization to radio.
+
+With `--detections`, exact detector UTC strings associate flagged frames with tracks. The JSON
+counts affected rows per track, including interpolated positions. `ffmpeg_elapsed_outliers` is the
+subset whose elapsed FFmpeg time departs from the usual relationship to the video timeline.
+Do not supply a rounded reference CSV for this step.
+
+Status `ok` or `review` exits 0. Count mismatches, broken serials, repeated or backward timestamps
+and embedded record mismatches produce `error` and exit 1. In this case the audit skips offset
+estimates and track association. Malformed inputs and command failures exit 2.
+
 ## Review track quality
 
-The same command also writes `track_quality.csv` beside the detections. For multiple videos in one
+The detector writes `track_quality.csv` beside the detections. For multiple videos in one
 directory, give each run a different `--quality-output PATH` and `-o PATH` to avoid overwriting reports.
 Join the two files on `track_id` within a clip. Only the original light sightings contribute evidence.
 The four-column detections file includes interpolated positions and lacks contrast measurements,
