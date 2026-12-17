@@ -31,6 +31,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -70,6 +71,7 @@ struct Options {
   bool keep_raw = false;
   bool keep_ticks = false;
   std::string ap_state;
+  std::int64_t max_clock_error_ns = 0;  // with ap_state; 0 = never re-anchor
   std::uint64_t ap_window_ns = 60'000'000'000ULL;
 };
 
@@ -91,7 +93,9 @@ struct Options {
                "  --from H             skip the first H hours of the input\n"
                "  --hours H            convert only H hours (from --from)\n"
                "  --id-offset N        first msg_id is N+1 (to load several captures into one DB)\n"
-               "  --ap-state FILE      share recent address confirmations across adjacent receiver files\n"
+               "  --ap-state FILE      share receiver clock and address confirmations across adjacent files\n"
+               "  --max-clock-error S  with --ap-state: if the clock carried over from the previous file is more\n"
+               "                       than S seconds away from --start, go by --start (default 0: never)\n"
                "  --rows-per-group N   Parquet row group size (default 1000000)\n"
                "  --fix-single-bit     repair DF17/18 frames one bit away from a valid CRC\n"
                "  --raw                also store each frame's raw bytes (messages.raw). Off by\n"
@@ -209,6 +213,15 @@ Options parse_args(int argc, char** argv) {
     else if (a == "--hours") o.hours = num(next(), "--hours");
     else if (a == "--id-offset") o.id_offset = static_cast<std::uint64_t>(num(next(), "--id-offset"));
     else if (a == "--ap-state") o.ap_state = next();
+    else if (a == "--max-clock-error") {
+      const char* v = next();
+      const double s = num(v, "--max-clock-error");
+      if (s < 0 || s > 1e9) {
+        std::fprintf(stderr, "beast2parquet: bad value for --max-clock-error: %s\n", v);
+        std::exit(1);
+      }
+      o.max_clock_error_ns = std::llround(s * 1e9);
+    }
     else if (a == "--rows-per-group") o.rows_per_group = static_cast<std::int64_t>(num(next(), "--rows-per-group"));
     else if (a == "--fix-single-bit") o.fix_single_bit = true;
     else if (a == "--raw") o.keep_raw = true;
@@ -418,10 +431,22 @@ class Converter {
     }
     if (!o.ap_state.empty() && fs::exists(o.ap_state)) {
       std::ifstream state(o.ap_state);
+      std::string header;
+      std::getline(state, header);
+      std::istringstream clock(header);
       std::uint32_t icao;
       std::uint64_t tick;
-      if (!(state >> previous_tick_) || previous_tick_ >= counter_modulus)
+      if (!(clock >> previous_tick_) || previous_tick_ >= counter_modulus)
         throw std::runtime_error("invalid address confirmation state: " + o.ap_state);
+      // Older state files contain only the raw tick on the first line.
+      clock >> std::ws;
+      if (!clock.eof()) {
+        if (!(clock >> extended_tick_ >> utc_origin_ns_) || extended_tick_ < previous_tick_)
+          throw std::runtime_error("invalid receiver clock state: " + o.ap_state);
+        clock >> std::ws;
+        if (!clock.eof()) throw std::runtime_error("invalid receiver clock state: " + o.ap_state);
+        have_clock_ = true;
+      }
       have_previous_tick_ = true;
       while (state >> icao) {
         if (!(state >> tick) || icao > 0xffffff || tick >= counter_modulus)
@@ -434,21 +459,14 @@ class Converter {
   }
 
   void on_record(const adsb::record::Record& r, std::uint64_t first_rx_ns) {
-    if (!o_.ap_state.empty()) {
-      // Match the Beast importer's wrap and out-of-order handling.
-      const bool backwards = have_previous_tick_ && r.radio_ts < previous_tick_;
-      const bool wrap = backwards && previous_tick_ >= counter_modulus - 60 * ticks_per_second &&
-                        r.radio_ts < 60 * ticks_per_second;
-      if (!backwards || wrap) {
-        previous_tick_ = r.radio_ts;
-      } else if (previous_tick_ - r.radio_ts > ticks_per_second) {
-        recent_.clear();
-        previous_tick_ = r.radio_ts;
-      }
-      have_previous_tick_ = true;
-    }
     ++s_.frames;
-    const std::int64_t t_ns = o_.start_ns + static_cast<std::int64_t>(r.rx_ns - first_rx_ns);
+    std::int64_t t_ns = o_.start_ns + static_cast<std::int64_t>(r.rx_ns - first_rx_ns);
+    std::uint64_t rx_ns = r.rx_ns;
+    if (!o_.ap_state.empty()) {
+      rx_ns = advance_clock(r.radio_ts, t_ns);
+      if (!clock_checked_) check_clock(rx_ns, t_ns);
+      t_ns = utc_origin_ns_ + static_cast<std::int64_t>(rx_ns);
+    }
 
     if (r.type == '1') {  // Mode A/C: no address
       const std::uint64_t id = next_id();
@@ -474,7 +492,7 @@ class Converter {
     if (ap) {
       const auto it = ac_.find(m.icao);
       const bool confirmed_here = it != ac_.end() && it->second.confirmed &&
-                                  r.rx_ns - it->second.last_confirmed_rx <= o_.ap_window_ns;
+                                  rx_ns - it->second.last_confirmed_rx <= o_.ap_window_ns;
       const auto recent = recent_.find(m.icao);
       const bool confirmed_before = recent != recent_.end() &&
                                     tick_age(previous_tick_, recent->second) <= confirmation_ticks();
@@ -487,7 +505,7 @@ class Converter {
       if (!o_.ap_state.empty()) recent_[m.icao] = previous_tick_;
       ac = &ac_[m.icao];
       ac->confirmed = true;
-      ac->last_confirmed_rx = r.rx_ns;
+      ac->last_confirmed_rx = rx_ns;
       if (m.non_icao_address) ac->non_icao = true;
     }
     if (ac->n_messages == 0) ac->first_seen = t_ns;
@@ -524,7 +542,7 @@ class Converter {
         t_.all_call->end_row();
         break;
       case 17: case 18:
-        write_adsb(id, r.rx_ns, m, *ac);
+        write_adsb(id, rx_ns, m, *ac);
         break;
       default:
         break;  // DF24 Comm-D: address only, kept in messages
@@ -559,12 +577,13 @@ class Converter {
   LatLon receiver() const { return receiver_; }
   bool receiver_estimated() const { return have_receiver_ && !o_.have_receiver; }
   std::uint64_t last_id() const { return id_; }
+  std::int64_t clock_correction_ns() const { return clock_correction_ns_; }
 
   void save_ap_state() const {
     if (o_.ap_state.empty() || !have_previous_tick_) return;
     const auto temporary = o_.ap_state + ".tmp";
     std::ofstream state(temporary);
-    state << previous_tick_ << '\n';
+    state << previous_tick_ << ' ' << extended_tick_ << ' ' << utc_origin_ns_ << '\n';
     for (const auto& [icao, tick] : recent_) {
       if (tick_age(previous_tick_, tick) <= confirmation_ticks()) state << icao << ' ' << tick << '\n';
     }
@@ -574,15 +593,58 @@ class Converter {
   }
 
  private:
-  static constexpr std::uint64_t counter_modulus = 1ULL << 48;
-  static constexpr std::uint64_t ticks_per_second = 12'000'000;
+  using BeastImporter = adsb::ingest::BeastImporter;
+  static constexpr std::uint64_t counter_modulus = BeastImporter::kCounterModulus;
+  static constexpr std::uint64_t ticks_per_second = BeastImporter::kTicksPerSecond;
   static std::uint64_t tick_age(std::uint64_t now, std::uint64_t then) {
     return (now - then) & (counter_modulus - 1);
   }
   std::uint64_t confirmation_ticks() const { return o_.ap_window_ns * 3 / 250; }
   std::unordered_map<std::uint32_t, std::uint64_t> recent_;
   std::uint64_t previous_tick_ = 0;
+  std::uint64_t extended_tick_ = 0;
+  std::int64_t utc_origin_ns_ = 0;
   bool have_previous_tick_ = false;
+  bool have_clock_ = false;
+  bool clock_checked_ = false;
+  std::int64_t clock_correction_ns_ = 0;
+
+  // At the first frame of a file: the carried clock drifts with the receiver's
+  // crystal, and falls behind for good when the counter restarts while the
+  // connection stays open (the length of that outage is unknown). `arrival_ns`,
+  // from --start, has neither error, only the network's delay.
+  void check_clock(std::uint64_t rx_ns, std::int64_t arrival_ns) {
+    clock_checked_ = true;
+    const std::int64_t error = arrival_ns - (utc_origin_ns_ + static_cast<std::int64_t>(rx_ns));
+    if (o_.max_clock_error_ns == 0 || std::llabs(error) <= o_.max_clock_error_ns) return;
+    utc_origin_ns_ += error;
+    clock_correction_ns_ = error;
+  }
+
+  std::uint64_t advance_clock(std::uint64_t tick, std::int64_t fallback_utc_ns) {
+    constexpr adsb::ingest::BeastImportConfig config{};
+    const bool backwards = have_previous_tick_ && tick < previous_tick_;
+    const bool wrap = backwards && previous_tick_ >= counter_modulus - 60 * ticks_per_second &&
+                      tick < 60 * ticks_per_second;
+    const auto backward_ns = backwards ? BeastImporter::ticks_to_ns(previous_tick_ - tick) : 0;
+    const bool reset = backwards && !wrap && backward_ns > config.reorder_ns;
+    if (reset) recent_.clear();
+
+    if (!have_clock_) {
+      extended_tick_ = tick;
+      utc_origin_ns_ = fallback_utc_ns - static_cast<std::int64_t>(BeastImporter::ticks_to_ns(tick));
+      have_clock_ = true;
+    } else if (reset) {
+      extended_tick_ += (config.reset_gap_ns * 3 + 249) / 250;
+    } else if (backwards && !wrap) {
+      return BeastImporter::ticks_to_ns(extended_tick_);
+    } else {
+      extended_tick_ += tick_age(tick, previous_tick_);
+    }
+    previous_tick_ = tick;
+    have_previous_tick_ = true;
+    return BeastImporter::ticks_to_ns(extended_tick_);
+  }
   std::uint64_t next_id() {
     ++s_.written;
     return o_.id_offset + (++id_);
@@ -946,6 +1008,8 @@ int main(int argc, char** argv) {
     std::printf("positions: airborne %" PRIu64 " (%" PRIu64 " global, %" PRIu64 " local, %" PRIu64
                 " unresolved, %" PRIu64 " rejected by speed check); surface %" PRIu64 " (%" PRIu64 " located)\n",
                 s.air_pos, s.air_global, s.air_local, s.air_none, s.air_rejected, s.sfc_pos, s.sfc_located);
+    if (conv.clock_correction_ns() != 0)
+      std::printf("clock: moved by %+.3f s to the --start time\n", conv.clock_correction_ns() / 1e9);
     if (conv.have_receiver())
       std::printf("receiver: %.4f, %.4f%s\n", conv.receiver().lat, conv.receiver().lon,
                   conv.receiver_estimated() ? " (estimated)" : "");
