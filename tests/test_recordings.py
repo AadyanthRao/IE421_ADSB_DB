@@ -1,0 +1,167 @@
+"""tools/recordings.py and tools/run_pipeline.sh on a folder shaped like the
+professor's new uploads: a zip with several receivers and a video, an old
+archive from before the cut-off, a plain file, and a download in progress."""
+
+import csv
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import zipfile
+
+import pyarrow.parquet as pq
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import recordings  # noqa: E402
+from fake_pi import frames  # noqa: E402
+
+TOOL = [sys.executable, os.path.join(ROOT, "tools", "recordings.py")]
+PIPELINE = os.path.join(ROOT, "tools", "run_pipeline.sh")
+
+
+def _sha(path):
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+@pytest.fixture(scope="module")
+def data_dir(encounter, tmp_path_factory):
+    d, _ = encounter
+    beast = (d / "enc.beast").read_bytes()
+    fr = list(frames(beast))
+    t0 = fr[0][0]
+    with_gap = b"".join(f for ts, f in fr if not 200 <= (ts - t0) / 12e6 < 300)  # 100 s silence
+
+    root = tmp_path_factory.mktemp("uploads")
+    video = None
+    if shutil.which("ffmpeg"):
+        video = root / "v.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=5", "-t", "3",
+                        "-y", str(video)], check=True)
+    with zipfile.ZipFile(root / "20261214T192114.916818175_3rx_4kvideo.zip", "w") as z:
+        z.writestr("raw/rx1_beast.bin", beast, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("raw/rx2_beast.bin", with_gap, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("raw/rx3_samples.cu8", os.urandom(50_000), compress_type=zipfile.ZIP_DEFLATED)
+        if video:
+            z.write(video, "video/sky.mp4", compress_type=zipfile.ZIP_STORED)
+    if video:
+        video.unlink()
+    (root / "sub").mkdir()
+    (root / "sub" / "20261209T120000_rx1.dat").write_bytes(beast)
+    old = root / "20261119093600_beast_binary.dat"
+    old.write_bytes(beast)
+    subprocess.run(["tar", "-czf", "20261119093600_beast_binary.tar.bz2", old.name], cwd=root, check=True)
+    old.unlink()
+    (root / "Unconfirmed 1.crdownload").write_bytes(os.urandom(1000))
+    for p in root.rglob("*"):
+        if p.is_file():
+            os.utime(p, (p.stat().st_mtime - 3600, p.stat().st_mtime - 3600))
+    return root
+
+
+def test_name_times():
+    t = recordings.name_time("20261214T192114.916818175_3rx.zip", -6)
+    assert t.isoformat() == "2026-12-15T01:21:14.916818+00:00"
+    assert recordings.name_time("20261119093600_beast_binary.tar.bz2", -6).isoformat() == "2026-11-19T15:36:00+00:00"
+    assert recordings.name_time("capture.dat", -6) is None
+    assert recordings.name_time("20261399T000000.dat", -6) is None
+
+
+def test_receiver_labels():
+    assert recordings.receiver_label("raw/rx2_beast.bin") == "rx2"
+    assert recordings.receiver_label("antenna-3.dat") == "antenna3"
+    assert recordings.receiver_label("20261214T192114_3rx_4kvideo.zip") == ""  # "3rx" is a count, not a label
+
+
+def test_beast_sniffing(encounter):
+    d, _ = encounter
+    beast = (d / "enc.beast").read_bytes()[:65536]
+    assert recordings.looks_like_beast(beast)
+    assert recordings.looks_like_beast(beast[1000:])  # starting mid-frame
+    assert not recordings.looks_like_beast(os.urandom(65536))
+    assert recordings.sniff(os.urandom(4096), "x.cu8") == "radio-samples"
+
+
+def test_scan_classifies_without_touching_anything(data_dir):
+    root = data_dir
+    before = {p: (_sha(p), p.stat().st_mtime) for p in root.rglob("*") if p.is_file()}
+    r = subprocess.run(TOOL + ["scan", str(root)], capture_output=True, text=True, check=True)
+    kinds = {line.split()[-1] if "skipped" not in line else "crdownload": line.split()[0]
+             for line in r.stdout.splitlines()}
+    assert kinds["rx1_beast.bin"] == "adsb-beast" and kinds["rx2_beast.bin"] == "adsb-beast"
+    assert kinds["rx3_samples.cu8"] == "radio-samples"
+    assert kinds["20261209T120000_rx1.dat"] == "adsb-beast"
+    assert "incomplete" in r.stdout and "still downloading" in r.stdout
+    assert {p: (_sha(p), p.stat().st_mtime) for p in root.rglob("*") if p.is_file()} == before
+    assert sorted(p.name for p in root.rglob("*")) == sorted(p.name for p in before) + ["sub"]
+
+
+def test_convert_writes_recordings_csv(data_dir, tmp_path):
+    root = data_dir
+    before = {p: _sha(p) for p in root.rglob("*") if p.is_file()}
+    out = tmp_path / "work"
+    r = subprocess.run(TOOL + ["convert", str(root), "--out", str(out)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "ranking skipped (--no-rank)" in open(next(out.glob("*rx1_beast.log"))).read()
+    assert not list(out.rglob("risk_*"))  # nothing was ranked or scored
+    rows = {row["source"]: row for row in csv.DictReader(open(out / "recordings.csv"))}
+
+    rx1 = rows["20261214T192114.916818175_3rx_4kvideo.zip!raw/rx1_beast.bin"]
+    assert rx1["status"] == "converted" and rx1["receiver"] == "rx1"
+    assert int(rx1["n_messages"]) == 25240 and int(rx1["n_aircraft"]) == 8
+    assert rx1["start_utc"] == "2026-12-15T01:21:14.916Z" and rx1["n_gaps"] == "0" and rx1["errors"] == "none"
+    assert abs(float(rx1["duration_s"]) - 600) < 1
+
+    rx2 = rows["20261214T192114.916818175_3rx_4kvideo.zip!raw/rx2_beast.bin"]
+    assert rx2["n_gaps"] == "1" and "(100 s)" in rx2["gaps_over_limit"]
+    assert rx2["gaps_over_limit"].startswith("01:24:3")  # 200 s after 01:21:14.9
+
+    assert rows["20261214T192114.916818175_3rx_4kvideo.zip!raw/rx3_samples.cu8"]["status"].startswith("not converted")
+    assert rows["20261119093600_beast_binary.tar.bz2"]["status"].startswith("skipped: starts before")
+    assert rows["sub/20261209T120000_rx1.dat"]["status"] == "converted"
+    assert rows["Unconfirmed 1.crdownload"]["kind"] == "incomplete"
+    if "20261214T192114.916818175_3rx_4kvideo.zip!video/sky.mp4" in rows:
+        v = rows["20261214T192114.916818175_3rx_4kvideo.zip!video/sky.mp4"]
+        assert v["kind"] == "video" and abs(float(v["duration_s"]) - 3) < 0.5
+
+    # the Parquet output carries the start time from the name, to the nanosecond
+    t0 = pq.read_table(out / "20261214T192114.916818175_3rx_4kvideo__rx1_beast" / "messages.parquet",
+                       columns=["t"]).column(0)[0].as_py()
+    assert str(t0).startswith("2026-12-15 01:21:14.916818")
+    # no coordinates anywhere in recordings.csv
+    text = (out / "recordings.csv").read_text()
+    assert "40.0" not in text and "-88." not in text and "-87." not in text
+    # the uploads are untouched
+    assert {p: _sha(p) for p in root.rglob("*") if p.is_file()} == before
+
+
+def test_convert_refuses_output_inside_data(data_dir):
+    root = data_dir
+    r = subprocess.run(TOOL + ["convert", str(root), "--out", str(root / "work")], capture_output=True, text=True)
+    assert r.returncode == 2 and "inside the data folder" in r.stderr
+    assert not (root / "work").exists()
+
+
+def test_dry_run_converts_nothing(data_dir, tmp_path):
+    root = data_dir
+    r = subprocess.run(TOOL + ["convert", str(root), "--out", str(tmp_path), "--dry-run"],
+                       capture_output=True, text=True, check=True)
+    assert "would convert" in r.stdout
+    assert [p.name for p in tmp_path.iterdir()] == ["recordings.csv"]
+
+
+def test_pipeline_no_rank_and_flags(encounter, tmp_path):
+    d, _ = encounter
+    src = tmp_path / "20261214T192114.5_rx9.dat"
+    shutil.copy(d / "enc.beast", src)
+    r = subprocess.run([PIPELINE, "--no-rank", str(src), str(tmp_path / "out"), "--no-db"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "ranking skipped" in r.stdout and "rank collision risk" not in r.stdout
+    assert (tmp_path / "out" / "conversion_stats.json").exists()
+    t0 = pq.read_table(tmp_path / "out" / "messages.parquet", columns=["t"]).column(0)[0].as_py()
+    assert str(t0).startswith("2026-12-15 01:21:14.5")
+    bad = subprocess.run([PIPELINE, str(src), "--nope"], capture_output=True, text=True)
+    assert bad.returncode == 2 and "unknown option" in bad.stderr
