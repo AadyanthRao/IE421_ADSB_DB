@@ -17,8 +17,10 @@ This is the index of the project's documentation. Start with the
 |---|---|
 | [converter.md](converter.md) | `beast2parquet` reference: options, output tables, safe output, exit codes, stats JSON, C++ tests. |
 | [database.md](database.md) | The PostgreSQL database: schema, loading and re-loading safely, migrations, example queries, sizing. |
-| [collision-risk.md](collision-risk.md) | The collision-risk model and ranking in depth. |
-| [live-ingest.md](live-ingest.md) | Pulling the Raspberry Pi's live feed into Parquet and PostgreSQL. |
+| [user-guide.md, collision risk](user-guide.md#how-collision-risk-is-ranked) | How the ranking works. |
+| [`verify/README.md`](../verify/README.md) | How the ranking was checked; also [video](../verify/VIDEO_MATCH.md) and [better predictions](../verify/KALMAN.md). |
+| [user-guide.md, live data](user-guide.md#live-data-from-the-pi) | Pulling the Raspberry Pi's live feed into Parquet and PostgreSQL. |
+| [dump1090-persistent-logging.md](dump1090-persistent-logging.md) | Saving everything the Pi receives, on the Pi. |
 | [qa-report.md](qa-report.md) | Capture quality report: reception gaps, coverage by bearing, decode health. |
 | [`live/TRANSFER_OPTIONS.md`](../live/TRANSFER_OPTIONS.md) | Pi-to-computer transfer options compared, with measured data rates. |
 | [`results/README.md`](../results/README.md) | The saved results from the real capture and the columns of `risk_pairs.csv`. |
@@ -30,8 +32,3 @@ This is the index of the project's documentation. Start with the
 | [development.md](development.md) | Developer setup, make targets, tests, linting and formatting, CI. |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | Branches, pull requests, tests, commit messages. |
 | [`CHANGELOG.md`](../CHANGELOG.md) | What changed in each version. |
-
-> Some pages listed here are added by pull requests that are still open
-> (`converter.md`, `database.md`, `qa-report.md`, `development.md`,
-> `collision-risk.md`, `live-ingest.md`). Their links work once those pull
-> requests are merged.

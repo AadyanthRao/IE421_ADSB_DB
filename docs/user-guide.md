@@ -39,7 +39,7 @@ cd IE421_ADSB_DB
 git submodule update --init        # fetches external/ (only needed if you cloned without --recursive)
 cmake -S converter -B converter/build
 cmake --build converter/build -j
-python3 -m pytest -q tests          # 16 passed
+python3 -m pytest -q tests
 ```
 
 - Create `converter/build` inside WSL, not from Windows.
@@ -94,12 +94,15 @@ psql adsb -f db/queries.sql
 | `--fix-single-bit` | Repair DF17/18 frames one bit away from a valid CRC. |
 | `--raw` | Also store each frame's bytes (`messages.raw`). |
 | `--ticks` | Also store the receiver's 12 MHz counter (`messages.ticks`), for multilateration. |
+| `--force` | Replace the tables of an output directory that already has some; without it the converter refuses. `run_pipeline.sh` passes it. |
+| `--stats-json FILE` | Also write the summary's numbers as JSON. |
 | `--rows-per-group N` | Parquet row-group size (default 1,000,000). |
 
-**Loader options** (`python3 db/load_parquet.py --help`): `--init` creates the
-schema (safe if it exists), `--reset` drops and recreates it (deletes all
-loaded data), `--exclude-df L` skips those downlink formats (the Parquet files
-keep everything), `--no-raw`, `--no-post-load`, `--note TEXT`.
+**Loader options** (`python3 db/load_parquet.py --help`): `--init` creates or
+upgrades the schema (safe to repeat), `--reset` drops and recreates it
+(deletes all loaded data), `--replace` loads a capture again that is already
+there, `--dry-run` only reports, `--exclude-df L` skips those downlink formats
+(the Parquet files keep everything), `--no-raw`, `--no-post-load`, `--note TEXT`.
 
 `db/queries.sql` has example queries: tracks, traffic per hour, emergencies
 and more.
@@ -142,18 +145,23 @@ Every 5 s, `risk/collision_risk.py`:
 5. **Keeps each pair's riskiest moment,** plus the closest the pair
    *actually* came in the recorded tracks.
 
-Pairs that stay inside the volume for more than 60 s are labelled `sustained`
-(formation flight, the same traffic pattern) and ranked below real
-`encounter`s.
+Pairs that stay inside the volume for more than 60 s in one meeting are
+labelled `sustained` (formation flight, the same traffic pattern) and ranked
+below real `encounter`s. A pair outside the volume for more than 60 s
+(`--meeting-gap-s`) starts a new meeting.
 
 **What the real data taught us** (all are now defaults):
 
 - **Drop non-ICAO addresses.** Rebroadcasts of an aircraft under a stand-in
-  address (TIS-B / ADS-R) look like the same aircraft twice at 0 NM
-  (`--include-non-icao` keeps them).
+  address (TIS-B / ADS-R) look like the same aircraft twice at 0 NM.
+  Rebroadcasts under a normal address are dropped too when that aircraft
+  broadcasts its own position; aircraft heard only through rebroadcasts are
+  kept. Test signals on addresses no country uses are dropped
+  (`--include-non-icao` keeps all of these).
 - **Raise the altitude floor.** Altitudes are above sea level, and
   Chicago-area airports sit at 600-800 ft, so a 500 ft floor still lets
-  runway traffic in. The default floor is 1,500 ft (`--min-alt-ft`).
+  runway traffic in. The default floor is 1,500 ft (`--min-alt-ft`), applied
+  to each aircraft's position at that moment.
 - **Expect light aircraft near small airports to dominate the top of the
   list.** That's real proximity, but for traffic that is often in visual
   contact or under ATC control. Raise `--min-alt-ft` (e.g. 10000) to look at
@@ -164,8 +172,10 @@ All thresholds and uncertainties are command-line options (`--radius-nm`,
 `--until`). Output: `PARQUET_DIR/risk_pairs.csv` (one row per pair, ranked)
 and `PARQUET_DIR/risk_events.parquet` (every pair and time step evaluated);
 `-o PREFIX` changes the prefix. The columns of `risk_pairs.csv` are explained
-in [`results/README.md`](../results/README.md); the model in more depth is in
-[collision-risk.md](collision-risk.md).
+in [`results/README.md`](../results/README.md). How often the predictions come
+true, and what would improve them, is in
+[`verify/README.md`](../verify/README.md) and
+[`verify/KALMAN.md`](../verify/KALMAN.md).
 
 ## Encounter viewer
 
@@ -234,11 +244,11 @@ PostgreSQL, continuing `msg_id` across hours and restarts (`OUT/state.json`).
 Pass `--receiver LAT,LON` with the antenna's position for surface positions.
 
 To try it without the Pi, run `python3 tools/fake_pi.py capture.dat --speed 60`
-in one window and point `--host localhost` at it.
+in one window and point `--host localhost --max-clock-error 0` at it (0 because
+the replay runs faster than real time).
 [`live/TRANSFER_OPTIONS.md`](../live/TRANSFER_OPTIONS.md) compares this with
 the alternatives. The short version: the feed averages 8 KB/s, so bandwidth is
-never the issue, but losing data and clock sync are. More in
-[live-ingest.md](live-ingest.md).
+never the issue, but losing data and clock sync are.
 
 ## Checking against pyModeS
 

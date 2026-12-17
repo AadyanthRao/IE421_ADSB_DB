@@ -15,14 +15,6 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   documentation index (`docs/README.md`).
 - `CONTRIBUTING.md`, this changelog, pull request and issue templates, and
   Dependabot configuration for pip, GitHub Actions and git submodules.
-
-### Changed
-
-- README restructured into a short landing page; the long sections moved to
-  `docs/user-guide.md`.
-
-### Pending (open pull requests)
-
 - #1 CI, linting and developer tooling: GitHub Actions workflow, ruff and
   pytest configuration, requirements files, Makefile, pre-commit,
   `docs/development.md`.
@@ -32,6 +24,23 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   and robustness tests (`docs/converter.md`).
 - #4 Database: safe re-runs, schema versioning with migrations, loader tests
   (`docs/database.md`).
+- #7, #8, #9 Live ingest: files rotate between frames; confirmed addresses and
+  the receiver's clock carry over between them; failed conversions are listed
+  in `state.json`; `live/CAPTURE_INTAKE.md`.
+- #6 `verify/`: the ranking checked with another decoder, its predictions with
+  what happened next, and positions with night video.
+- #10, #11, #12 Prediction experiments: Kalman filter, broadcast autopilot
+  settings, paths of earlier aircraft (`verify/KALMAN.md`). The ranking does
+  not use them.
+
+### Changed
+
+- README restructured into a short landing page; the long sections moved to
+  `docs/user-guide.md`.
+- #6 Collision ranking: rebroadcast (DF18) reports of an aircraft that sends its
+  own position are dropped, the altitude floor applies at each moment,
+  `sustained` counts one meeting, and climb rates are no longer taken from two
+  reports half a second apart.
 
 ## [0.2.0] - 2026-11-30
 

@@ -4,8 +4,8 @@ Every table and column that `beast2parquet` writes to Parquet and that
 `db/schema.sql` defines in PostgreSQL (schema `adsb`), with types, units,
 nullability and which message fills it. The Parquet files and the PostgreSQL
 tables have the same columns in the same order; the table name is the Parquet
-file name (`messages` is `messages.parquet`). `capture` exists only in
-PostgreSQL. For the reasoning behind the layout see
+file name (`messages` is `messages.parquet`). `capture`, `capture_aircraft` and
+`schema_version` exist only in PostgreSQL. For the reasoning behind the layout see
 [architecture.md](architecture.md).
 
 **Conventions**
@@ -26,7 +26,8 @@ PostgreSQL. For the reasoning behind the layout see
   (`'0123'` loads as `123`).
 
 **Contents:** [messages](#messages) · [aircraft](#aircraft) ·
-[capture](#capture) · [identification](#identification) ·
+[capture](#capture) · [capture_aircraft](#capture_aircraft) ·
+[schema_version](#schema_version) · [identification](#identification) ·
 [airborne_position](#airborne_position) ·
 [surface_position](#surface_position) · [velocity](#velocity) ·
 [altitude_reply](#altitude_reply) · [identity_reply](#identity_reply) ·
@@ -57,9 +58,10 @@ previous 60 s. Rows are in receive order; `msg_id` increases with `t`.
 ## aircraft
 
 One row per 24-bit address that has at least one kept message. Written by
-`beast2parquet` at the end of a conversion; `load_parquet.py` merges it with
-rows already in the database (earliest `first_seen`, latest `last_seen`,
-counts added).
+`beast2parquet` at the end of a conversion. In PostgreSQL the rows are totals
+over all captures, rebuilt by `load_parquet.py` from
+[capture_aircraft](#capture_aircraft) (earliest `first_seen`, latest
+`last_seen`, counts added).
 
 | Column | PostgreSQL | Parquet | Null | Units | Meaning |
 |---|---|---|---|---|---|
@@ -84,14 +86,38 @@ PostgreSQL only: one row per Parquet directory loaded (provenance). Written by
 |---|---|---|---|
 | `capture_id` | `smallserial` PK | no | Sequential id. |
 | `source_file` | `text` | no | Absolute path of the Parquet directory that was loaded. |
-| `first_msg_id` | `bigint` | no | Smallest `msg_id` of this load. |
-| `last_msg_id` | `bigint` | no | Largest `msg_id` of this load. |
+| `first_msg_id` | `bigint` | no | Smallest `msg_id` of the Parquet directory, also with `--exclude-df`. |
+| `last_msg_id` | `bigint` | no | Largest `msg_id` of the Parquet directory. |
 | `start_time` | `timestamptz` | yes | Earliest `t` in the range. |
 | `end_time` | `timestamptz` | yes | Latest `t` in the range. |
 | `receiver_lat` | `double precision` | yes | Receiver latitude. Not filled by the current loader (always NULL). |
 | `receiver_lon` | `double precision` | yes | Receiver longitude. Not filled by the current loader (always NULL). |
 | `loaded_at` | `timestamptz` | no | When the load ran (default `now()`). |
 | `notes` | `text` | yes | `load_parquet.py --note`. `tools/run_pipeline.sh` passes the capture name; `live/pi_ingest.py` passes `live <stamp>`. |
+
+## capture_aircraft
+
+PostgreSQL only: the `aircraft.parquet` rows of each loaded capture. They are
+kept because the totals in `aircraft` cannot be recomputed from `messages`
+(`non_icao` is not stored per message, and `--exclude-df` leaves messages
+out). Primary key `(capture_id, icao)`.
+
+| Column | PostgreSQL | Null | Meaning |
+|---|---|---|---|
+| `capture_id` | `smallint` FK | no | The capture; its rows go when the capture is deleted. |
+| `icao` | `integer` FK | no | The aircraft. |
+| `icao_hex`, `first_seen`, `last_seen`, `n_messages`, `n_positions`, `callsign`, `category`, `adsb_version`, `non_icao` | as in [aircraft](#aircraft) | as in aircraft | The same values, for this capture alone. |
+
+## schema_version
+
+PostgreSQL only: the migrations in `db/migrations/` applied to this database,
+written by `db/migrate.py` and `load_parquet.py --init`.
+
+| Column | PostgreSQL | Null | Meaning |
+|---|---|---|---|
+| `version` | `integer` PK | no | Migration number (`0002_capture_aircraft.sql` is 2). |
+| `name` | `text` | no | Its name (`capture_aircraft`). |
+| `applied_at` | `timestamptz` | no | When it was applied (default `now()`). |
 
 ## identification
 
@@ -360,7 +386,8 @@ their rows in every per-kind table; the Parquet files keep everything.
 
 ## Indexes and keys
 
-Created by `db/post_load.sql` after loading:
+Created by `db/post_load.sql` after loading (`capture_aircraft` has its keys, and
+an index on `icao`, from the start):
 
 | Object | Definition | Purpose |
 |---|---|---|

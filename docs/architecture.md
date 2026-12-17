@@ -76,6 +76,8 @@ erDiagram
     messages ||--o| comm_b : msg_id
     messages ||--o| mode_ac : msg_id
     capture ||..|{ messages : "first_msg_id..last_msg_id"
+    capture ||--o{ capture_aircraft : capture_id
+    aircraft ||--o{ capture_aircraft : icao
 
     aircraft {
         integer icao PK
@@ -244,7 +246,9 @@ capture. If the recording machine logged in UTC, pass
 `--start 2026-11-19T09:36:00Z`. `tools/run_pipeline.sh` applies the same
 Central-time rule when it streams an archive (stdin has no file name), and
 `live/pi_ingest.py` passes `--start` from the computer's UTC clock at the
-first byte of each period (keep it NTP-synced).
+first byte of each period (keep it NTP-synced). It is used for the first
+period of a connection, and later when the receiver's clock is more than
+0.5 s away from it.
 
 Parquet keeps `t` in nanoseconds; PostgreSQL `timestamptz` keeps
 microseconds, so the loader truncates.
@@ -316,8 +320,10 @@ capture size. Foreign keys, the BRIN index on `messages.t`, the B-tree on
 `(icao, t)` and the partial index on airborne `(lat, lon)` are built once by
 `db/post_load.sql` afterwards, which is much faster than maintaining them row
 by row. Rows arrive in time order, so the BRIN index on time stays tiny.
-`aircraft` rows are merged with existing ones (`ON CONFLICT`), so captures
-with consecutive `--id-offset` values can share a database.
+Each capture's own aircraft rows are kept in `capture_aircraft` and the
+`aircraft` totals rebuilt from them, so captures with consecutive
+`--id-offset` values can share a database and be replaced one by one. See
+[database.md](database.md).
 
 ### Collision risk: chunked processing
 
@@ -328,8 +334,8 @@ lines to the closest point of approach within 5 minutes, and converts the
 predicted miss into the probability of coming within 1 NM and 1,000 ft, with
 uncertainty that grows with look-ahead time. Each pair keeps its riskiest
 moment, the closest range seen on the grid and the time spent inside the
-volume; pairs inside for more than 60 s are labelled `sustained` and ranked
-below `encounter`s.
+volume; pairs inside for more than 60 s in one meeting are labelled
+`sustained` and ranked below `encounter`s.
 
 The recording is processed **3 hours at a time** (`--chunk-hours`), each
 chunk read with a short overlap of history (`--max-age` + 30 s) so the first
@@ -338,8 +344,8 @@ per-pair summaries are carried between chunks, and the per-step events are
 appended to `PREFIX_events.parquet` as they are produced. Memory therefore
 stays around 1 GB whatever the capture length (26.5 h ranked in about a
 minute). The model, its parameters and the lessons from the real data are
-described in [collision-risk.md](collision-risk.md) and the
-[user guide](user-guide.md#how-collision-risk-is-ranked).
+described in the [user guide](user-guide.md#how-collision-risk-is-ranked);
+how well it predicts is in [verify/](../verify/README.md).
 
 ### Live ingest reuses the batch path
 
@@ -347,5 +353,8 @@ described in [collision-risk.md](collision-risk.md) and the
 bytes to a raw file per period (the raw archive is the master copy), and when
 a period closes, runs the same `beast2parquet` and `load_parquet.py` on it in
 a background thread, so receiving never pauses. A reconnect starts a new
-period, because the receiver's counter may have reset. See
-[live-ingest.md](live-ingest.md) and `live/TRANSFER_OPTIONS.md`.
+period, because the receiver's counter may have reset. Files rotate between
+frames, and periods of one connection share the addresses confirmed in the
+last 60 s and the receiver's clock (`--ap-state`). See the
+[user guide](user-guide.md#live-data-from-the-pi) and
+[`live/TRANSFER_OPTIONS.md`](../live/TRANSFER_OPTIONS.md).

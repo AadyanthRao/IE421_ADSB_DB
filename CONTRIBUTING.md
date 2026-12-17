@@ -4,8 +4,7 @@ Thanks for helping. This is a small class project, so the process is light,
 but every change goes through a pull request with tests.
 
 Developer setup, make targets, linting and CI are described in
-[docs/development.md](docs/development.md) (added by an open pull request);
-the basics below work on `main` today.
+[docs/development.md](docs/development.md).
 
 ## Setup
 

@@ -77,7 +77,7 @@ git clone --recursive https://github.com/AadyanthRao/IE421_ADSB_DB.git
 cd IE421_ADSB_DB
 cmake -S converter -B converter/build
 cmake --build converter/build -j
-python3 -m pytest -q tests          # 16 passed
+python3 -m pytest -q tests
 ```
 
 Run everything (convert, load into PostgreSQL, rank) on the archive, streamed
@@ -112,8 +112,9 @@ The [documentation index](docs/README.md) lists every page. The main ones:
   are resolved, how risk is ranked, camera check, live ingest, encounter
   viewer, known limits.
 - Component pages: [converter](docs/converter.md), [database](docs/database.md),
-  [collision risk](docs/collision-risk.md), [live ingest](docs/live-ingest.md),
   [QA report](docs/qa-report.md), [development](docs/development.md).
+- Checks of the ranking against another decoder, against what happened next and
+  against video: [verify/](verify/README.md).
 - [Contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).
 
 ## Layout
@@ -122,10 +123,12 @@ The [documentation index](docs/README.md) lists every page. The main ones:
 external/      git submodules: IE421-G19-ADSB (decoder we build against), dump1090-fa (reference)
 converter/     C++: beast2parquet (+ make_encounter, a scripted test capture)
 db/            schema.sql, post_load.sql, load_parquet.py (Parquet -> PostgreSQL), queries.sql
-risk/          collision_risk.py: closest-point-of-approach risk ranking
+risk/          collision_risk.py: closest-point-of-approach risk ranking; kalman.py, autopilot.py,
+               roads.py: prediction experiments, not used by the ranking (verify/KALMAN.md)
 camera/        camera_model.py (geometry), camera_check.py (survey / predict / calibrate / verify)
 live/          pi_ingest.py (Pi feed -> hourly archive -> Parquet -> PostgreSQL), TRANSFER_OPTIONS.md
 tools/         run_pipeline.sh, compare_pymodes.py, encounter_map.py, fake_pi.py
+verify/        checks of the ranking, its predictions and the positions
 tests/         pytest suite (decoding vs. truth, ranking, camera, live ingest)
 results/       saved outputs from the real capture
 docs/          documentation (start at docs/README.md)
@@ -167,6 +170,4 @@ Next:
 - confirming the capture's time zone: the start time is read from the file
   name as US Central (UTC-6); pass `--start ...Z` if the recorder logged UTC.
 
-Open pull requests add CI and developer tooling, converter hardening,
-safer database re-loads with migrations, and a capture quality report (see
-the [changelog](CHANGELOG.md#unreleased)).
+What changed recently is in the [changelog](CHANGELOG.md#unreleased).
