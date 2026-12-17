@@ -5,8 +5,9 @@
     python3 verify/recheck.py ranking NAME          rank the full recording with the present code, check
                                                     its top 200 with the second decoder, and list what
                                                     changed since --against (default: the last one)
-    python3 verify/recheck.py kalman                score the prediction versions on Nov 21 to 24
-    python3 verify/recheck.py kalman --nights       the same on the nights between, never used for tuning
+    python3 verify/recheck.py versions              everything about the prediction versions: that none uses
+                                                    the future, scores on Nov 21 to 24 with details by day,
+                                                    and on the nights between
 
 Folders and interpreters (environment variables, with defaults for this machine's layout):
     IE421_DATA      ../IE421_data    results go to $IE421_DATA/rankings/NAME
@@ -38,6 +39,7 @@ MEMBER = "adsb/20261119093600_beast_binary.tar.bz2"
 PY = os.environ.get("IE421_PY", os.path.join(DATA, "full5day", "venv", "bin", "python"))
 PYMODES = os.path.expanduser(os.environ.get("IE421_PYMODES", "~/.venvs/ie421/bin/python"))
 RANKINGS = os.path.join(DATA, "rankings")
+TUNING = [("nov19", "2026-11-19T15:36Z", "2026-11-20T02:00Z"), ("nov20", "2026-11-20T14:00Z", "2026-11-21T02:00Z")]
 DAYS = [("nov21", "2026-11-21T14:00Z", "2026-11-22T02:00Z"), ("nov22", "2026-11-22T14:00Z", "2026-11-23T02:00Z"),
         ("nov23", "2026-11-23T14:00Z", "2026-11-24T02:00Z"), ("nov24", "2026-11-24T12:00Z", "2026-11-24T19:01Z")]
 
@@ -71,7 +73,7 @@ def tests() -> int:
     bad = 0
     jobs = [(t, [PYMODES, "-I", t]) for t in sorted(glob.glob(os.path.join(REPO, "verify", "test_*.py")))]
     # the converter's own tests need a build; these need only Python
-    quick = [t for t in ("tests/test_ranking_rules.py", "tests/test_kalman.py", "tests/test_autopilot.py") if os.path.exists(os.path.join(REPO, t))]
+    quick = [t for t in ("tests/test_ranking_rules.py", "tests/test_kalman.py", "tests/test_autopilot.py", "tests/test_roads.py") if os.path.exists(os.path.join(REPO, t))]
     jobs.append(("tests/", [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider", *quick]))
     for name, cmd in jobs:
         log = os.path.join(RANKINGS, "test_" + os.path.basename(name.rstrip("/")) + ".log")
@@ -153,6 +155,16 @@ def ranking(name: str, against: str | None, keep_events: bool) -> int:
     return 0
 
 
+def versions() -> int:
+    code = 0
+    for title, days, more in (("No peeking", DAYS, ["--live"]), ("Nov 21 to 24", DAYS, ["--details"]), ("Nights", NIGHTS, [])):
+        print(f"\n== {title}", flush=True)
+        args = [x for d in days for x in ("--day", *d)] + [x for d in TUNING + DAYS + NIGHTS if d not in days for x in ("--memory", *d)]
+        code |= subprocess.run([PY, "-W", "ignore", "verify/kalman_compare.py", PARQUET, os.path.join(DATA, "kalman"), *args, *more],
+                               cwd=REPO).returncode
+    return code
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="what", required=True)
@@ -161,15 +173,13 @@ def main() -> int:
     r.add_argument("name")
     r.add_argument("--against", default=None, help="an earlier NAME to compare with")
     r.add_argument("--keep-events", action="store_true", help="keep the 1 GB file of all evaluations")
-    k = sub.add_parser("kalman")
-    k.add_argument("--nights", action="store_true")
+    sub.add_parser("versions")
     a = ap.parse_args()
     if a.what == "tests":
         return tests()
     if a.what == "ranking":
         return ranking(a.name, a.against, a.keep_events)
-    days = [x for d in (NIGHTS if a.nights else DAYS) for x in ("--day", *d)]
-    return subprocess.run([PY, "verify/kalman_compare.py", PARQUET, os.path.join(DATA, "kalman"), *days], cwd=REPO).returncode
+    return versions()
 
 
 if __name__ == "__main__":

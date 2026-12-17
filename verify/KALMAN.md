@@ -2,7 +2,9 @@
 
 Short answer: a basic one does not reduce false alarms, and modelling turns may
 help a little. **Using the autopilot settings that aircraft broadcast does help:
-62% false alarms instead of 71%.** `risk/collision_risk.py` is unchanged.
+62% false alarms instead of 71%.** Learning from where earlier aircraft went is
+a trade: slightly better overall (61%), worse for the most confident warnings.
+`risk/collision_risk.py` is unchanged.
 
 ## What was compared
 
@@ -16,6 +18,7 @@ the same outcomes (`forecast_check.py` describes both).
 | kalman | Kalman filter (`risk/kalman.py`), straight line |
 | kalman+ | the same, finishes the present turn and climb gradually, and is less sure about aircraft that have just been manoeuvring |
 | autopilot | kalman+, and aircraft go to the altitude and heading selected on their autopilot (`risk/autopilot.py`; suggested by Prof. Lariviere) |
+| roads | autopilot, and aircraft tend to go where up to 5 earlier ones went from the same place, height, direction and speed (`risk/roads.py`) |
 
 Tuned on Nov 19 and 20 only, then scored once on Nov 21 to 24 (352 entries into
 the 1 NM / 1,000 ft volume). The main score was chosen before that: the share
@@ -31,6 +34,7 @@ samples as the current one does at 10%.
 | kalman | 71.6% | +0.9 (-2.7 to +3.9) | 279 | 117 s |
 | kalman+ | 68.1% | -2.5 (-5.4 to +0.0) | 272 | 118 s |
 | **autopilot** | **62.4%** | **-8.2 (-11.5 to -4.8)** | 271 | 116 s |
+| roads | 60.5% | -10.2 (-13.5 to -7.3) | 281 | 125 s |
 
 - **Filtering alone changes nothing.** The predicted position is as good or bad
   as before (tuning days, two minutes ahead: 0.30 NM median either way). ADS-B
@@ -83,9 +87,40 @@ those nights have only 29 entries.
 - The Kalman versions judge a pair at its most dangerous moment, the current one
   at its closest horizontal moment. Part of any difference may come from that.
 
+## Roads: published and learned
+
+Prof. Lariviere pointed out that aircraft fly along fixed 3D roads. Two ways to
+use that, compared on the tuning days by where an aircraft is 5 minutes later:
+
+- **Published FAA routes** (CIFP, Oct 29 2026; arrivals, approaches, airways).
+  Not used. Where no earlier aircraft had passed, following them was worse than
+  the autopilot version (median error 3.2 NM against 2.6 on arrivals, 2.9
+  against 2.1 on approaches).
+- **Learned from earlier aircraft.** For airliners below 10,000 ft with at least 3
+  to learn from (half of the moments) the median error falls from 6.3 to 1.8 NM,
+  and in height from about 2,900 to 500 ft. Private aircraft seldom repeat a path:
+  7% of their moments below 10,000 ft had 3.
+
+As warnings, on the four test days:
+
+- Against the autopilot version, at the share of danger samples that one catches
+  at 10%: 63.4% false against 66.0%, -2.5 points (-5.1 to -0.5). Nearly all of it
+  comes from Nov 21; the other three days are within the margin of error.
+- With a low bar (74% of danger samples caught): 86% against 89%, better.
+- **With a high bar (15% caught): 37% against 27%, clearly worse.** For few but
+  confident warnings the autopilot version is the better one.
+- On the nights: 70% against 73%, within the margin of error (29 entries).
+
+These four days have now been scored for six versions, so a gain this small needs
+a new recording to be confirmed.
+
+No version uses anything after the moment of prediction: with all later data
+deleted, 11,701 predictions at 24 moments came out identical. One exception is
+shared by all versions: which aircraft send their own position (and so need no
+rebroadcast) is read from the whole recording.
+
 ## How to run
 
 ```bash
-python3 verify/recheck.py kalman            # the four days
-python3 verify/recheck.py kalman --nights   # the nights between
+python3 verify/recheck.py versions   # no peeking, the four days with details, the nights
 ```
