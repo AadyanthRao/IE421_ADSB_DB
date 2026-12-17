@@ -40,7 +40,7 @@ import ground  # noqa: E402
 import live_engine  # noqa: E402
 
 POSITION, VELOCITY, AUTOPILOT = 0, 1, 2
-TABLES = [("airborne_position", ["lat", "lon", "alt_ft"]), ("velocity", ["gs_kt", "track_deg", "vrate_fpm"]),
+TABLES = [("airborne_position", ["lat", "lon", "alt_ft", "alt_gnss"]), ("velocity", ["gs_kt", "track_deg", "vrate_fpm"]),
           ("target_state", ["selected_alt_ft", "baro_setting_hpa", "selected_heading_deg", "lnav"])]
 COLUMNS = ["hex1", "hex2", "start", "end", "ended", "probability", "seconds", "distance_nm", "height_ft",
            "top_time", "top_probability", "top_seconds", "top_distance_nm", "top_height_ft"]
@@ -69,6 +69,9 @@ def reports(pqdir: str, t_from=None, t_until=None, chunk_s: float = 300.0):
         for kind, (table, (_, cols)) in enumerate(zip(tables, TABLES)):
             d = table.to_table(columns=["msg_id", *cols], filter=(f("msg_id") >= int(m.msg_id.min()))
                                & (f("msg_id") <= int(m.msg_id.max()))).to_pandas().merge(m, on="msg_id")
+            if kind == POSITION:            # GNSS height is no pressure altitude: not usable, but still an own position
+                d.loc[d.alt_gnss, "alt_ft"] = np.nan
+                d["alt_gnss"] = np.nan
             if kind == VELOCITY:            # as in collision_risk.load_tracks
                 d = d.dropna(subset=["gs_kt", "track_deg"]).fillna({"vrate_fpm": 0})
             if kind == AUTOPILOT:

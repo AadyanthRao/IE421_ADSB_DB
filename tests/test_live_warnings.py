@@ -102,6 +102,25 @@ def test_a_rebroadcast_counts_until_the_aircraft_sends_its_own_position():
     assert all(risk(got[t]) == risk(alone[t]) for t in range(55, 195, 5))
 
 
+def test_satellite_height_is_not_used_but_shows_who_sends_a_position(tmp_path):
+    t = [pd.Timestamp(T0 + s, unit="s", tz="UTC") for s in (1, 2, 3)]
+    tables = {"messages": {"msg_id": [1, 2, 3], "t": t, "icao": [A, A, A], "df": [18, 17, 18]},
+              "airborne_position": {"msg_id": [1, 2, 3], "lat": [41.0] * 3, "lon": [-88.0] * 3,
+                                    "alt_ft": [8000, 8800, 8000], "alt_gnss": [False, True, False]},
+              "velocity": {"msg_id": [9], "gs_kt": [1.0], "track_deg": [1.0], "vrate_fpm": [0]},
+              "target_state": {"msg_id": [9], "selected_alt_ft": [1], "baro_setting_hpa": [1.0],
+                               "selected_heading_deg": [1.0], "lnav": [True]},
+              "aircraft": {"icao": [A], "icao_hex": ["A00001"], "callsign": ["X"], "non_icao": [False]}}
+    for name, columns in tables.items():
+        pd.DataFrame(columns).to_parquet(tmp_path / f"{name}.parquet")
+    got = list(lw.reports(str(tmp_path)))
+    assert [r[4][2] for r in got[::2]] == [8000, 8000] and np.isnan(got[1][4][2])
+    e = engine()
+    for when, kind, icao, again, v in got:
+        lw.give(e, kind, when, icao, again, v)
+    assert A in e.own and len(e.aircraft[A].fixes) == 1          # the GNSS one is not used, the rebroadcast after it neither
+
+
 def test_impossible_jump_is_ignored():
     stream = head_on()
     k = next(k for k, r in enumerate(stream) if r[1] == 0 and r[2] == A and r[0] > (T0 + 50) * NS)

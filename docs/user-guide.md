@@ -251,6 +251,27 @@ the replay runs faster than real time).
 the alternatives. The short version: the feed averages 8 KB/s, so bandwidth is
 never the issue, but losing data and clock sync are.
 
+### Close-approach warnings
+
+```bash
+python3 live/live_warnings.py out/ --airports FAACIFP18 -o warnings.csv                 # replay, as fast as possible
+python3 live/live_warnings.py --follow ~/adsb_live --airports FAACIFP18 -o warnings.csv # follow a running pi_ingest.py
+```
+
+Every 5 s it estimates, for each pair within 40 NM, how likely the two are to come
+within 1 NM and 850 ft in the next 5 minutes. From 10% on (`--threshold`) it prints a
+warning, and another line when that is over; each warning is one row in the CSV file.
+`FAACIFP18` is the FAA's coded procedures file, used for the airports' heights. This is
+the `autopilot` version of [`verify/KALMAN.md`](../verify/KALMAN.md), not the
+straight-line model of `collision_risk.py`.
+
+- **Most warnings are false.** See [how many](../verify/KALMAN.md#live).
+- **Delay.** `pi_ingest.py` hands over a period only when it is over: with the default
+  of an hour, warnings come up to an hour late. Use `--rotate-seconds 10` there for some
+  10 s plus the conversion. Warnings without delay need a converter that passes on each
+  message as it is decoded; it cannot do that yet.
+- A pair near the threshold can start and end several times.
+
 ## Checking against pyModeS
 
 `tools/compare_pymodes.py` compares the converter's output field by field with

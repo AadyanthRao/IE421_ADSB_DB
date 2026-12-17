@@ -159,6 +159,29 @@ Limits: "close" is not "unsafe". Parallel landings at O'Hare and aircraft that s
 each other still count. Helicopters are predicted like airplanes. The ground is
 taken as the height of the nearest airport, fine near Chicago, not in hills.
 
+## Live
+
+`risk/live_engine.py` runs the `autopilot` version with both changes above on one report
+at a time, `live/live_warnings.py` is the command. Filter, autopilot rules and pair
+probability are the same functions as here. `verify/live_equality.py` compares the two on
+Nov 20, 18:00 to 20:00 UTC (a tuning day; this is about equality, not quality):
+
+- Given the same reports: the same 952,225 predictions, largest difference in probability 2.4e-10.
+- Finding out by itself who sends their own position, which the evaluation reads from the
+  whole recording: 318 more predictions, about aircraft heard through a rebroadcast
+  before their own first position. None reached 10%. All others are equal.
+
+**How many warnings at the default threshold of 10% are false?** Not measured at exactly
+that setting. The tables above compare versions at equal catch, so each has its own
+threshold. The nearest figures for `autopilot` on Nov 21 to 24: 62.4% false (1,000 ft,
+1,500 ft floor; its threshold there was 12%), 66.6% (850 ft, same floor) and 50.7% (850 ft
+and the new height rule, an easier set of dangers). Expect more than half to be false.
+They count predictions, one per pair every 5 s, not warnings; leave out pairs without a
+usable outcome and pairs already inside the volume. Live, both kinds are warned about.
+
+In a replay the mark "not an aircraft address" still comes from the whole recording, as
+the tables do not keep it per message.
+
 ## Tried and dropped: a movement model for helicopters
 
 Helicopters circle, so "keeps going" is wrong for them. A model in which the
