@@ -5,4 +5,4 @@ pytest>=9.1.1
 ruff>=0.16.9,<0.18
 pre-commit>=4.7.0
 # yaml.safe_load for validating workflow / pre-commit files by hand
-pyyaml>=6.0.3
+pyyaml>=6.0.4
