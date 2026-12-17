@@ -9,6 +9,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "converter", "build")
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "db: needs a PostgreSQL server (tests/test_db.py; skipped if none)")
+
+
 @pytest.fixture(scope="session")
 def encounter(tmp_path_factory):
     exe = os.path.join(BUILD, "make_encounter")

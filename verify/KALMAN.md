@@ -124,3 +124,37 @@ rebroadcast) is read from the whole recording.
 ```bash
 python3 verify/recheck.py versions   # no peeking, the four days with details, the nights
 ```
+
+## Danger line and low aircraft
+
+Two changes to what counts, not to how aircraft are predicted. Both are options
+(`--vertical-ft 850 --airports FAACIFP18`) of `kalman_compare.py` and
+`risk/collision_risk.py`; the defaults are unchanged.
+
+**850 ft instead of 1,000.** Altitude is sent in 25 ft steps, so two airliners
+properly 1,000 ft apart show 975 now and then. Of 141 times that two large
+aircraft were inside 1 NM and 1,000 ft, 136 never went below 950 ft. An autopilot
+may wander about 65 ft, so normal spacing can shrink to about 845 ft as reported.
+
+**Height above the ground instead of 1,500 ft above sea level** (`risk/ground.py`).
+A pair is left out when both are within 5 NM of an airport and under 1,000 ft
+above it, or when one is on the ground. These values were chosen in advance.
+
+`autopilot` version, Nov 21 to 24. Not fresh days (scored before), but nothing
+here was tuned on them. Same outcomes (850 ft), same share of dangers caught:
+
+| 1,500 ft cutoff kept | warns at 1,000 ft | warns at 850 ft |
+|---|---|---|
+| false warnings | 74.1% | 66.6% (difference -10.0 to -5.5) |
+| warned pairs of two large aircraft | 189 | 102 |
+| entries warned, of 284 | 228 | 232 |
+
+With the new height rule the checked pairs that really got close go from 269 to
+494; those with a helicopter from 10 to 61, a large aircraft and a helicopter from
+2 to 10. Warned pairs go up as well (949 to 1,396). The share of false warnings
+falls to 50.7%, but that is a different and easier set of dangers: do not compare
+it with the numbers above.
+
+Limits: "close" is not "unsafe". Parallel landings at O'Hare and aircraft that see
+each other still count. Helicopters are predicted like airplanes. The ground is
+taken as the height of the nearest airport, fine near Chicago, not in hills.

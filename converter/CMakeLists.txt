@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
-project(ie421_adsb_db LANGUAGES CXX)
+# PROJECT_VERSION is the one place the beast2parquet version is defined
+# (printed by --version and written to --stats-json).
+project(ie421_adsb_db VERSION 1.1.0 LANGUAGES CXX)
 
 # beast2parquet builds a handful of IE 421 Group 19's decoder sources directly
 # (github.com/ryan-air/IE421-G19-ADSB, core/), so their whole pipeline (io_uring,
@@ -24,6 +26,15 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+# AddressSanitizer + UndefinedBehaviorSanitizer for robustness runs. Use a
+# separate build directory:
+#   cmake -S converter -B converter/build-asan -DADSB_SANITIZE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+option(ADSB_SANITIZE "Build with -fsanitize=address,undefined (+ float-cast-overflow, which GCC leaves out of undefined)" OFF)
+if(ADSB_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined,float-cast-overflow -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
+  add_link_options(-fsanitize=address,undefined,float-cast-overflow)
 endif()
 
 # Arrow + Parquet C++. Either an installed Arrow (find_package), or the C++
@@ -65,10 +76,19 @@ target_include_directories(g19_modes PUBLIC ${G19_CORE}/include)
 
 add_executable(beast2parquet src/beast2parquet.cpp)
 target_link_libraries(beast2parquet PRIVATE g19_modes ${ARROW_LIBS})
+target_compile_definitions(beast2parquet PRIVATE B2P_VERSION="${PROJECT_VERSION}")
 
 add_executable(make_encounter tests/make_encounter.cpp ${G19_CORE}/src/modes/encoder.cpp)
 target_link_libraries(make_encounter PRIVATE g19_modes)
 
+# Unit tests of the pure helpers (src/util.hpp): ctest --test-dir converter/build
+enable_testing()
+add_executable(test_util tests/test_util.cpp)
+target_include_directories(test_util PRIVATE src)
+target_link_libraries(test_util PRIVATE g19_modes)
+add_test(NAME util COMMAND test_util)
+
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(beast2parquet PRIVATE -Wall -Wextra)
+  target_compile_options(test_util PRIVATE -Wall -Wextra)
 endif()
