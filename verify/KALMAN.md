@@ -158,3 +158,21 @@ it with the numbers above.
 Limits: "close" is not "unsafe". Parallel landings at O'Hare and aircraft that see
 each other still count. Helicopters are predicted like airplanes. The ground is
 taken as the height of the nearest airport, fine near Chicago, not in hills.
+
+## Tried and dropped: a movement model for helicopters
+
+Helicopters circle, so "keeps going" is wrong for them. A model in which the
+present velocity fades, quickly when the last two minutes were spent circling,
+was fitted on Nov 19 and 20 and run once on Nov 21 to 24. Circling helicopters:
+median error 0.78 to 0.30 NM. Flying straight: 0.15 to 0.21 NM, worse. For
+helicopters not in the tuning days the gain was not clear.
+
+It did not improve the warnings: 36.5% false instead of 35.9% at the same catch
+(difference -7.9 to +6.7 points, 78 entries). So helicopters are still predicted
+like airplanes. Worth another look with more recordings.
+
+## The fair test on new recordings
+
+`verify/fresh_test.py`: first `choose` the days, before looking at them, then
+`score` them once. It refuses days already used, a second scoring, and code that
+changed in between.
