@@ -25,11 +25,10 @@ converter/build/beast2parquet "$capture" --start "$start_utc" --raw --ticks \
 
 For a tar archive, inspect its members with `tar -tf "$capture"`. Stream the chosen Beast member through `tar -xOf "$capture" "$member"` and pass `-` as the converter input. Use `set -o pipefail` before running the pipeline so an extraction error is visible.
 
-Check the converter exit status and save the full log. Record raw frame count, written messages, and the converter's rejection counters. Use the capture-quality report when available. The report currently lives on `origin/tools/qa-report` in the project checkout used for the historical baseline.
+Check the converter exit status and save the full log. Record raw frame count, written messages, and the converter's rejection counters. Then make the capture-quality report.
 
 ```bash
-git show origin/tools/qa-report:tools/qa_report.py > "$out/qa_report.py" &&
-PYTHONPATH="$PWD/risk" python "$out/qa_report.py" "$out/parquet" \
+python tools/qa_report.py "$out/parquet" \
   -o "$out/qa-report.html" --json "$out/qa-report.json"
 ```
 
