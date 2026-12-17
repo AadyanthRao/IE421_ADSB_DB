@@ -509,8 +509,9 @@ def build_report(pqdir: str, receiver=None) -> dict:
             "non_icao_aircraft": int(ac.non_icao.sum()),
         },
     }
+    rss_per_mb = 1024 ** 2 if sys.platform == "darwin" else 1024  # bytes on macOS, KB on Linux
     rep["run"] = {"seconds": round(time.perf_counter() - t_start, 1),
-                  "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)}
+                  "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / rss_per_mb, 1)}
     return rep
 
 
@@ -532,6 +533,9 @@ def main() -> int:
     ap.add_argument("--title", default="Capture quality report")
     a = ap.parse_args()
 
+    if pq.ParquetFile(os.path.join(a.parquet_dir, "messages.parquet")).metadata.num_rows == 0:
+        print(f"{a.parquet_dir}: no messages, nothing to report", file=sys.stderr)
+        return 1
     rep = build_report(a.parquet_dir, a.receiver)
     s, tl, cov = rep["summary"], rep["timeline"], rep["coverage"]
     html = (TEMPLATE.replace("__TITLE__", a.title)

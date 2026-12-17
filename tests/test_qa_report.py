@@ -117,3 +117,12 @@ def test_low_traffic_minute_is_an_outage():
     out, _base, low = qa.find_outages(per_min, pd.Timestamp("2026-11-19T00:00Z"))
     assert [(o["i0"], o["i1"]) for o in out] == [(50, 51)]
     assert out[0]["baseline_per_min"] == 1000 and low.sum() == 1
+
+
+def test_empty_capture_says_so(encounter, tmp_path):
+    d, _ = encounter
+    for f in (f for f in os.listdir(d / "pq") if f.endswith(".parquet")):
+        pq.write_table(pq.read_table(d / "pq" / f).slice(0, 0), tmp_path / f)
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "qa_report.py"), str(tmp_path),
+                        "-o", str(tmp_path / "qa.html")], capture_output=True, text=True, check=False)
+    assert r.returncode == 1 and "no messages" in r.stderr and not (tmp_path / "qa.html").exists()
