@@ -24,7 +24,7 @@ def flight(seconds, speed=120.0, turn=0.0, climb=0.0, noise=0.0, seed=0):
     return t, pos, np.c_[np.full(len(t), speed), (turn * t) % 360, np.full(len(t), climb)]
 
 
-def last(t, pos, vel, s=kalman.Settings()):
+def last(t, pos, vel, s=kalman.DEFAULTS):
     _, st = kalman.run(t, pos, t, vel, s)
     return st[-1:], dict(zip(kalman.COLS, st[-1]))
 

@@ -5,7 +5,8 @@ by its own 12 MHz timestamps, the way dump1090 / readsb serve port 30005.
     python3 tools/fake_pi.py CAPTURE.dat [--port 30005] [--speed 1] [--loop]
 
 Point live/pi_ingest.py at it (--host localhost) to test the live path
-without the Pi. --speed 60 replays an hour a minute.
+without the Pi. --speed 60 replays an hour a minute; give pi_ingest.py
+--max-clock-error 0 then, as the capture's clock runs faster than the computer's.
 """
 
 import argparse
