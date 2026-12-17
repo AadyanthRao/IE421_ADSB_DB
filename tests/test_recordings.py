@@ -67,10 +67,15 @@ def test_name_times():
     assert recordings.name_time("20261119093600_beast_binary.tar.bz2", -6).isoformat() == "2026-11-19T15:36:00+00:00"
     assert recordings.name_time("capture.dat", -6) is None
     assert recordings.name_time("20261399T000000.dat", -6) is None
+    # the professor's SDR recordings: receiver first, then date_time
+    assert recordings.name_time("rx2_20261130_192146.sc16", -6).isoformat() == "2026-12-01T01:21:46+00:00"
+    assert recordings.name_ns("20261214T192114.916818175_x", -6) % 1_000_000_000 == 916818175
+    assert recordings.name_time("202611190936001.dat", -6) is None  # 15 digits
 
 
 def test_receiver_labels():
     assert recordings.receiver_label("raw/rx2_beast.bin") == "rx2"
+    assert recordings.receiver_label("rx2_20261130_192146.sc16") == "rx2"
     assert recordings.receiver_label("antenna-3.dat") == "antenna3"
     assert recordings.receiver_label("20261214T192114_3rx_4kvideo.zip") == ""  # "3rx" is a count, not a label
 
@@ -118,7 +123,11 @@ def test_convert_writes_recordings_csv(data_dir, tmp_path):
     assert rx2["n_gaps"] == "1" and "(100 s)" in rx2["gaps_over_limit"]
     assert rx2["gaps_over_limit"].startswith("01:24:3")  # 200 s after 01:21:14.9
 
-    assert rows["20261214T192114.916818175_3rx_4kvideo.zip!raw/rx3_samples.cu8"]["status"].startswith("not converted")
+    noise = rows["20261214T192114.916818175_3rx_4kvideo.zip!raw/rx3_samples.cu8"]
+    if recordings.find_demod(None):  # demodulated: random bytes hold no messages
+        assert noise["status"] == "converted" and int(noise["n_messages"] or 0) == 0
+    else:
+        assert noise["status"].startswith("not converted: needs Group 09")
     assert rows["20261119093600_beast_binary.tar.bz2"]["status"].startswith("skipped: starts before")
     assert rows["sub/20261209T120000_rx1.dat"]["status"] == "converted"
     assert rows["Unconfirmed 1.crdownload"]["kind"] == "incomplete"
@@ -165,3 +174,85 @@ def test_pipeline_no_rank_and_flags(encounter, tmp_path):
     assert str(t0).startswith("2026-12-15 01:21:14.5")
     bad = subprocess.run([PIPELINE, str(src), "--nope"], capture_output=True, text=True)
     assert bad.returncode == 2 and "unknown option" in bad.stderr
+
+
+# ---------------------------------------------------------------- raw IQ
+
+def _demod_tools():
+    demod = recordings.find_demod(os.environ.get("ADSB_DEMOD"))
+    synth = demod and os.path.join(os.path.dirname(demod), "adsb-iqsynth")
+    if not demod or not os.path.exists(synth):
+        pytest.skip("Group 09's adsb-demod / adsb-iqsynth not built (see docs/new-recordings.md)")
+    return demod, synth
+
+
+def test_iq_is_listed_with_its_length(tmp_path):
+    d = tmp_path / "up"
+    d.mkdir()
+    (d / "rx2_20261209_120000.sc16").write_bytes(b"\x00\x01" * 2_400_000)  # 1.2 M samples of 4 bytes
+    os.utime(d / "rx2_20261209_120000.sc16", (1, 1))
+    r = subprocess.run(TOOL + ["scan", str(d), "-o", str(tmp_path / "s.csv")], capture_output=True, text=True,
+                       check=True)
+    assert "radio-samples" in r.stdout
+    row = next(csv.DictReader(open(tmp_path / "s.csv")))
+    assert row["iq_format"] == "cs16" and row["receiver"] == "rx2"
+    assert float(row["duration_s"]) == 0.5 and row["start_utc"] == "2026-12-09T18:00:00.000Z"
+    assert row["end_utc"] == "2026-12-09T18:00:00.500Z"
+
+
+def test_iq_without_demod_is_not_converted(tmp_path):
+    d = tmp_path / "up"
+    d.mkdir()
+    (d / "rx1_20261209_120000.sc16").write_bytes(os.urandom(4000))
+    os.utime(d / "rx1_20261209_120000.sc16", (1, 1))
+    r = subprocess.run(TOOL + ["convert", str(d), "--out", str(tmp_path / "w"), "--demod", "/nonexistent"],
+                       capture_output=True, text=True)
+    assert r.returncode == 2 and "not an executable" in r.stderr
+
+
+def test_iq_demodulated_and_converted(tmp_path):
+    demod, synth = _demod_tools()
+    gen = tmp_path / "gen"
+    gen.mkdir()
+    subprocess.run([synth, "-o", str(gen / "scene"), "--format", "cs16", "--aircraft", "12", "--duration", "4",
+                    "--seed", "11"], check=True, capture_output=True)
+    up = tmp_path / "up"
+    up.mkdir()
+    # one recording inside a zip (streamed), one as a plain file
+    with zipfile.ZipFile(up / "20261209_iq_capture.zip", "w") as z:
+        z.write(gen / "scene.sigmf-data", "rx2_20261209_120000.sc16", compress_type=zipfile.ZIP_DEFLATED)
+    shutil.copy(gen / "scene.sigmf-data", up / "rx3_20261209_120000.sc16")
+    for p in up.iterdir():
+        os.utime(p, (1, 1))
+    work = tmp_path / "work"
+    r = subprocess.run(TOOL + ["convert", str(up), "--out", str(work), "--demod", demod],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    rows = {row["receiver"]: row for row in csv.DictReader(open(work / "recordings.csv"))}
+    for rx in ("rx2", "rx3"):
+        row = rows[rx]
+        assert row["status"] == "converted" and row["kind"] == "radio-samples", row
+        assert int(row["n_messages"]) > 100 and int(row["n_aircraft"]) >= 8
+        out = row["out_dir"]
+        # first message = name time (sample zero) + the demodulator's counter at that message
+        beast = open(out + ".beast", "rb").read(65536)
+        tick = recordings.first_counter(beast)
+        assert 0 < tick < 4 * 12e6
+        t0 = pq.read_table(os.path.join(out, "messages.parquet"), columns=["t"]).column(0)[0].as_py()
+        expect = recordings.name_ns("rx_20261209_120000", -6) + round(tick * 1e9 / 12e6)
+        assert int(t0.timestamp() * 1e6) == expect // 1000
+    # both receivers decoded the same samples: same messages
+    assert rows["rx2"]["n_messages"] == rows["rx3"]["n_messages"]
+
+
+def test_same_name_twice_gets_two_folders(encounter, tmp_path):
+    d, _ = encounter
+    up = tmp_path / "up"
+    for sub in ("a", "b"):
+        (up / sub).mkdir(parents=True)
+        shutil.copy(d / "enc.beast", up / sub / "20261209T120000_rx1.dat")
+        os.utime(up / sub / "20261209T120000_rx1.dat", (1, 1))
+    work = tmp_path / "work"
+    subprocess.run(TOOL + ["convert", str(up), "--out", str(work)], check=True, capture_output=True)
+    outs = [row["out_dir"] for row in csv.DictReader(open(work / "recordings.csv"))]
+    assert len(outs) == 2 and len(set(outs)) == 2 and all(os.path.isdir(o) for o in outs)

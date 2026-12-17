@@ -1,41 +1,51 @@
 #!/usr/bin/env python3
-"""Inventory the professor's recordings, convert the ADS-B ones, write recordings.csv.
+"""Inventory the professor's recordings, convert the radio ones, write recordings.csv.
 
     # 1. what is there (fast: reads only the first bytes of each file, nothing is decoded)
     python3 tools/recordings.py scan DATA_DIR [-o recordings_scan.csv]
 
-    # 2. convert every ADS-B recording that starts after a date, one Parquet folder each,
+    # 2. convert every radio recording that starts after a date, one Parquet folder each,
     #    then write recordings.csv (times, gaps, message and aircraft counts, errors)
     python3 tools/recordings.py convert DATA_DIR --out WORK_DIR [--after 2026-11-25T00:00-06:00]
-                                        [--only TEXT] [--dry-run] [--db]
+                                        [--demod PATH] [--only TEXT] [--dry-run] [--db]
 
 DATA_DIR is only read: files are opened read-only, archives are read in place
-(zip members are streamed into the converter through a named pipe, tar
-archives are streamed by tools/run_pipeline.sh), and nothing is written next
-to them. Files still downloading (*.crdownload, *.part, *.tmp) or modified in
-the last --settle-minutes are skipped and listed as "incomplete".
+(zip members are streamed through a named pipe, tar archives by
+tools/run_pipeline.sh), and nothing is written next to them. Files still
+downloading (*.crdownload, *.part, *.tmp) or modified in the last
+--settle-minutes are skipped and listed as "incomplete".
 
 Conversion uses tools/run_pipeline.sh with --no-rank, so no collision-risk
 ranking or scoring is run on these recordings: they are the unseen test for
 verify/fresh_test.py. PostgreSQL loading is off unless --db.
 
 Recognised by content, not just by name:
-  adsb-beast     Mode-S Beast bytes (0x1A, type '1'/'2'/'3', 6-byte counter, signal, frame)
-  radio-samples  raw receiver samples (IQ: .iq .cu8 .cs8 .cs16 .cf32 .sigmf-data, or .raw/.bin
-                 that is not Beast). beast2parquet cannot read these: they need a demodulator
-                 first (Group 19's or Group 09's); they are listed, not converted
-  video          MP4/MOV (start and length from the file's own header), MKV, AVI
+  adsb-beast     Mode-S Beast bytes (0x1A, type '1'/'2'/'3', 6-byte counter, signal, frame),
+                 what dump1090 / readsb / Group 09's adsb-demod write
+  radio-samples  raw receiver samples (IQ). The professor's SDR (a Pluto+) records
+                 rxN_YYYYMMDD_HHMMSS.sc16: signed 16-bit I and Q at 2.4 MS/s. Also .cs16,
+                 .sc16q11, .cu8, .cs8, .cf32. These are demodulated with Group 09's
+                 adsb-demod (built from the external/IE421-G19-ADSB submodule, see
+                 docs/new-recordings.md) into Beast, then converted like any other.
+                 Without adsb-demod they are listed, with their length, and not converted.
+  video          MP4/MOV (length and creation time from the file's own header), MKV, AVI
   other          anything else
 
-Times: a recording's name starts with its local start time, either
-20261119093600_... or 20261214T192114.916818175_..., read as US Central
-(--utc-offset, default -6). For ADS-B, start, end and gaps in recordings.csv
-come from the decoded messages themselves; gaps are silences of more than
---gap-s (default 60) seconds with no message at all.
+Times: a recording's name carries its local start time, as
+20261119093600_..., 20261214T192114.916818175_... or rx2_20261130_192146...,
+read as US Central (--utc-offset, default -6). That is the time of the
+recording's first sample. A Beast file whose 12 MHz counter starts near zero
+(adsb-demod and readsb count from the first sample) gets its first message at
+that time plus the counter's offset; a receiver's own Beast output (counter
+running since power-on) gets the name time for its first message. For radio
+recordings, start, end and gaps in recordings.csv come from the decoded
+messages; gaps are silences of more than --gap-s (default 60) seconds with no
+message at all.
 
 recordings.csv has no coordinates: the receiver is named by the label in the
 file name (rx1, rx2, ...), so the file can be shared without giving away the
-lab's location. Keep it and the Parquet folders out of git all the same.
+lab's location. The Parquet folders and stats files do contain positions:
+keep them out of git.
 """
 
 from __future__ import annotations
@@ -43,6 +53,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -60,14 +71,24 @@ from dataclasses import asdict, dataclass, field
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PIPELINE = os.path.join(ROOT, "tools", "run_pipeline.sh")
+DEMOD_CANDIDATES = [
+    os.path.join(ROOT, "external", "IE421-G19-ADSB", "core", "build", "release", "tools", "adsb-demod"),
+    os.path.join(ROOT, "external", "IE421-G19-ADSB", "core", "build", "tools", "adsb-demod"),
+]
 
 INCOMPLETE_SUFFIXES = (".crdownload", ".part", ".partial", ".tmp", ".download")
-IQ_SUFFIXES = (".iq", ".cu8", ".cs8", ".cs16", ".cf32", ".sigmf-data", ".raw", ".bin", ".dat")
+# raw IQ: extension -> (adsb-demod --format, bytes per complex sample). SC16Q11 is stored in
+# signed 16-bit words, so the cs16 reader takes it unchanged (the scale does not matter to a
+# detector that compares levels; Group 09 use the same fallback).
+IQ_FORMATS = {".sc16": ("cs16", 4), ".sc16q11": ("cs16", 4), ".cs16": ("cs16", 4), ".ci16": ("cs16", 4),
+              ".cu8": ("cu8", 2), ".cs8": ("cs8", 2), ".cf32": ("cf32", 8)}
+MAYBE_IQ_SUFFIXES = (".iq", ".raw", ".bin", ".dat", ".sigmf-data")
 VIDEO_SUFFIXES = (".mp4", ".mov", ".m4v", ".mkv", ".avi", ".mts")
 TAR_SUFFIXES = (".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tar.xz")
-NAME_TIME = re.compile(r"^(\d{4})(\d{2})(\d{2})T?(\d{2})(\d{2})(\d{2})(\.\d+)?")
+NAME_TIME = re.compile(r"(?<!\d)(\d{4})(\d{2})(\d{2})[T_]?(\d{2})(\d{2})(\d{2})(\.\d+)?(?!\d)")
 RECEIVER = re.compile(r"(?i)(?:^|[_\-./ ])((?:rx|receiver|antenna|ant)[_-]?\d+)(?=$|[_\-./ ])")
 BEAST_LEN = {0x31: 2, 0x32: 7, 0x33: 14}
+CLOCK_FROM_ZERO_S = 60.0  # a first counter value below this is taken as "counted from the first sample"
 
 
 # ---------------------------------------------------------------------------
@@ -93,7 +114,9 @@ class Recording:
     errors: str = ""
     status: str = ""
     out_dir: str = ""
+    iq_format: str = ""
     notes: list[str] = field(default_factory=list)
+    name_ns: int | None = None     # name time as UTC ns (not written)
 
     @property
     def member(self) -> str:
@@ -103,20 +126,29 @@ class Recording:
     def path(self) -> str:
         return self.source.split("!", 1)[0]
 
+    @property
+    def basename(self) -> str:
+        return os.path.basename(self.member or self.path)
 
-def name_time(name: str, utc_offset_h: float) -> dt.datetime | None:
-    """Start time encoded at the beginning of a file name, as UTC."""
-    m = NAME_TIME.match(os.path.basename(name))
+
+def name_ns(name: str, utc_offset_h: float) -> int | None:
+    """Start time in a file name, as UTC nanoseconds since 1970 (fraction kept to the ns)."""
+    m = NAME_TIME.search(os.path.basename(name))
     if not m:
         return None
     y, mo, d, h, mi, s = (int(g) for g in m.groups()[:6])
-    frac = m.group(7) or ""
     try:
-        t = dt.datetime(y, mo, d, h, mi, s)
+        t = dt.datetime(y, mo, d, h, mi, s, tzinfo=dt.timezone.utc)
     except ValueError:
         return None
-    us = int((frac[1:] + "000000")[:6]) if frac else 0
-    return (t + dt.timedelta(microseconds=us) - dt.timedelta(hours=utc_offset_h)).replace(tzinfo=dt.timezone.utc)
+    frac = (m.group(7) or ".")[1:]
+    ns = int((frac + "000000000")[:9]) if frac else 0
+    return int(t.timestamp()) * 1_000_000_000 + ns - round(utc_offset_h * 3600) * 1_000_000_000
+
+
+def name_time(name: str, utc_offset_h: float) -> dt.datetime | None:
+    ns = name_ns(name, utc_offset_h)
+    return None if ns is None else dt.datetime.fromtimestamp(ns // 1000 / 1e6, dt.timezone.utc)
 
 
 def receiver_label(*names: str) -> str:
@@ -128,40 +160,66 @@ def receiver_label(*names: str) -> str:
 
 
 def iso(t: dt.datetime | None) -> str:
-    return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")[:-4] + "Z" if t else ""
+    return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z" if t else ""
+
+
+def iso_ns(ns: int) -> str:
+    """Full-precision UTC time for beast2parquet --start."""
+    s, frac = divmod(ns, 1_000_000_000)
+    return dt.datetime.fromtimestamp(s, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") + f".{frac:09d}Z"
+
+
+def iso_of_ns(ns: int) -> str:
+    return iso(dt.datetime.fromtimestamp(ns // 1000 / 1e6, dt.timezone.utc))
 
 
 # ---------------------------------------------------------------------------
 # Sniffing file contents
 # ---------------------------------------------------------------------------
 
-def looks_like_beast(head: bytes, need: int = 20) -> bool:
-    """At least `need` consecutive well-formed Beast frames from the first sync."""
+def beast_frames(head: bytes):
+    """Yield (counter, frame end offset) for consecutive well-formed Beast frames from the first sync."""
     i = head.find(b"\x1a")
-    while i != -1 and i < len(head) - 2:
-        if head[i + 1] in BEAST_LEN:
-            n, j = 0, i
-            while j < len(head) - 1 and head[j] == 0x1A and head[j + 1] in BEAST_LEN:
-                want = 7 + BEAST_LEN[head[j + 1]]
-                j += 2
-                got = 0
-                while j < len(head) and got < want:
-                    if head[j] == 0x1A:
-                        if j + 1 < len(head) and head[j + 1] == 0x1A:
-                            j += 1
-                        else:
-                            break
-                    got += 1
-                    j += 1
-                if got < want:
-                    break
-                n += 1
-                if n >= need:
-                    return True
-            if j >= len(head) - 1 and n >= 3:
-                return True  # a short file that is Beast all the way
+    while i != -1 and i < len(head) - 1 and head[i + 1] not in BEAST_LEN:
         i = head.find(b"\x1a", i + 1)
-    return False
+    j = i
+    while j != -1 and j < len(head) - 1 and head[j] == 0x1A and head[j + 1] in BEAST_LEN:
+        want = 7 + BEAST_LEN[head[j + 1]]
+        j += 2
+        body = bytearray()
+        while j < len(head) and len(body) < want:
+            if head[j] == 0x1A:
+                if j + 1 < len(head) and head[j + 1] == 0x1A:
+                    j += 1
+                else:
+                    return
+            body.append(head[j])
+            j += 1
+        if len(body) < want:
+            return
+        yield int.from_bytes(body[:6], "big"), j
+
+
+def looks_like_beast(head: bytes, need: int = 20) -> bool:
+    """At least `need` consecutive well-formed Beast frames (fewer if the file is that short)."""
+    n, last_end = 0, 0
+    for _, frame_end in beast_frames(head):
+        n, last_end = n + 1, frame_end
+        if n >= need:
+            return True
+    return n >= 3 and last_end >= len(head) - 1
+
+
+def first_counter(head: bytes) -> int | None:
+    return next((c for c, _ in beast_frames(head)), None)
+
+
+def iq_format(name: str) -> tuple[str, int] | None:
+    low = name.lower()
+    for ext, f in IQ_FORMATS.items():
+        if low.endswith(ext):
+            return f
+    return None
 
 
 def sniff(head: bytes, name: str) -> str:
@@ -174,7 +232,7 @@ def sniff(head: bytes, name: str) -> str:
         return "video"
     if low.endswith(VIDEO_SUFFIXES):
         return "video"
-    if low.endswith(IQ_SUFFIXES):
+    if iq_format(low) or low.endswith(MAYBE_IQ_SUFFIXES):
         return "radio-samples"
     return "other"
 
@@ -268,20 +326,37 @@ def scan(data_dir: str, a) -> list[Recording]:
     return out
 
 
-def _with_name_time(r: Recording, a, *names: str) -> Recording:
+def describe(r: Recording, head: bytes, a, *names: str) -> Recording:
+    """Fill the name time, receiver and, for raw samples, format and length."""
     for n in names:
-        t = name_time(n, a.utc_offset)
-        if t:
-            r.name_start_utc = iso(t)
+        ns = name_ns(n, a.utc_offset)
+        if ns is not None:
+            r.name_ns, r.name_start_utc = ns, iso_of_ns(ns)
             break
     r.receiver = receiver_label(*names)
+    if r.kind == "adsb-beast":
+        c = first_counter(head)
+        if c is not None and c < CLOCK_FROM_ZERO_S * 12e6:
+            r.notes.append(f"counter starts at {c / 12e6:.6f} s: counted from the first sample")
+    if r.kind == "radio-samples":
+        f = iq_format(r.basename)
+        if f:
+            r.iq_format = f[0]
+            dur = r.size_bytes / f[1] / a.iq_rate
+            r.duration_s = round(dur, 3)
+            if r.name_ns is not None:
+                r.start_utc = r.name_start_utc
+                r.end_utc = iso_of_ns(r.name_ns + int(dur * 1e9))
+            r.notes.append(f"{r.iq_format} at {a.iq_rate / 1e6:g} MS/s assumed: {r.size_bytes // f[1]:,} samples")
+        else:
+            r.notes.append("raw samples of unknown format (no recognised extension)")
     return r
 
 
 def scan_file(p: str, size: int, a) -> Recording:
     with open(p, "rb") as f:
         head = f.read(65536)
-    r = _with_name_time(Recording(p, sniff(head, p), size), a, os.path.basename(p))
+    r = describe(Recording(p, sniff(head, p), size), head, a, os.path.basename(p))
     if r.kind == "video":
         created, dur = None, None
         if head[4:8] == b"ftyp":
@@ -303,11 +378,10 @@ def scan_zip(p: str, a) -> list[Recording]:
         for info in zf.infolist():
             if info.is_dir():
                 continue
-            src = f"{p}!{info.filename}"
             with zf.open(info) as f:
                 head = f.read(65536)
-            r = _with_name_time(Recording(src, sniff(head, info.filename), info.file_size, container="zip"),
-                                a, os.path.basename(info.filename), os.path.basename(p))
+            r = Recording(f"{p}!{info.filename}", sniff(head, info.filename), info.file_size, container="zip")
+            describe(r, head, a, os.path.basename(info.filename), os.path.basename(p))
             r.receiver = receiver_label(info.filename, os.path.basename(p))
             if r.kind == "video" and head[4:8] == b"ftyp":
                 if info.compress_type != zipfile.ZIP_STORED:
@@ -331,10 +405,12 @@ def scan_tar(p: str, a) -> Recording:
                 if m.isfile():
                     f = tf.extractfile(m)
                     head = f.read(65536) if f else b""
-                    r = _with_name_time(Recording(p, sniff(head, m.name), size, container="tar"),
-                                        a, os.path.basename(p), os.path.basename(m.name))
+                    r = Recording(p, sniff(head, m.name), size, container="tar")
+                    describe(r, head, a, os.path.basename(p), os.path.basename(m.name))
                     r.receiver = receiver_label(m.name, os.path.basename(p))
                     r.notes.append(f"first member {m.name}")
+                    if r.kind == "radio-samples":
+                        r.notes.append("raw samples inside a tar: extract it to convert")
                     return r
     except (tarfile.TarError, OSError, EOFError) as e:
         return Recording(p, "other", size, container="tar", status=f"unreadable tar: {e}")
@@ -364,49 +440,116 @@ def video_times(r: Recording, created, dur) -> None:
 # Convert
 # ---------------------------------------------------------------------------
 
-def out_name(r: Recording) -> str:
-    base = os.path.basename(r.member or r.path)
-    stem = re.sub(r"(\.tar)?\.[A-Za-z0-9]+$", "", base)
+def out_name(r: Recording, taken: set) -> str:
+    """A folder name for the recording's Parquet, unique within the run (two
+    of the professor's archives share a basename)."""
+    stem = re.sub(r"(\.tar)?\.[A-Za-z0-9-]+$", "", r.basename)
     if r.container == "zip":
         z = os.path.splitext(os.path.basename(r.path))[0]
-        prefix = z if not NAME_TIME.match(stem) else ""
-        stem = f"{prefix}__{stem}" if prefix else stem
-    return re.sub(r"[^A-Za-z0-9._-]+", "_", stem)
+        stem = stem if NAME_TIME.search(stem) else f"{z}__{stem}"
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem)
+    if stem in taken:
+        stem = f"{stem}__{hashlib.sha1(r.source.encode()).hexdigest()[:8]}"
+    taken.add(stem)
+    return stem
 
 
-def stream_member(zpath: str, member: str, fifo: str, err: list) -> None:
+def open_source(r: Recording):
+    """A readable binary stream of the recording, wherever it sits."""
+    if r.container == "zip":
+        zf = zipfile.ZipFile(r.path)
+        f = zf.open(r.member)
+        f_close = f.close
+
+        def close():
+            f_close()
+            zf.close()
+        f.close = close
+        return f
+    return open(r.path, "rb")
+
+
+def feed_fifo(r: Recording, fifo: str, err: list) -> None:
     try:
-        with zipfile.ZipFile(zpath) as zf, zf.open(member) as src, open(fifo, "wb") as dst:
+        with open_source(r) as src, open(fifo, "wb") as dst:
             shutil.copyfileobj(src, dst, 1 << 20)
     except BrokenPipeError:
-        err.append("converter stopped reading")
+        err.append("reader stopped early")
     except Exception as e:  # reported in recordings.csv, the batch goes on
         err.append(f"{type(e).__name__}: {e}")
 
 
-def convert_one(r: Recording, work: str, a) -> None:
-    out = os.path.join(work, out_name(r))
+def find_demod(path: str | None) -> str | None:
+    for p in ([path] if path else DEMOD_CANDIDATES):
+        if p and os.path.isfile(p) and os.access(p, os.X_OK):
+            return p
+    return None
+
+
+def demodulate(r: Recording, beast_path: str, log, demod: str, a) -> str | None:
+    """Raw samples -> Beast with Group 09's adsb-demod, streamed. Returns an error or None."""
+    err: list = []
+    th = None
+    if r.container == "zip":
+        tmp = tempfile.mkdtemp(prefix="iq_")
+        src = os.path.join(tmp, "samples")
+        os.mkfifo(src)
+        th = threading.Thread(target=feed_fifo, args=(r, src, err), daemon=True)
+        th.start()
+    else:
+        tmp, src = None, r.path
+    cmd = [demod, src, "--format", r.iq_format, "--rate", f"{a.iq_rate:g}", "--beast", beast_path]
+    log.write("$ " + " ".join(cmd) + "\n")
+    log.flush()
+    rc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT).returncode
+    if th:
+        th.join(timeout=30)
+        shutil.rmtree(tmp, ignore_errors=True)
+    if rc != 0 or err:
+        return f"adsb-demod exit {rc}" + (f"; {'; '.join(err)}" if err else "")
+    return None
+
+
+def convert_one(r: Recording, work: str, taken: set, demod: str | None, a) -> None:
+    out = os.path.join(work, out_name(r, taken))
     r.out_dir = out
     flags = ["--no-rank"] + ([] if a.db else ["--no-db"])
     env = dict(os.environ, UTC_OFFSET=str(a.utc_offset))
     log_path = out + ".log"
-    if r.container == "zip":
-        tmp = tempfile.mkdtemp(prefix="rec_")
-        # the pipe carries the name the start time is read from
-        tname = os.path.basename(r.member)
-        if not NAME_TIME.match(tname):
-            tname = os.path.splitext(os.path.basename(r.path))[0] + "_" + tname
-        fifo = os.path.join(tmp, tname)
-        os.mkfifo(fifo)
-        err: list = []
-        th = threading.Thread(target=stream_member, args=(r.path, r.member, fifo, err), daemon=True)
-        th.start()
-        cmd = [PIPELINE, fifo, out] + flags
-    else:
-        tmp, err, th = None, [], None
-        cmd = [PIPELINE, r.path, out] + flags
+    tmp, err, th = None, [], None
     with open(log_path, "w") as log:
-        rc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=env).returncode
+        if r.kind == "radio-samples":
+            beast = out + ".beast"
+            e = demodulate(r, beast, log, demod, a)
+            if e:
+                r.status = f"failed ({e}); see {log_path}"
+                return
+            r.notes.append(f"demodulated with adsb-demod ({os.path.getsize(beast):,} bytes of Beast kept beside the folder)")
+            src = beast
+            with open(beast, "rb") as f:
+                head = f.read(65536)
+        elif r.container == "zip":
+            tmp = tempfile.mkdtemp(prefix="rec_")
+            src = os.path.join(tmp, "capture.beast")
+            os.mkfifo(src)
+            th = threading.Thread(target=feed_fifo, args=(r, src, err), daemon=True)
+            th.start()
+            with open_source(r) as f:
+                head = f.read(65536)
+        else:
+            src = r.path
+            with open(src, "rb") as f:
+                head = f.read(65536)
+        # The UTC time of the first frame, for beast2parquet --start
+        c = first_counter(head)
+        start_ns = r.name_ns
+        if start_ns is not None and c is not None and c < CLOCK_FROM_ZERO_S * 12e6:
+            start_ns += round(c * 1e9 / 12e6)
+        if start_ns is not None:
+            env["START"] = iso_ns(start_ns)
+        log.write(f"$ START={env.get('START', '')} {PIPELINE} {src} {out} {' '.join(flags)}\n")
+        log.flush()
+        rc = subprocess.run([PIPELINE, src, out] + flags, stdout=log, stderr=subprocess.STDOUT, env=env).returncode
     if th:
         th.join(timeout=30)
         shutil.rmtree(tmp, ignore_errors=True)
@@ -424,9 +567,9 @@ def summarise(r: Recording, out: str, a) -> None:
     with open(os.path.join(out, "conversion_stats.json")) as f:
         s = json.load(f)
     d, p, c, fr = s["decode"], s["parser"], s["counter"], s["frames"]
+    air = s["positions"]["airborne"]
     r.n_messages = d["messages_written"]
-    r.n_positions = s["positions"]["airborne"]["total"] - s["positions"]["airborne"]["unresolved"] \
-        - s["positions"]["airborne"]["rejected"]
+    r.n_positions = air["total"] - air["unresolved"] - air["rejected"]
     errs = {"bad CRC": d["bad_crc"], "bad length": d["bad_length"], "unknown DF": d["unknown_df"],
             "truncated frames": p["truncated"], "bad frame types": p["bad_type"],
             "skipped bytes": p["skipped_bytes"], "counter resets": c["resets"],
@@ -455,21 +598,19 @@ def summarise(r: Recording, out: str, a) -> None:
     if first is None:
         return
     utc = lambda ns: dt.datetime.fromtimestamp(ns / 1e9, dt.timezone.utc)  # noqa: E731
-    r.start_utc, r.end_utc = iso(utc(first)), iso(utc(prev))
+    r.start_utc, r.end_utc = iso_of_ns(first), iso_of_ns(prev)
     r.duration_s = round((prev - first) / 1e9, 1)
     r.n_gaps = len(gaps)
     r.gaps_over_limit = "; ".join(f"{utc(x):%H:%M:%S}-{utc(y):%H:%M:%S}Z ({(y - x) / 1e9:.0f} s)" for x, y in gaps)
-    if r.name_start_utc and s["start"]["source"] != "file_name":
-        r.notes.append("start time not taken from the name")
 
 
 # ---------------------------------------------------------------------------
 # Output
 # ---------------------------------------------------------------------------
 
-COLUMNS = ["source", "kind", "container", "receiver", "size_bytes", "name_start_utc", "start_utc", "end_utc",
-           "duration_s", "n_gaps", "gaps_over_limit", "n_messages", "n_aircraft", "n_positions", "errors",
-           "status", "out_dir", "notes"]
+COLUMNS = ["source", "kind", "container", "receiver", "size_bytes", "iq_format", "name_start_utc", "start_utc",
+           "end_utc", "duration_s", "n_gaps", "gaps_over_limit", "n_messages", "n_aircraft", "n_positions",
+           "errors", "status", "out_dir", "notes"]
 
 
 def write_csv(rows: list[Recording], path: str, data_dir: str) -> None:
@@ -487,8 +628,7 @@ def show(rows: list[Recording]) -> None:
     for r in rows:
         when = r.start_utc or r.name_start_utc or "?"
         extra = f" {r.n_messages:,} msgs, {r.n_aircraft:,} aircraft, gaps {r.n_gaps}" if r.n_messages is not None else ""
-        print(f"  {r.kind:<13} {r.size_bytes / 1e9:8.2f} GB  {when:<24} {r.receiver:<6} "
-              f"{os.path.basename(r.member or r.path)}{extra}  {r.status}")
+        print(f"  {r.kind:<13} {r.size_bytes / 1e9:8.2f} GB  {when:<24} {r.receiver:<6} {r.basename}{extra}  {r.status}")
 
 
 def main() -> int:
@@ -501,12 +641,15 @@ def main() -> int:
         s.add_argument("--settle-minutes", type=float, default=5.0,
                        help="skip files changed more recently than this (still downloading)")
         s.add_argument("--gap-s", type=float, default=60.0)
+        s.add_argument("--iq-rate", type=float, default=2.4e6, help="sample rate of raw IQ recordings (default 2.4e6)")
     s = sub.choices["scan"]
     s.add_argument("-o", "--csv", default=None)
     s = sub.choices["convert"]
     s.add_argument("--out", required=True, help="work folder for the Parquet output (not inside DATA_DIR)")
     s.add_argument("--after", default="2026-11-25T00:00-06:00",
-                   help="convert ADS-B recordings starting at or after this time (default: after Nov 24, 2026)")
+                   help="convert recordings starting at or after this time (default: after Nov 24, 2026)")
+    s.add_argument("--demod", default=None,
+                   help="Group 09's adsb-demod, for raw IQ (default: the build in external/IE421-G19-ADSB/core/build)")
     s.add_argument("--only", default=None, help="only recordings whose path contains this text")
     s.add_argument("--dry-run", action="store_true", help="say what would be converted, convert nothing")
     s.add_argument("--db", action="store_true", help="also load each recording into PostgreSQL (off by default)")
@@ -527,35 +670,42 @@ def main() -> int:
         print(f"--out {work} is inside the data folder; choose a folder outside it", file=sys.stderr)
         return 2
     os.makedirs(work, exist_ok=True)
-    after = dt.datetime.fromisoformat(a.after.replace("Z", "+00:00"))
+    after_ns = int(dt.datetime.fromisoformat(a.after.replace("Z", "+00:00")).timestamp() * 1e9)
+    demod = find_demod(a.demod)
+    if a.demod and not demod:
+        print(f"--demod {a.demod} is not an executable file", file=sys.stderr)
+        return 2
     todo = []
     for r in rows:
-        if r.kind != "adsb-beast" or r.status:
+        if r.kind not in ("adsb-beast", "radio-samples") or r.status:
             continue
         if a.only and a.only not in r.source:
             r.status = "not selected (--only)"
-            continue
-        if not r.name_start_utc:
+        elif r.name_ns is None:
             r.status = "skipped: no start time in the name"
-            continue
-        if dt.datetime.fromisoformat(r.name_start_utc.replace("Z", "+00:00")) < after:
+        elif r.name_ns < after_ns:
             r.status = f"skipped: starts before {a.after}"
-            continue
-        todo.append(r)
+        elif r.kind == "radio-samples" and not r.iq_format:
+            r.status = "not converted: raw samples of unknown format"
+        elif r.kind == "radio-samples" and r.container == "tar":
+            r.status = "not converted: raw samples inside a tar (extract it first)"
+        elif r.kind == "radio-samples" and not demod:
+            r.status = "not converted: needs Group 09's adsb-demod (see docs/new-recordings.md, or --demod)"
+        else:
+            todo.append(r)
     for r in rows:
-        if r.kind == "radio-samples" and not r.status:
-            r.status = "not converted: raw radio samples need a demodulator first"
-        elif r.kind == "video" and not r.status:
+        if r.kind == "video" and not r.status:
             r.status = "listed (video is not converted)"
-    print(f"{len(todo)} ADS-B recording(s) to convert into {work}")
+    print(f"{len(todo)} radio recording(s) to convert into {work}" + (f" (demodulator: {demod})" if demod else ""))
+    taken: set = set()
     for i, r in enumerate(todo, 1):
-        print(f"[{i}/{len(todo)}] {os.path.basename(r.member or r.path)} ...", flush=True)
+        print(f"[{i}/{len(todo)}] {r.basename} ...", flush=True)
         if a.dry_run:
-            r.status = "would convert"
-            r.out_dir = os.path.join(work, out_name(r))
+            r.status = "would convert" + (" (demodulate first)" if r.kind == "radio-samples" else "")
+            r.out_dir = os.path.join(work, out_name(r, taken))
             continue
         t0 = time.time()
-        convert_one(r, work, a)
+        convert_one(r, work, taken, demod, a)
         print(f"    {r.status} in {time.time() - t0:.0f} s"
               + (f": {r.n_messages:,} messages, {r.n_aircraft:,} aircraft, errors: {r.errors}" if r.n_messages is not None else ""))
     path = a.csv or os.path.join(work, "recordings.csv")
