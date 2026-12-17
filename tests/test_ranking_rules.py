@@ -73,7 +73,7 @@ def test_rebroadcast_does_not_replace_an_aircrafts_own_position(tmp_path):
 
 def test_satellite_height_is_not_compared_with_pressure_altitude(tmp_path):
     """A is level with B by pressure altitude. Its GNSS reports, 800 ft higher and the newest, must not count."""
-    rows = (leg(A, range(60), 41.0) + leg(A, [s + 0.5 for s in range(60)], 41.0, alt=3800, gnss=True)
+    rows = (leg(A, [s + 0.5 for s in range(60)], 41.0) + leg(A, range(60), 41.0, alt=3800, gnss=True)
             + leg(B, range(60), 41.005))
     _, ev = rank(tmp_path, rows)
     assert len(ev) and ev.dz_now_ft.max() < 1
