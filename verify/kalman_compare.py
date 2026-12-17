@@ -12,6 +12,8 @@ forecast_check.py) and is checked against the same outcomes:
                 and recently manoeuvring aircraft get a faster growing error
     autopilot   kalman+, and aircraft follow the altitude and heading selected on
                 their autopilot, which they broadcast (risk/autopilot.py)
+    roads       autopilot, and aircraft tend to go where earlier ones went from
+                the same place (risk/roads.py)
 
 MAIN SCORE, fixed before any test day was looked at: the share of alarms that
 are false when each version is set to catch as many of the entries (samples
@@ -40,11 +42,12 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "risk")]
 import autopilot  # noqa: E402
+import roads  # noqa: E402
 import forecast_check as fc  # noqa: E402
 import kalman  # noqa: E402
 
 NS = 1_000_000_000
-VERSIONS = ["current", "retuned", "kalman", "kalman+", "autopilot"]
+VERSIONS = ["current", "retuned", "kalman", "kalman+", "autopilot", "roads"]
 TAU = np.arange(0, 301, 5.0)  # seconds ahead at which a pair is examined
 CURRENT = dict(sigma_pos_nm=0.05, sigma_vel_kt=15.0, sigma_alt_ft=50.0, sigma_vrate_fpm=400.0)
 
@@ -113,15 +116,48 @@ def grid_plans(targets, keys: pd.DataFrame, st):
     return out
 
 
+def plan_trust(plans, i, j, follow_alt, follow_head):
+    trust = np.where(plans[:, 0] > 0, follow_alt, 1.0) * np.where(np.isnan(plans[:, 2]), 1.0, follow_head)
+    return trust[i] * trust[j]
+
+
 def pair_risk_with_plans(st, age, i, j, s: kalman.Settings, plans, follow_alt, follow_head, hold_fpm) -> np.ndarray:
     """Two possible futures, weighted: both aircraft follow their settings, or they go on as they are.
     follow_alt, follow_head: how far each kind of setting is trusted."""
-    trust = np.where(plans[:, 0] > 0, follow_alt, 1.0) * np.where(np.isnan(plans[:, 2]), 1.0, follow_head)
-    w = trust[i] * trust[j]
+    w = plan_trust(plans, i, j, follow_alt, follow_head)
     out = pair_risk(st, age, i, j, s)
     has = np.flatnonzero((plans[i, 0] > 0) | (plans[j, 0] > 0) | ~np.isnan(plans[i, 2]) | ~np.isnan(plans[j, 2]))
     tab = autopilot.ahead(st[:, None, :], plans[:, None, :], age[:, None] + TAU[None, :], s, hold_fpm)
     out[has] = w[has] * pair_risk(st, age, i[has], j[has], s, table=tab) + (1 - w[has]) * out[has]
+    return out
+
+
+def grid_roads(lib, keys: pd.DataFrame, st, age):
+    """Where earlier aircraft went from where each (icao, t_s) is now."""
+    c = {name: st[:, n] for n, name in enumerate(kalman.COLS)}
+    rows = roads.find(lib, keys.t_s.to_numpy(), c["lat"], c["lon"], c["alt"], c["vn"], c["ve"])
+    has = np.flatnonzero(rows[:, 0] >= 0)
+    speed, t = np.hypot(c["vn"], c["ve"]), age[:, None] + TAU[None, :]
+    out = {k: np.zeros(t.shape, np.float32) for k in ("north", "east", "climb", "var_h", "var_v")}
+    out["n"] = np.zeros(len(st), int)
+    for b in range(0, len(has), 10_000):
+        q = has[b:b + 10_000]
+        for k, v in roads.paths(lib, rows[q], speed[q], t[q]).items():
+            out[k][q] = v
+    return out
+
+
+def pair_risk_with_roads(st, age, i, j, s: kalman.Settings, plans, road, without, hold_fpm, follow_road, **error):
+    """A third possible future next to those of pair_risk_with_plans, whose result is `without`:
+    both aircraft keep to the road where one is known. follow_road: how far a road is trusted."""
+    t = age[:, None] + TAU[None, :]
+    tab = roads.fuse(autopilot.ahead(st[:, None, :], plans[:, None, :], t, s, hold_fpm), road,
+                     st[:, kalman.COLS.index("alt")], t, **error)
+    trust = np.where(road["n"] > 0, follow_road, 1.0)
+    has = np.flatnonzero((road["n"][i] > 0) | (road["n"][j] > 0))
+    w = (trust[i] * trust[j])[has]
+    out = without.copy()
+    out[has] = w * pair_risk(st, age, i[has], j[has], s, table=tab) + (1 - w) * without[has]
     return out
 
 
@@ -236,9 +272,21 @@ def targets_of(job):
     return path
 
 
-def score_day(job):
-    """All versions' risk for the usable predictions of one prepared day."""
-    path, target_path, settings = job
+def roads_of(path):
+    """The tracks of one prepared window as a memory for roads.find. Kept on disk."""
+    out = path[:-4] + ".roads.npz"
+    if not os.path.exists(out):
+        with open(path, "rb") as f:  # our own file from prepare()
+            lib = roads.library(pickle.load(f)[0])
+        np.savez(out, **lib)
+    return out
+
+
+def load_roads(paths):
+    return roads.join([dict(np.load(p)) for p in paths])
+
+
+def load_day(path, target_path):
     with open(path, "rb") as f:  # our own files from prepare() and targets_of()
         P, V, ev = pickle.load(f)
     with open(target_path, "rb") as f:
@@ -246,6 +294,56 @@ def score_day(job):
     d = ev[ev.group.isin(["entered", "stayed out"])].reset_index(drop=True)
     d["t_s"] = d.t_s.astype("int64")
     d["day"] = os.path.basename(path)[:-4]
+    return P, V, targets, d
+
+
+def score_day(job):
+    """All versions' risk for the usable predictions of one prepared day."""
+    path, target_path, road_paths, settings = job
+    P, V, targets, d = load_day(path, target_path)
+    return score(P, V, targets, d, load_roads(road_paths), settings)
+
+
+def live_check(job, moments=6):
+    """Largest change in any risk when everything after the moment of prediction is deleted (0: no peeking)."""
+    path, target_path, road_paths, settings = job
+    P, V, targets, d = load_day(path, target_path)
+    worst, n, with_road = 0.0, 0, 0
+    everything = load_roads(road_paths)
+    busy = d.groupby("t_s").size().sort_values(ascending=False).index[:200]
+    for now in np.random.default_rng(1).choice(busy, moments, replace=False):
+        def cut(x):
+            return {k: (t[t <= now * NS], v[t <= now * NS]) for k, (t, v) in x.items()}
+        q = d[d.t_s == now].reset_index(drop=True)
+        libs = [roads.library(cut(P))]
+        for p in road_paths:  # other recordings: only those over by now
+            a = load_roads([p])
+            if p != roads_of(path) and a["t"].max() <= now:
+                libs.append(a)
+        a = score(P, V, targets, q, everything, settings)
+        b = score(cut(P), cut(V), cut(targets), q, roads.join(libs), settings)
+        worst = max(worst, float(np.abs(a[VERSIONS].to_numpy() - b[VERSIONS].to_numpy()).max()))
+        n, with_road = n + len(q), with_road + int((a.roads != a.autopilot).sum())
+    return worst, n, with_road
+
+
+def details(u, new, old):
+    """Is the gain of `new` over `old` real? By day, at other thresholds, and how honest the percentages are."""
+    show = ["false_share", "minus_main", "diff_lo", "diff_hi", "entries_warned", "of"]
+    rows = []
+    cases = [(d, u[u.day == d].reset_index(drop=True), old, 0.10) for d in u.day.unique()]
+    cases += [("all", u, old, 0.10), ("all, 1%", u, "current", 0.01), ("all, 50%", u, "current", 0.50)]
+    for name, x, main, at in cases:
+        t = compare(x, [main, new], main=main, threshold=at, n_boot=200)
+        rows.append({"case": name, "against": main, "its": t.false_share[0], **t.loc[1, show].to_dict()})
+    print(f"\n{new} (minus_main: share of false alarms less that of the version it is compared with)")
+    print(pd.DataFrame(rows).round(3).to_string(index=False))
+    g = u.groupby(pd.cut(u[new], [.01, .05, .1, .2, .3, .5, .7, 1.01], right=False), observed=True)
+    print("\nsaid / entered: " + ", ".join(f"{a:.0%}/{b:.0%}" for a, b in zip(g[new].mean(), g.entered.mean())))
+
+
+def score(P, V, targets, d, lib, settings):
+    d = d.copy()
     d["current"], d["retuned"] = d.risk, current_risk(d, settings["retuned"])
     keys, i, j = aircraft_moments(d)
     for name in ("kalman", "kalman+"):
@@ -255,7 +353,10 @@ def score_day(job):
     trust = {k: own.pop(k) for k in ("follow_alt", "follow_head", "hold_fpm")}
     s = kalman.Settings(**own)
     st, age = grid_states(P, V, keys, s)
-    d["autopilot"] = pair_risk_with_plans(st, age, i, j, s, grid_plans(targets, keys, st), **trust)
+    d["autopilot"] = pair_risk_with_plans(st, age, i, j, s, plans := grid_plans(targets, keys, st), **trust)
+    road = grid_roads(lib, keys, st, age)
+    d["roads"] = pair_risk_with_roads(st, age, i, j, s, plans, road, d.autopilot.to_numpy(), trust["hold_fpm"],
+                                      **settings["roads"])
     return d[["day", "icao1", "icao2", "t_s", "t_enter_s", "entered", *VERSIONS]]
 
 
@@ -264,8 +365,12 @@ def main() -> int:
     ap.add_argument("parquet_dir")
     ap.add_argument("work_dir")
     ap.add_argument("--day", nargs=3, action="append", required=True, metavar=("NAME", "FROM", "UNTIL"))
+    ap.add_argument("--memory", nargs=3, action="append", default=[], metavar=("NAME", "FROM", "UNTIL"),
+                    help="more recordings to learn roads from (each prediction uses only what came before it)")
     ap.add_argument("--settings", default=os.path.join(HERE, "kalman_settings.json"))
     ap.add_argument("--against", default="current", choices=VERSIONS, help="the version the others are compared with")
+    ap.add_argument("--details", action="store_true", help="the newest version against the one before, by day and threshold")
+    ap.add_argument("--live", action="store_true", help="only check that no prediction uses anything after its moment")
     ap.add_argument("--jobs", type=int, default=2)
     a = ap.parse_args()
     os.makedirs(a.work_dir, exist_ok=True)
@@ -274,13 +379,22 @@ def main() -> int:
     with ProcessPoolExecutor(a.jobs) as ex:
         jobs = [(a.parquet_dir, a.work_dir, *d) for d in a.day]
         paths, targets = list(ex.map(prepare, jobs)), list(ex.map(targets_of, jobs))
-        u = pd.concat(ex.map(score_day, [(p, q, settings) for p, q in zip(paths, targets)]), ignore_index=True)
+        more = list(ex.map(prepare, [(a.parquet_dir, a.work_dir, *d) for d in a.memory]))
+        memory = list(ex.map(roads_of, paths + more))
+        work = [(p, q, memory, settings) for p, q in zip(paths, targets)]
+        if a.live:
+            for d, (worst, n, road) in zip(a.day, ex.map(live_check, work)):
+                print(f"{d[0]}: {n} predictions ({road} using a road), largest change without the future {worst:.2g}")
+            return 0
+        u = pd.concat(ex.map(score_day, work), ignore_index=True)
     t = compare(u, VERSIONS, main=a.against)
     name = "_".join(d[0] for d in a.day)
     t.to_csv(os.path.join(a.work_dir, f"compare_{name}_against_{a.against}.csv"), index=False)
     u.to_pickle(os.path.join(a.work_dir, f"scored_{name}.pkl"))
     print(f"{len(u):,} predictions with a known outcome, {', '.join(d[0] for d in a.day)}")
     print(t.round(4).to_string(index=False))
+    if a.details:
+        details(u, VERSIONS[-1], VERSIONS[-2])
     return 0
 
 

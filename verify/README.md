@@ -17,7 +17,7 @@ The checks we repeat are one command each, see `recheck.py --help`:
 ```bash
 python3 verify/recheck.py tests            # every Python-only test
 python3 verify/recheck.py ranking NAME     # re-rank, audit the top 200, show what changed
-python3 verify/recheck.py kalman           # score the prediction versions
+python3 verify/recheck.py versions         # score the prediction versions
 ```
 
 ## How to run

@@ -64,5 +64,14 @@
   "follow_alt": 0.9103,
   "follow_head": 0.8489,
   "hold_fpm": 3.6729
+ },
+ "roads": {
+  "floor_nm": 0.0776,
+  "grow_nm": 0.2442,
+  "floor_ft": 169.4127,
+  "grow_ft": 17.5224,
+  "doubt_kt": 55.1595,
+  "doubt_fpm": 28.5971,
+  "follow_road": 0.7406
  }
 }
