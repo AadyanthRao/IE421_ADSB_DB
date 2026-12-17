@@ -6,6 +6,7 @@
                                                     its top 200 with the second decoder, and list what
                                                     changed since --against (default: the last one)
     python3 verify/recheck.py kalman                score the prediction versions on Nov 21 to 24
+    python3 verify/recheck.py kalman --nights       the same on the nights between, never used for tuning
 
 Folders and interpreters (environment variables, with defaults for this machine's layout):
     IE421_DATA      ../IE421_data    results go to $IE421_DATA/rankings/NAME
@@ -40,6 +41,9 @@ RANKINGS = os.path.join(DATA, "rankings")
 DAYS = [("nov21", "2026-11-21T14:00Z", "2026-11-22T02:00Z"), ("nov22", "2026-11-22T14:00Z", "2026-11-23T02:00Z"),
         ("nov23", "2026-11-23T14:00Z", "2026-11-24T02:00Z"), ("nov24", "2026-11-24T12:00Z", "2026-11-24T19:01Z")]
 
+NIGHTS = [("night21", "2026-11-21T02:00Z", "2026-11-21T14:00Z"), ("night22", "2026-11-22T02:00Z", "2026-11-22T14:00Z"),
+          ("night23", "2026-11-23T02:00Z", "2026-11-23T14:00Z"), ("night24", "2026-11-24T02:00Z", "2026-11-24T12:00Z")]
+
 
 def run(cmd, log, **kw):
     """Run with all output in `log`. Returns the exit code."""
@@ -67,7 +71,7 @@ def tests() -> int:
     bad = 0
     jobs = [(t, [PYMODES, "-I", t]) for t in sorted(glob.glob(os.path.join(REPO, "verify", "test_*.py")))]
     # the converter's own tests need a build; these need only Python
-    quick = [t for t in ("tests/test_ranking_rules.py", "tests/test_kalman.py") if os.path.exists(os.path.join(REPO, t))]
+    quick = [t for t in ("tests/test_ranking_rules.py", "tests/test_kalman.py", "tests/test_autopilot.py") if os.path.exists(os.path.join(REPO, t))]
     jobs.append(("tests/", [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider", *quick]))
     for name, cmd in jobs:
         log = os.path.join(RANKINGS, "test_" + os.path.basename(name.rstrip("/")) + ".log")
@@ -157,13 +161,14 @@ def main() -> int:
     r.add_argument("name")
     r.add_argument("--against", default=None, help="an earlier NAME to compare with")
     r.add_argument("--keep-events", action="store_true", help="keep the 1 GB file of all evaluations")
-    sub.add_parser("kalman")
+    k = sub.add_parser("kalman")
+    k.add_argument("--nights", action="store_true")
     a = ap.parse_args()
     if a.what == "tests":
         return tests()
     if a.what == "ranking":
         return ranking(a.name, a.against, a.keep_events)
-    days = [x for d in DAYS for x in ("--day", *d)]
+    days = [x for d in (NIGHTS if a.nights else DAYS) for x in ("--day", *d)]
     return subprocess.run([PY, "verify/kalman_compare.py", PARQUET, os.path.join(DATA, "kalman"), *days], cwd=REPO).returncode
 
 
