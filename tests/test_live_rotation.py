@@ -94,7 +94,7 @@ class ConversionFailureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "state.json"
             path.write_text('{"next_id_offset": 10, "periods": 2}')
-            args = SimpleNamespace(out=directory, receiver=None, dsn=None)
+            args = SimpleNamespace(out=directory, receiver=None, dsn=None, max_clock_error=0.5)
             start = dt.datetime(2026, 11, 19, tzinfo=dt.timezone.utc)
             first, second, third = "first_beast.dat", "second_beast.dat", "third_beast.dat"
             success = subprocess.CompletedProcess([], 0, "decode: 1 messages written\n--id-offset 11", "")

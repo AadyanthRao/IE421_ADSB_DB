@@ -27,7 +27,10 @@ Failed conversions are listed under failed_conversions in OUT/state.json.
 Caveats: a disconnect may leave an incomplete final frame. The first
 conversion on each connection anchors the receiver clock to the computer's
 clock (keep it NTP-synced). Later periods on the same connection keep that
-anchor unless a conversion fails. CPR pairing restarts each period, so the first
+anchor unless a conversion fails, or the two clocks are more than
+--max-clock-error apart at the start of a period (the receiver's crystal
+drifts, or its counter restarted while the connection stayed open): then the
+computer's clock is used again. CPR pairing restarts each period, so the first
 position of each aircraft in a period may be unresolved until its next
 even/odd pair (a fraction of a second later).
 """
@@ -90,7 +93,8 @@ def processor(q: "queue.Queue", a: argparse.Namespace, state: State) -> None:
         stamp = filename.split("_")[0]
         outdir = os.path.join(a.out, "parquet", stamp)
         cmd = [B2P, path, "-o", outdir, "--start", start.strftime("%Y-%m-%dT%H:%M:%S.%f") + "Z",
-               "--id-offset", str(state.data["next_id_offset"]), "--ap-state", ap_state]
+               "--id-offset", str(state.data["next_id_offset"]), "--ap-state", ap_state,
+               "--max-clock-error", str(a.max_clock_error)]
         if a.receiver:
             cmd += ["--receiver", a.receiver]
         try:
@@ -118,6 +122,9 @@ def processor(q: "queue.Queue", a: argparse.Namespace, state: State) -> None:
         state.data["last_period"] = stamp
         failed.pop(filename, None)
         state.save()
+        moved = re.search(r"^clock: (.+)$", r.stdout, re.M)
+        if moved:
+            log(f"receiver clock {moved.group(1)} ({filename})")
         log(f"converted {os.path.basename(path)}: {n.group(1) if n else '?'} messages -> {outdir}")
         if a.dsn:
             cmd = [sys.executable, LOADER, outdir, "--init", "--dsn", a.dsn, "--note", f"live {stamp}"]
@@ -177,6 +184,11 @@ def main() -> int:
     ap.add_argument("--dsn", default=None, help="also load each period into PostgreSQL")
     ap.add_argument("--exclude-df", default="", help="passed to the loader, e.g. 0,4,11,16")
     ap.add_argument("--receiver", default=None, help="LAT,LON of the Pi's antenna (for surface positions)")
+    # 0.5 s is the time between an aircraft's position reports, so times stay good to
+    # within one report. Delays on a home network are far below it and do not trip it.
+    ap.add_argument("--max-clock-error", type=float, default=0.5, metavar="S",
+                    help="go back to the computer's clock when the receiver's is more than S seconds off at the "
+                         "start of a period (default 0.5; 0 = never, for replays faster than real time)")
     ap.add_argument("--max-seconds", type=float, default=None, help="stop after this long (for tests)")
     a = ap.parse_args()
 

@@ -71,6 +71,7 @@ struct Options {
   bool keep_raw = false;
   bool keep_ticks = false;
   std::string ap_state;
+  std::int64_t max_clock_error_ns = 0;  // with ap_state; 0 = never re-anchor
   std::uint64_t ap_window_ns = 60'000'000'000ULL;
 };
 
@@ -93,6 +94,8 @@ struct Options {
                "  --hours H            convert only H hours (from --from)\n"
                "  --id-offset N        first msg_id is N+1 (to load several captures into one DB)\n"
                "  --ap-state FILE      share receiver clock and address confirmations across adjacent files\n"
+               "  --max-clock-error S  with --ap-state: if the clock carried over from the previous file is more\n"
+               "                       than S seconds away from --start, go by --start (default 0: never)\n"
                "  --rows-per-group N   Parquet row group size (default 1000000)\n"
                "  --fix-single-bit     repair DF17/18 frames one bit away from a valid CRC\n"
                "  --raw                also store each frame's raw bytes (messages.raw). Off by\n"
@@ -210,6 +213,15 @@ Options parse_args(int argc, char** argv) {
     else if (a == "--hours") o.hours = num(next(), "--hours");
     else if (a == "--id-offset") o.id_offset = static_cast<std::uint64_t>(num(next(), "--id-offset"));
     else if (a == "--ap-state") o.ap_state = next();
+    else if (a == "--max-clock-error") {
+      const char* v = next();
+      const double s = num(v, "--max-clock-error");
+      if (s < 0 || s > 1e9) {
+        std::fprintf(stderr, "beast2parquet: bad value for --max-clock-error: %s\n", v);
+        std::exit(1);
+      }
+      o.max_clock_error_ns = std::llround(s * 1e9);
+    }
     else if (a == "--rows-per-group") o.rows_per_group = static_cast<std::int64_t>(num(next(), "--rows-per-group"));
     else if (a == "--fix-single-bit") o.fix_single_bit = true;
     else if (a == "--raw") o.keep_raw = true;
@@ -452,6 +464,7 @@ class Converter {
     std::uint64_t rx_ns = r.rx_ns;
     if (!o_.ap_state.empty()) {
       rx_ns = advance_clock(r.radio_ts, t_ns);
+      if (!clock_checked_) check_clock(rx_ns, t_ns);
       t_ns = utc_origin_ns_ + static_cast<std::int64_t>(rx_ns);
     }
 
@@ -564,6 +577,7 @@ class Converter {
   LatLon receiver() const { return receiver_; }
   bool receiver_estimated() const { return have_receiver_ && !o_.have_receiver; }
   std::uint64_t last_id() const { return id_; }
+  std::int64_t clock_correction_ns() const { return clock_correction_ns_; }
 
   void save_ap_state() const {
     if (o_.ap_state.empty() || !have_previous_tick_) return;
@@ -592,6 +606,20 @@ class Converter {
   std::int64_t utc_origin_ns_ = 0;
   bool have_previous_tick_ = false;
   bool have_clock_ = false;
+  bool clock_checked_ = false;
+  std::int64_t clock_correction_ns_ = 0;
+
+  // At the first frame of a file: the carried clock drifts with the receiver's
+  // crystal, and falls behind for good when the counter restarts while the
+  // connection stays open (the length of that outage is unknown). `arrival_ns`,
+  // from --start, has neither error, only the network's delay.
+  void check_clock(std::uint64_t rx_ns, std::int64_t arrival_ns) {
+    clock_checked_ = true;
+    const std::int64_t error = arrival_ns - (utc_origin_ns_ + static_cast<std::int64_t>(rx_ns));
+    if (o_.max_clock_error_ns == 0 || std::llabs(error) <= o_.max_clock_error_ns) return;
+    utc_origin_ns_ += error;
+    clock_correction_ns_ = error;
+  }
 
   std::uint64_t advance_clock(std::uint64_t tick, std::int64_t fallback_utc_ns) {
     constexpr adsb::ingest::BeastImportConfig config{};
@@ -980,6 +1008,8 @@ int main(int argc, char** argv) {
     std::printf("positions: airborne %" PRIu64 " (%" PRIu64 " global, %" PRIu64 " local, %" PRIu64
                 " unresolved, %" PRIu64 " rejected by speed check); surface %" PRIu64 " (%" PRIu64 " located)\n",
                 s.air_pos, s.air_global, s.air_local, s.air_none, s.air_rejected, s.sfc_pos, s.sfc_located);
+    if (conv.clock_correction_ns() != 0)
+      std::printf("clock: moved by %+.3f s to the --start time\n", conv.clock_correction_ns() / 1e9);
     if (conv.have_receiver())
       std::printf("receiver: %.4f, %.4f%s\n", conv.receiver().lat, conv.receiver().lon,
                   conv.receiver_estimated() ? " (estimated)" : "");

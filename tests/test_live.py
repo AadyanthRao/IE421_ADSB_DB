@@ -2,6 +2,7 @@
 it with live/pi_ingest.py, rotating every few seconds. Every message must
 arrive exactly once, with msg_id continuing across periods."""
 
+import datetime as dt
 import glob
 import os
 import socket
@@ -102,6 +103,43 @@ def test_clock_matches_whole_capture_at_every_split(tmp_path, ticks):
     assert reconnected[0][0] > expected[-1][0]
 
 
+HOUR = 3600
+SLOW = 12_000_000 * (1 - 50e-6)  # ticks per second of a crystal 50 ppm slow, a cheap receiver's
+BASE = 20 * HOUR * 12_000_000
+
+
+@pytest.mark.parametrize(("files", "limit_s", "corrected"), [
+    # (arrival of the first frame in s, ticks) per file. Drift: 0.18 s an hour.
+    ([(h * HOUR, [round(1000 + h * HOUR * SLOW), round(1000 + (h * HOUR + 3599) * SLOW)]) for h in range(25)],
+     0.5, [3, 6, 9, 12, 15, 18, 21, 24]),
+    # The counter restarts 30 min into the first hour, after 10 min without data.
+    ([(0, [BASE, BASE + 1800 * 12_000_000, 5]), (HOUR, [1200 * 12_000_000]), (2 * HOUR, [4800 * 12_000_000])],
+     0.5, [1]),
+    # It restarts between two files.
+    ([(0, [BASE]), (HOUR, [5]), (2 * HOUR, [HOUR * 12_000_000])], 0.5, [1]),
+    # Ordinary network delay changes nothing: the counter's spacing is kept.
+    ([(0, [1000]), (HOUR + 0.2, [1000 + HOUR * 12_000_000])], 0.5, []),
+])
+def test_carried_clock_is_corrected_when_it_is_off(tmp_path, files, limit_s, corrected):
+    converter = os.path.join(ROOT, "converter", "build", "beast2parquet")
+    if not os.path.isfile(converter):
+        pytest.skip("build converter/ first")
+    day = dt.datetime(2026, 11, 19, tzinfo=dt.timezone.utc)
+    moved = []
+    for i, (arrival, ticks) in enumerate(files):
+        src = tmp_path / f"{i}.beast"
+        src.write_bytes(b"".join(_beast_reply(t, 11 << 3, 0xABC123) for t in ticks))
+        start = (day + dt.timedelta(seconds=arrival)).strftime("%Y-%m-%dT%H:%M:%S.%f") + "Z"
+        r = subprocess.run([converter, str(src), "-o", str(tmp_path / str(i)), "--start", start, "--ap-state",
+                            str(tmp_path / "state"), "--max-clock-error", str(limit_s)],
+                           check=True, capture_output=True, text=True)
+        if "clock: moved by" in r.stdout:
+            moved.append(i)
+        first = pq.read_table(tmp_path / str(i) / "messages.parquet")["t"].cast(pa.int64())[0].as_py()
+        assert abs(first / 1e9 - day.timestamp() - arrival) <= limit_s
+    assert moved == corrected
+
+
 def test_live_ingest_rotates_without_loss(encounter, tmp_path):
     d, _ = encounter
     port = _free_port()
@@ -111,7 +149,7 @@ def test_live_ingest_rotates_without_loss(encounter, tmp_path):
     try:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "live", "pi_ingest.py"), "--host", "127.0.0.1",
                             "--port", str(port), "--out", str(tmp_path), "--rotate-seconds", "4",
-                            "--max-seconds", "20"], capture_output=True, text=True, timeout=120)
+                            "--max-seconds", "20", "--max-clock-error", "0"], capture_output=True, text=True, timeout=120)
     finally:
         pi.kill()
     assert r.returncode == 0, r.stdout + r.stderr
