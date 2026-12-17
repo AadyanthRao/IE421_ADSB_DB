@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Does a Kalman filter predict close approaches better than the current ranking model?
+
+Every version scores the SAME predictions (same pairs, same moments, taken from
+forecast_check.py) and is checked against the same outcomes:
+
+    current     risk/collision_risk.py as it is: latest report, straight line
+    retuned     the same, with its four error sizes tuned on the tuning days.
+                Without this a gain from tuning could pass for a gain from filtering
+    kalman      Kalman filter, straight-line prediction, one error growth for all
+    kalman+     the same, but it finishes the present turn and climb gradually,
+                and recently manoeuvring aircraft get a faster growing error
+
+MAIN SCORE, fixed before any test day was looked at: the share of alarms that
+are false when each version is set to catch as many of the entries (samples
+that entered the volume) as `current` does at a 10% threshold. Intervals
+resample whole pairs of aircraft, the same resample for every version.
+
+    python3 verify/kalman_compare.py PARQUET_DIR WORK_DIR \\
+        --day nov21 2026-11-21T14:00Z 2026-11-22T02:00Z --day nov22 ...
+
+The slow part (predictions and outcomes of a day) is kept in WORK_DIR and used
+again. Settings come from kalman_settings.json, tuned on Nov 19 and 20.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pickle
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "risk")]
+import forecast_check as fc  # noqa: E402
+import kalman  # noqa: E402
+
+NS = 1_000_000_000
+TAU = np.arange(0, 301, 5.0)  # seconds ahead at which a pair is examined
+CURRENT = dict(sigma_pos_nm=0.05, sigma_vel_kt=15.0, sigma_alt_ft=50.0, sigma_vrate_fpm=400.0)
+
+
+def grid_states(pos, vel, keys: pd.DataFrame, s: kalman.Settings):
+    """Filtered state of each (icao, t_s) in `keys` from reports up to then, and its age in seconds."""
+    st, age = np.full((len(keys), len(kalman.COLS)), np.nan), np.full(len(keys), np.nan)
+    t_all = keys.t_s.to_numpy()
+    for ic, row in keys.groupby("icao").indices.items():
+        tp, p = pos[ic]
+        tv, v = vel.get(ic, (np.zeros(0, np.int64), np.zeros((0, 3))))
+        zero = tp[0]
+        T, S = kalman.run((tp - zero) / NS, p, (tv - zero) / NS, v, s)
+        g = (t_all[row] * NS - zero) / NS
+        k = np.searchsorted(T, g + 1e-9, side="right") - 1
+        ok = k >= 0
+        st[row[ok]], age[row[ok]] = S[k[ok]], g[ok] - T[k[ok]]
+    return st, age
+
+
+def aircraft_moments(ev: pd.DataFrame):
+    """The distinct (icao, t_s) behind the predictions, and each prediction's two rows in that list."""
+    both = pd.concat([ev[["icao1", "t_s"]].set_axis(["icao", "t_s"], axis=1),
+                      ev[["icao2", "t_s"]].set_axis(["icao", "t_s"], axis=1)], ignore_index=True)
+    code, _ = pd.factorize(pd.MultiIndex.from_frame(both))
+    keys = both.loc[~pd.Series(code).duplicated()].reset_index(drop=True)
+    return keys, code[:len(ev)], code[len(ev):]
+
+
+def volume_probability(d, dz, var_h, var_v, radius_nm=1.0, vertical_ft=1000.0):
+    sh, sv = np.sqrt(var_h), np.sqrt(var_v)
+    return fc.p_within(d, radius_nm, sh) * (fc.normal_cdf((vertical_ft - dz) / sv) - fc.normal_cdf((-vertical_ft - dz) / sv))
+
+
+def pair_risk(st, age, i, j, s: kalman.Settings, chunk: int = 100_000) -> np.ndarray:
+    """Probability that each pair (rows i, j of `st`) is inside the volume at its most dangerous
+    moment in the next 300 s: the one where the volume is fewest sigmas away."""
+    a = kalman.ahead(st[:, None, :], age[:, None] + TAU[None, :], s)
+    tab = {k: v.astype(np.float32) for k, v in a.items()}
+    lat, lon = st[:, 0], st[:, 1]
+    out = np.zeros(len(i))
+    for c in range(0, len(i), chunk):
+        a, b = i[c:c + chunk], j[c:c + chunk]
+        north = ((lat[b] - lat[a]) * 60)[:, None] + tab["north"][b] - tab["north"][a]
+        east = ((lon[b] - lon[a]) * 60 * np.cos(np.radians((lat[a] + lat[b]) / 2)))[:, None] + tab["east"][b] - tab["east"][a]
+        d, dz = np.hypot(north, east), np.abs(tab["alt_ft"][b] - tab["alt_ft"][a])
+        vh, vv = tab["var_h"][a] + tab["var_h"][b], tab["var_v"][a] + tab["var_v"][b]
+        far = np.maximum(d - 1.0, 0) ** 2 / vh + np.maximum(dz - 1000.0, 0) ** 2 / vv
+        k = (far + 1e-6 * d).argmin(axis=1)
+        n = np.arange(len(a))
+        m = far[n, k] < 60  # beyond ~8 sigma the probability is nil
+        r = np.zeros(len(a))
+        if m.any():
+            r[m] = volume_probability(d[n, k][m].astype(float), dz[n, k][m].astype(float), vh[n, k][m], vv[n, k][m])
+        out[c:c + chunk] = r
+    return out
+
+
+def current_risk(ev: pd.DataFrame, sizes: dict) -> np.ndarray:
+    o = fc.build_parser().parse_args(["x", "-o", "x"])
+    for k, v in sizes.items():
+        setattr(o, k, v)
+    return fc.risk_probability(ev.d_cpa_nm.to_numpy(), ev.dz_cpa_ft.to_numpy(), ev.t_cpa_s.to_numpy(), ev.age_s.to_numpy(), o)
+
+
+# --- scores ----------------------------------------------------------------
+
+def log_loss(risk, entered) -> float:
+    p = np.clip(risk, 1e-5, 1 - 1e-5)
+    return float(-np.where(entered, np.log(p), np.log(1 - p)).mean())
+
+
+def false_share(risk, entered, catch: float, w=None):
+    """(share of alarms that are false, threshold) at the threshold that catches `catch` of the entries."""
+    w = np.ones(len(risk)) if w is None else w
+    order = np.argsort(-risk, kind="stable")
+    r, yes, ww = risk[order], (w * entered)[order], w[order]
+    hit, all_ = np.cumsum(yes), np.cumsum(ww)
+    k = min(np.searchsorted(hit, catch * hit[-1] - 1e-9), len(r) - 1)
+    k = np.searchsorted(-r, -r[k], side="right") - 1  # everything tied with the threshold alarms too
+    return 1 - hit[k] / all_[k], r[k]
+
+
+def compare(d: pd.DataFrame, names, main="current", threshold=0.10, n_boot=500, seed=5):
+    """One row per version. `d`: predictions with a usable outcome, one risk column per name."""
+    entered = d.entered.to_numpy()
+    code = fc.pair_codes(d)
+    event = fc.entry_ids(d, 300.0).to_numpy()
+    catch = float((d[main].to_numpy()[entered] >= threshold).mean())
+    risks = {n: d[n].to_numpy() for n in names}
+    # only predictions some version puts anywhere near its threshold can matter for the main score
+    rng, k = np.random.default_rng(seed), code.max() + 1
+    boot = {n: [] for n in names}
+    cand = entered | np.any([r > 0.002 for r in risks.values()], axis=0)
+    for _ in range(n_boot):
+        w = np.bincount(rng.integers(0, k, k), minlength=k)[code[cand]].astype(float)
+        e = entered[cand]
+        c = (w * e * (risks[main][cand] >= threshold)).sum() / max((w * e).sum(), 1)
+        for n in names:
+            boot[n].append(false_share(risks[n][cand], e, c, w)[0])
+    rows = []
+    for n in names:
+        fs, cut = false_share(risks[n], entered, catch)
+        alarm = risks[n] >= cut
+        hit = alarm & entered
+        lead = pd.Series(d.t_enter_s.to_numpy()[hit]).groupby(event[hit]).max()
+        diff = np.array(boot[n]) - np.array(boot[main])
+        rows.append({"version": n, "caught": hit.sum() / entered.sum(), "cut": cut, "alarms": int(alarm.sum()),
+                     "false_share": fs, "lo": np.percentile(boot[n], 2.5), "hi": np.percentile(boot[n], 97.5),
+                     "minus_current": fs - false_share(risks[main], entered, catch)[0],
+                     "diff_lo": np.percentile(diff, 2.5), "diff_hi": np.percentile(diff, 97.5),
+                     "entries_warned": len(lead), "of": len(np.unique(event[entered])), "median_lead_s": lead.median(),
+                     "log_loss": log_loss(risks[n], entered), "brier": float(((risks[n] - entered) ** 2).mean())})
+    return pd.DataFrame(rows)
+
+
+# --- days ------------------------------------------------------------------
+
+def prepare(job):
+    """Tracks, the current model's predictions and their outcomes for one window. Kept on disk."""
+    parquet, work, name, t0, t1 = job
+    path = os.path.join(work, name + ".pkl")
+    if os.path.exists(path):
+        return path
+    import collision_risk as cr
+    pos, vel = cr.load_tracks(parquet, pd.Timestamp(t0), pd.Timestamp(t1))
+    ac, own = cr.load_aircraft(parquet), cr.df17_position_senders(parquet)
+    bad = set(ac.icao[ac.non_icao | (ac.icao >= cr.FIRST_UNASSIGNED_ICAO)])
+
+    def tracks(d, cols):  # the same reports the ranking uses
+        d = d[~d.icao.isin(bad) & ~((d.df == 18) & d.icao.isin(own))]
+        d = d.assign(ns=d.t.astype("datetime64[ns, UTC]").astype("int64")).sort_values(["icao", "ns"], kind="stable")
+        return {f"{k:06X}": (g.ns.to_numpy(), g[cols].to_numpy(float))
+                for k, g in d.drop_duplicates(["icao", "ns"]).groupby("icao")}
+    o = fc.build_parser().parse_args(["x", "-o", "x"])
+    P, _ = fc.drop_jumps(tracks(pos, ["lat", "lon", "alt_ft"]), o.max_speed_kt)
+    V = tracks(vel, ["gs_kt", "track_deg", "vrate_fpm"])
+    ev = fc.observe(fc.predict(P, V, o), P, V, o)
+    with open(path, "wb") as f:
+        pickle.dump((P, V, ev), f, protocol=5)
+    return path
+
+
+def score_day(job):
+    """All versions' risk for the usable predictions of one prepared day."""
+    path, settings = job
+    with open(path, "rb") as f:  # our own file from prepare()
+        P, V, ev = pickle.load(f)
+    d = ev[ev.group.isin(["entered", "stayed out"])].reset_index(drop=True)
+    d["t_s"] = d.t_s.astype("int64")
+    d["day"] = os.path.basename(path)[:-4]
+    d["current"], d["retuned"] = d.risk, current_risk(d, settings["retuned"])
+    keys, i, j = aircraft_moments(d)
+    for name in ("kalman", "kalman+"):
+        s = kalman.Settings(**settings[name])
+        d[name] = pair_risk(*grid_states(P, V, keys, s), i, j, s)
+    return d[["day", "icao1", "icao2", "t_s", "t_enter_s", "entered", "current", "retuned", "kalman", "kalman+"]]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("parquet_dir")
+    ap.add_argument("work_dir")
+    ap.add_argument("--day", nargs=3, action="append", required=True, metavar=("NAME", "FROM", "UNTIL"))
+    ap.add_argument("--settings", default=os.path.join(HERE, "kalman_settings.json"))
+    ap.add_argument("--jobs", type=int, default=2)
+    a = ap.parse_args()
+    os.makedirs(a.work_dir, exist_ok=True)
+    with open(a.settings) as f:
+        settings = json.load(f)
+    with ProcessPoolExecutor(a.jobs) as ex:
+        paths = list(ex.map(prepare, [(a.parquet_dir, a.work_dir, *d) for d in a.day]))
+        u = pd.concat(ex.map(score_day, [(p, settings) for p in paths]), ignore_index=True)
+    names = ["current", "retuned", "kalman", "kalman+"]
+    t = compare(u, names)
+    t.to_csv(os.path.join(a.work_dir, "compare.csv"), index=False)
+    print(f"{len(u):,} predictions with a known outcome, {', '.join(d[0] for d in a.day)}")
+    print(t.round(4).to_string(index=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

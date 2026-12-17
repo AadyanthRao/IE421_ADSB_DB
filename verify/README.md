@@ -9,6 +9,16 @@ Nothing here changes the pipeline. Data stays outside the repository.
 A separate check compares radio positions with what a camera saw:
 [VIDEO_MATCH.md](VIDEO_MATCH.md).
 
+Would a Kalman filter predict better? [KALMAN.md](KALMAN.md).
+
+The checks we repeat are one command each, see `recheck.py --help`:
+
+```bash
+python3 verify/recheck.py tests            # every Python-only test
+python3 verify/recheck.py ranking NAME     # re-rank, audit the top 200, show what changed
+python3 verify/recheck.py kalman           # score the prediction versions
+```
+
 ## How to run
 
 ```bash
