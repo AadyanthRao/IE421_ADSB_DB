@@ -1,0 +1,8 @@
+# Everything needed to build, lint and test (what CI installs).
+-r requirements.txt
+pytest>=9.1.1
+# upper bound: a new ruff minor can promote new rules into E/F/W/B
+ruff>=0.16.9,<0.18
+pre-commit>=4.7.0
+# yaml.safe_load for validating workflow / pre-commit files by hand
+pyyaml>=6.0.3

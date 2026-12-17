@@ -64,7 +64,6 @@ def test_new_heading_is_turned_to_and_old_or_unconnected_ones_are_not():
 
 
 def test_knob_passing_north_is_not_a_change():
-    st = state()
     t = np.arange(-199, 1).astype(np.int64) * ap.NS
     v = np.tile([np.nan, 1013.25, 0.0, np.nan], (200, 1))
     v[::2, 2] = 359.5
