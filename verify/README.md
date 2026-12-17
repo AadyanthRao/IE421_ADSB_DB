@@ -83,25 +83,27 @@ Where both decoders have fresh positions they agree in every case but one.
 
 ## Results after the ranking fixes: full recording, top 200 pairs
 
-Findings 4, 6 and 7 below are now fixed in `risk/collision_risk.py`, with tests
-in `tests/test_ranking_rules.py` (three of them fail on the old code). The same
+Findings 4, 6, 7, 8 and 9 below are now fixed in `risk/collision_risk.py`, with
+tests in `tests/test_ranking_rules.py`. The same
 recording, ranked and audited again:
 
 | Check | Before | After |
 |---|---|---|
-| agrees | 130 | 138 |
+| agrees | 130 | 139 |
 | ranking dead-reckoned | 61 | 56 |
 | cannot check | 7 | 5 |
 | disagrees: range | 2 | 0 |
-| disagrees: vertical | 0 | 1 (rank 175, see finding 8) |
 
-- 185 of the 200 pairs stay in the top 200. The false rank 2 drops to rank
-  1,385 and is "predicted only".
+- 186 of the 200 pairs stay in the top 200. The false rank 2 drops to rank
+  1,383 and is "predicted only".
 - 17 of the 49 "sustained" pairs become encounters.
-- 13 close-pass pairs, which are 12 events. Two are new to the list: N499DR /
+- 12 close-pass pairs, which are 11 events. Two are new to the list: N499DR /
   EJA504 (rank 29) and N225SF / N3262L (rank 47).
+- A 13th pair is just outside, at rank 207: N537JB / N911ZP, 0.25 NM and 450 ft
+  at 03:02:09 UTC Nov 22. The ranking has it at 1.14 NM because of a reception
+  gap. A cut-off at 200 can miss real close passes.
 - Labels: vertical 500 ft 82, airfield traffic 43, unexplained 27, never close
-  27, close pass 13, no data 5, vertical 1,000 ft 2, parallel approach 1.
+  28, close pass 12, no data 5, vertical 1,000 ft 2, parallel approach 1.
 
 ### The close passes and the 27 "unexplained" pairs, one by one
 
@@ -109,7 +111,7 @@ Ranks are those of the fixed ranking. The explanations are our reading of the
 tracks. We have no air traffic control or pilot information, so none of this
 says a rule was broken or that anything was dangerous.
 
-- All 13 close-pass pairs hold up in the aircraft's own reports. Seven are near
+- All 13 close-pass pairs (with rank 207) hold up in the aircraft's own reports. Seven are near
   DuPage airport. Rank 1 was within about 0.06 NM on both sides of a 30 s
   silence from N685MC, so a planned join-up or an overtake would also fit.
 
@@ -175,13 +177,13 @@ reproduces all 200 published pairs.
 ## Do the predictions come true?
 
 `forecast_check.py` repeats the model's prediction every 5 s using only earlier
-data, then looks at what the two aircraft did. With the fixed altitude floor:
-461,611 usable predictions, 5,030 pairs, 110 entries into the 1 NM / 1,000 ft
+data, then looks at what the two aircraft did. With the ranking fixes:
+462,464 usable predictions, 5,018 pairs, 110 entries into the 1 NM / 1,000 ft
 volume.
 
 | Alarm when risk is at least | Alarms correct | Same number of alarms from current distance alone |
 |---|---|---|
-| 10% | 46% | 27% |
+| 10% | 47% | 27% |
 | 50% | 65% | 40% |
 | 90% | 77% | 17% |
 
@@ -199,7 +201,7 @@ volume.
 
 To remove that selection, the test was repeated on every aircraft received from
 08:00 to 20:00 Central on Nov 23 (2,631 aircraft; positions from the group's own
-converter): 1,764,382 usable predictions, 39,455 pairs, 86 entries.
+converter): 1,765,964 usable predictions, 39,464 pairs, 86 entries.
 
 | Predicted | Entered | 95% interval | Pairs |
 |---|---|---|---|
@@ -215,7 +217,7 @@ converter): 1,764,382 usable predictions, 39,455 pairs, 86 entries.
   over- or under-confidence on ordinary traffic. The 7% row is borderline, a
   little too low. The top rows rest on few pairs.
 - Below 1% it is too low: where it says 0.4% on average, 1.5% entered (0.9 to
-  2.1%, 2,265 pairs). 47 of the 85 pairs that entered had at some point been
+  2.1%, 2,268 pairs). 47 of the 85 pairs that entered had at some point been
   given less than 0.1%, so a low figure minutes ahead is not an all-clear.
 - Compared with a simple alarm using current distance *and* height, set to
   alarm equally often, the model's alarms are right 29% against 15% of the time
@@ -261,11 +263,20 @@ converter): 1,764,382 usable predictions, 39,455 pairs, 86 entries.
 7. **"Sustained" added up time over the whole recording (fixed).** Two aircraft that
    meet briefly on several days can pass 60 s in total and drop to the bottom
    of the list. 15 of 49 sustained pairs never exceeded 60 s in one stretch.
-8. **Climb rate from two close reports (not fixed).** Without a recent velocity
-   message the ranking takes the climb rate from the last two positions, which
-   can be 0.5 s apart. One 25 ft altitude step then looks like about
-   2,900 ft/min. At rank 175 that moved one aircraft's altitude by about
-   200 ft. Measuring over a few seconds would avoid it.
+8. **Climb rate, speed and track from two close reports (fixed).** Without a
+   recent velocity message the ranking used the last two positions, which can be
+   0.5 s apart. One 25 ft altitude step then looked like about 2,900 ft/min and
+   put one aircraft of the old rank 175 about 200 ft off. It now measures over at
+   least 5 s, or 2 s if there is no more history; with less, the aircraft is
+   taken as level. Checked on 446,000 positions of aircraft that do report their
+   velocity (two separate hours), typical (rms) climb error falls from 745 and
+   848 to 198 and 231 ft/min. Old rank 175 drops out of the top 200. The
+   prediction results above are almost unchanged.
+9. **Ground test signals (fixed).** FAA303 and FAA304 sent one fixed position at
+   60,000 ft for 10 s. No country is assigned those addresses. The old code
+   skipped them only by accident, because their reports were too close together
+   to give a speed; fixing finding 8 put them at rank 1. Addresses from F08000 up
+   are now dropped. These two are the only ones in the recording.
 
 ## Limits
 

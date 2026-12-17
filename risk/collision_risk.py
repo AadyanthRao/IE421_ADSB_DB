@@ -50,6 +50,9 @@ from scipy.stats import ncx2, norm
 
 NM_PER_DEG_LAT = 60.0
 FT_PER_NM = 6076.12
+# ICAO gives no country addresses from here up, so no aircraft uses them. Ground
+# test signals do (FAA303 and FAA304: 10 s at one fixed point, 60,000 ft).
+FIRST_UNASSIGNED_ICAO = 0xF08000
 
 
 # ---------------------------------------------------------------------------
@@ -135,11 +138,34 @@ def load_tracks(pqdir: str, t_from: pd.Timestamp, t_until: pd.Timestamp):
 # State on a time grid
 # ---------------------------------------------------------------------------
 
+def fallback_velocity(p: pd.DataFrame, spans_s=(5.0, 2.0, 0.5), max_s: float = 30.0) -> pd.DataFrame:
+    """Speed, track and climb rate at each fix, from an earlier fix of the same
+    aircraft. Two fixes can be 0.5 s apart, where a single 25 ft altitude step
+    looks like 3,000 ft/min, so the earlier fix is the latest one at least 5 s
+    older, or at least 2 s older if there is none. With less history than that,
+    speed and track use what there is and the aircraft is taken as level."""
+    p = p.sort_values("t_pos", kind="stable").reset_index(drop=True)
+    old = p.rename(columns={"t_pos": "t0", "lat": "lat0", "lon": "lon0", "alt_ft": "alt0"})
+    out = p.assign(d_gs=np.nan, d_trk=np.nan, d_vr=np.nan)
+    for span in spans_s:
+        ref = old.assign(key=old.t0 + pd.Timedelta(seconds=span))
+        m = pd.merge_asof(p, ref, left_on="t_pos", right_on="key", by="icao", direction="backward",
+                          tolerance=pd.Timedelta(seconds=max_s - span))
+        dt = (m.t_pos - m.t0).dt.total_seconds()
+        dn = (m.lat - m.lat0) * NM_PER_DEG_LAT
+        de = (m.lon - m.lon0) * NM_PER_DEG_LAT * np.cos(np.radians(m.lat))
+        out["d_gs"] = out.d_gs.fillna(np.hypot(dn, de) / dt * 3600)
+        out["d_trk"] = out.d_trk.fillna(np.degrees(np.arctan2(de, dn)) % 360)
+        if span >= 2.0:
+            out["d_vr"] = out.d_vr.fillna((m.alt_ft - m.alt0) / dt * 60)
+    return out
+
+
 def states_on_grid(pos: pd.DataFrame, vel: pd.DataFrame, step_s: float, max_age_s: float,
                    grid: pd.DatetimeIndex | None = None) -> pd.DataFrame:
     """One row per (grid time, aircraft) with the latest position and velocity
     no older than max_age_s, dead-reckoned to the grid time. Aircraft without
-    a recent velocity report get one from successive positions. `grid`
+    a recent velocity report get one from earlier positions. `grid`
     overrides the regular step_s grid (e.g. camera frame times)."""
     if pos.empty:
         return pd.DataFrame()
@@ -166,19 +192,9 @@ def states_on_grid(pos: pd.DataFrame, vel: pd.DataFrame, step_s: float, max_age_
     st = pd.merge_asof(st.sort_values("tg"), v, left_on="tg", right_on="t_vel", by="icao",
                        direction="backward", tolerance=tol)
 
-    # Fallback velocity from the previous position fix (for aircraft that send
-    # positions but whose velocity messages were missed).
-    p2 = p.copy()
-    p2 = p2.sort_values(["icao", "t_pos"])
-    grp = p2.groupby("icao")
-    dt = grp.t_pos.diff().dt.total_seconds()
-    lat_r = np.radians(p2.lat)
-    dn = grp.lat.diff() * NM_PER_DEG_LAT
-    de = grp.lon.diff() * NM_PER_DEG_LAT * np.cos(lat_r)
-    ok = (dt > 0.5) & (dt < 30)
-    p2["d_gs"] = np.where(ok, np.hypot(dn, de) / dt * 3600, np.nan)
-    p2["d_trk"] = np.where(ok, np.degrees(np.arctan2(de, dn)) % 360, np.nan)
-    p2["d_vr"] = np.where(ok, grp.alt_ft.diff() / dt * 60, np.nan)
+    # Fallback velocity from position fixes (for aircraft that send positions
+    # but whose velocity messages were missed).
+    p2 = fallback_velocity(p)
     st = st.merge(p2[["icao", "t_pos", "d_gs", "d_trk", "d_vr"]].drop_duplicates(["icao", "t_pos"]),
                   on=["icao", "t_pos"], how="left")
     miss = st.gs_kt.isna()
@@ -293,7 +309,8 @@ def main() -> int:
                          "to where the aircraft is at each step, after its latest position has been picked")
     ap.add_argument("--include-non-icao", action="store_true",
                     help="keep DF18 non-ICAO (TIS-B / ADS-R) targets, and DF18 reports under the address of an "
-                         "aircraft that broadcasts its own position; by default both are dropped")
+                         "aircraft that broadcasts its own position, and test signals on unassigned addresses; by "
+                         "default all are dropped")
     ap.add_argument("--sustained-s", type=float, default=60.0,
                     help="pairs inside the proximity volume longer than this in one meeting are flagged "
                          "'sustained' (formation flight, same traffic pattern) rather than an encounter")
@@ -317,7 +334,7 @@ def main() -> int:
         t_until = t_until.tz_localize("UTC")
 
     ac = load_aircraft(a.parquet_dir)
-    drop_icao = set() if a.include_non_icao else set(ac.icao[ac.non_icao])
+    drop_icao = set() if a.include_non_icao else set(ac.icao[ac.non_icao | (ac.icao >= FIRST_UNASSIGNED_ICAO)])
     own_position = set() if a.include_non_icao else df17_position_senders(a.parquet_dir)
     span_lo, span_hi = time_span(a.parquet_dir)
     t_from = max(t_from, span_lo) if t_from is not None else span_lo

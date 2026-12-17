@@ -6,27 +6,28 @@
 Input: a JSONL track file from verify/extract_tracks.py (any aircraft; read as
 a stream). The file may hold any traffic. If it contains TIS-B / ADS-R
 rebroadcasts, list those addresses in --drop-icao-file: the model drops them
-(risk/collision_risk.py 315-319) but a compact track file does not mark them.
+(drop_icao in risk/collision_risk.py) but a compact track file does not mark them.
 
 1. PREDICT. Every --step seconds, for every pair within --search-nm and
    --search-ft, repeat the model's calculation from the latest reports at or
-   before that moment. Matched to risk/collision_risk.py, line by line:
+   before that moment. Matched to risk/collision_risk.py, by function:
 
-     100-107  positions need an altitude; velocities need speed and track;
+     load_tracks  positions need an altitude; velocities need speed and track;
               a missing vertical rate counts as 0
-     314      positions below --min-alt-ft are ignored
-     124-126, 131, 137-145  the time grid; latest position and velocity no
+     main         positions below --min-alt-ft are ignored
+     states_on_grid  the time grid; latest position and velocity no
               older than --max-age
-     149-166  without a recent velocity, speed and track come from the last
-              two positions if they are 0.5 to 30 s apart
-     167-174  the last position is carried forward to the grid time
-     215-221  pair search; 226-234 relative position and motion
-     182-191  closest point of approach; 194-203 probability; 236 age
-     260-278  defaults
+     fallback_velocity  without a recent velocity, speed, track and climb rate come
+              from an earlier position, 5 s older if possible, else 2 s;
+              with less history than that the aircraft is taken as level
+     states_on_grid  the last position is carried forward to the grid time
+     pair_events  pair search, relative position and motion
+     cpa, risk_probability  closest point of approach, probability, age
+     main         defaults
 
    scipy is not needed: the horizontal part (a noncentral chi-square CDF with
    2 degrees of freedom) is integrated numerically. One known difference: the
-   model's search (211-215) scales longitude at the mean latitude of all
+   model's search scales longitude at the mean latitude of all
    traffic in the air, here at the mean of the aircraft in the file, so a pair
    right at the 40 NM edge can differ. Its probability is 0 either way.
 
@@ -153,7 +154,7 @@ def drop_jumps(pos, max_kt: float, slack_nm: float = 0.5):
 def states(pos, vel, o) -> pd.DataFrame:
     """Each aircraft's state at each grid time, from reports at or before that time only."""
     step, tol = int(round(o.step * NS)), int(round(o.max_age * NS))
-    end = max((t[-1] for t, _ in pos.values() if len(t)), default=0)  # the grid stops at the last position (125)
+    end = max((t[-1] for t, _ in pos.values() if len(t)), default=0)  # the grid stops at the last position
     out = []
     for ic in sorted(pos):
         t, p = pos[ic]
@@ -165,16 +166,19 @@ def states(pos, vel, o) -> pd.DataFrame:
         g, i = g[ok], i[ok]
         if not len(g):
             continue
-        # fallback velocity: from the previous fix to the latest one
-        prev = np.maximum(i - 1, 0)
-        dt = (t[i] - t[prev]) / 1e9
-        good = (dt > 0.5) & (dt < 30)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            dn = (p[i, 0] - p[prev, 0]) * NM_PER_DEG_LAT
-            de = (p[i, 1] - p[prev, 1]) * NM_PER_DEG_LAT * np.cos(np.radians(p[i, 0]))
-            gs = np.where(good, np.hypot(dn, de) / dt * 3600, np.nan)
-            trk = np.where(good, np.degrees(np.arctan2(de, dn)) % 360, np.nan)
-            vr = np.where(good, (p[i, 2] - p[prev, 2]) / dt * 60, np.nan)
+        # fallback velocity: from an earlier fix at least 5 s older, else 2 s, else
+        # 0.5 s (and then level), as collision_risk.fallback_velocity does
+        gs, trk, vr = np.full(len(g), np.nan), np.full(len(g), np.nan), np.zeros(len(g))
+        for span in (0.5, 2.0, 5.0):  # longest last, so it wins
+            prev = np.searchsorted(t, t[i] - int(span * NS), side="right") - 1
+            good = (prev >= 0) & (t[i] - t[np.maximum(prev, 0)] <= 30 * NS)
+            a, b = i[good], prev[good]
+            dt = (t[a] - t[b]) / 1e9
+            dn = (p[a, 0] - p[b, 0]) * NM_PER_DEG_LAT
+            de = (p[a, 1] - p[b, 1]) * NM_PER_DEG_LAT * np.cos(np.radians(p[a, 0]))
+            gs[good], trk[good] = np.hypot(dn, de) / dt * 3600, np.degrees(np.arctan2(de, dn)) % 360
+            if span >= 2:
+                vr[good] = (p[a, 2] - p[b, 2]) / dt * 60
         if ic in vel:
             tv, v = vel[ic]
             k = np.searchsorted(tv, g, side="right") - 1
@@ -537,7 +541,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--drop-icao-file", default=None, help="hex addresses to leave out, one per line")
     ap.add_argument("--ranking", default=None, help="CSV the aircraft were chosen from (columns hex1, hex2)")
     ap.add_argument("--note", default="", help="printed at the top of the summary, e.g. how the aircraft were chosen")
-    # the model's own options and defaults (collision_risk.py 260-278)
+    # the model's own options and defaults (collision_risk.py main)
     ap.add_argument("--step", type=float, default=5.0, help="seconds between predictions (whole seconds)")
     ap.add_argument("--max-age", type=float, default=20.0)
     ap.add_argument("--horizon", type=float, default=300.0)

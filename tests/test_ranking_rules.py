@@ -14,7 +14,8 @@ A, B, C = 0xA00001, 0xA00002, 0xA00003
 
 
 def leg(icao, seconds, lat, lon=-88.0, alt=3000.0, df=17, gs=0.0):
-    """One position and one velocity report a second. lat / alt: constant or function of seconds."""
+    """One position and one velocity report a second. lat / alt: constant or function of seconds.
+    gs=None: no velocity report."""
     f = lambda v, s: float(v(s) if callable(v) else v)  # noqa: E731
     return [(s, icao, df, f(lat, s), lon, f(alt, s), gs) for s in seconds]
 
@@ -26,7 +27,8 @@ def rank(tmp_path, rows, *options):
         t = T0 + pd.Timedelta(seconds=s)
         msg += [(2 * n, t, icao, df, 11), (2 * n + 1, t, icao, df, 19)]
         pos.append((2 * n, lat, lon, alt))
-        vel.append((2 * n + 1, gs, 0.0, 0.0, None))
+        if gs is not None:
+            vel.append((2 * n + 1, gs, 0.0, 0.0, None))
     u = pa.uint64()
     tables = {
         "messages": pa.table({"msg_id": pa.array([m[0] for m in msg], u),
@@ -93,3 +95,35 @@ def test_short_dropout_does_not_split_a_meeting(tmp_path):
 def test_no_pair_ever_inside(tmp_path):
     pairs, _ = rank(tmp_path, leg(A, range(30), 41.1) + leg(B, range(30), 41.0))
     assert pairs.kind.tolist() == ["predicted only"] and pairs.time_inside_s.tolist() == [0]
+
+
+def altitude_of_a(ev, second):
+    return ev.alt1_ft[ev.t == T0 + pd.Timedelta(seconds=second)].item()
+
+
+def test_one_altitude_step_is_not_a_steep_climb(tmp_path):
+    """A sends no velocity. Its last two positions are 0.5 s and one 25 ft step apart."""
+    _, ev = rank(tmp_path, leg(A, range(31), 41.005, gs=None) + leg(A, [30.5], 41.005, alt=3025, gs=None)
+                 + leg(B, range(60), 41.0))
+    assert abs(altitude_of_a(ev, 45) - 3025) < 100
+
+
+def test_real_climb_without_velocity_reports_is_followed(tmp_path):
+    """A climbs 1,500 ft/min and goes silent after 30 s."""
+    climb = lambda s: 3000 + 25 * s  # noqa: E731
+    _, ev = rank(tmp_path, leg(A, range(31), 41.005, alt=climb, gs=None) + leg(B, range(60), 41.0))
+    assert abs(altitude_of_a(ev, 45) - climb(45)) < 1
+
+
+def test_aircraft_with_under_2_s_of_history_is_kept_level(tmp_path):
+    _, ev = rank(tmp_path, leg(A, [0], 41.005, gs=None) + leg(A, [0.6], 41.005, alt=3025, gs=None)
+                 + leg(B, range(30), 41.0))
+    assert altitude_of_a(ev, 15) == 3025
+
+
+def test_ground_test_signals_are_dropped(tmp_path):
+    """Two test addresses at one fixed point must not become the top near miss."""
+    pairs, _ = rank(tmp_path, leg(0xFAA303, range(10), 41.0, alt=60000, df=18, gs=None)
+                    + leg(0xFAA304, range(10), 41.0, alt=60000, df=18, gs=None)
+                    + leg(A, range(30), 41.1) + leg(B, range(30), 41.0))
+    assert pairs.index.tolist() == [("A00001", "A00002")]
