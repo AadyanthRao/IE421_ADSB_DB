@@ -8,7 +8,7 @@ used to live there. For how the pieces fit together see
 
 ## Setup on Windows (WSL)
 
-Group 19's decoder uses GCC/Clang features (`__int128`), so build it in
+Group 09's decoder uses GCC/Clang features (`__int128`), so build it in
 **WSL** (Ubuntu inside Windows). Native MSVC won't work. One-time setup:
 
 1. Click **Start**, type `PowerShell`, right-click **Windows PowerShell** →
@@ -45,7 +45,7 @@ python3 -m pytest -q tests
 - Create `converter/build` inside WSL, not from Windows.
 - If CMake can't find pyarrow, activate the venv first, or add
   `-DPython3_EXECUTABLE=$(which python3)`.
-- If the Group 19 sources are somewhere else, pass
+- If the Group 09 sources are somewhere else, pass
   `-DG19_CORE=<path to IE421-G19-ADSB>/core`.
 - The tests build a scripted 10-minute capture with known answers
   (`converter/tests/make_encounter.cpp`) and check decoding, ranking, the
@@ -70,7 +70,7 @@ tools/run_pipeline.sh ../adsb/20261119093600_beast_binary.tar.bz2 ~/out_full
 - Options: add `--no-db` (after the input, or after `OUT_DIR`) to skip PostgreSQL. Environment:
   `ADSB_DSN` (default `postgresql://postgres@localhost/postgres`),
   `LOAD_ARGS` (extra loader options, e.g. `"--exclude-df 0,4,11,16"`),
-  `G19_CORE` (where Group 19's `core/` is, default the submodule).
+  `G19_CORE` (where Group 09's `core/` is, default the submodule).
 
 ## Step by step
 
@@ -262,7 +262,7 @@ capture are in the [README](../README.md#results-on-the-real-capture).
 ## Known limits
 
 - **The start time is assumed from the file name.** `20261119093600` is read
-  as US Central (UTC-6), which matches Group 19's reading of the same capture.
+  as US Central (UTC-6), which matches Group 09's reading of the same capture.
   If the Pi logs in UTC, pass `--start 2026-11-19T09:36:00Z`.
 - **The PostgreSQL and ranking timings were measured on the first 26.5 h.**
   The full archive (123.4 h) has been converted, but its load and ranking

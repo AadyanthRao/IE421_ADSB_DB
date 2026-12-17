@@ -21,7 +21,7 @@ flowchart LR
     end
 
     live["live/pi_ingest.py<br/>hourly raw archive"]
-    b2p["converter: beast2parquet (C++)<br/>Group 19 framing + decoder<br/>CPR resolution, Address/Parity filter"]
+    b2p["converter: beast2parquet (C++)<br/>Group 09 framing + decoder<br/>CPR resolution, Address/Parity filter"]
     pq[("Parquet tables<br/>one file per table<br/>(the archive)")]
     load["db/load_parquet.py<br/>COPY, then post_load.sql"]
     pg[("PostgreSQL<br/>schema adsb<br/>(for queries)")]
@@ -221,7 +221,7 @@ continues across periods and restarts.
 ### Time: 12 MHz counter to UTC
 
 A Beast frame carries a 48-bit timestamp from the receiver's 12 MHz counter,
-not a wall-clock time. Group 19's `BeastImporter` unwraps it into nanoseconds
+not a wall-clock time. Group 09's `BeastImporter` unwraps it into nanoseconds
 (`rx_ns = ticks * 10^9 / 12*10^6`, rounded down) and handles the irregular
 cases:
 
@@ -241,7 +241,7 @@ start time comes from, in order:
 3. otherwise the Unix epoch, so `t` is simply time since the first frame.
 
 The file-name rule is an **assumption**: `20261119093600` is read as
-2026-11-19 09:36:00 Central, which matches Group 19's reading of the same
+2026-11-19 09:36:00 Central, which matches Group 09's reading of the same
 capture. If the recording machine logged in UTC, pass
 `--start 2026-11-19T09:36:00Z`. `tools/run_pipeline.sh` applies the same
 Central-time rule when it streams an archive (stdin has no file name), and
@@ -258,7 +258,7 @@ microseconds, so the loader truncates.
 Positions are sent in Compact Position Reporting form: a 17-bit latitude and
 longitude fraction within a zone, which needs either an even/odd pair of
 reports or a nearby reference to become a latitude/longitude. The per-frame
-CPR math (`cpr_global_*`, `cpr_local_*`) is Group 19's; the per-aircraft
+CPR math (`cpr_global_*`, `cpr_local_*`) is Group 09's; the per-aircraft
 state that decides which to use is in `beast2parquet`:
 
 1. **Global**: pair the report with the aircraft's most recent report of the
@@ -290,12 +290,12 @@ CRC: the address is XORed into the parity field, so any corrupted reply still
 **CRC-checked** frame (DF11, 17 or 18) in the previous **60 s**; the rest are
 counted in the summary ("Address/Parity from unconfirmed aircraft dropped").
 A DF11 reply counts as CRC-checked when its parity matches except for the
-interrogator code overlaid on the low 7 bits, as Group 19's decoder checks it.
+interrogator code overlaid on the low 7 bits, as Group 09's decoder checks it.
 
-### Reusing Group 19's decoder
+### Reusing Group 09's decoder
 
 The Beast framing, the counter unwrapping, the CRC, altitude and CPR code and
-the Mode S / ADS-B field decoder are IE 421 Group 19's
+the Mode S / ADS-B field decoder are IE 421 Group 09's
 ([ryan-air/IE421-G19-ADSB](https://github.com/ryan-air/IE421-G19-ADSB),
 `core/`). Their repository is a git submodule at `external/IE421-G19-ADSB`,
 pinned to the commit tested against. `converter/CMakeLists.txt` compiles only

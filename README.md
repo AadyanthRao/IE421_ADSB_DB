@@ -61,7 +61,7 @@ Saved outputs (conversion log, top-200 ranking, encounter viewer) are in
 
 ## Quick start
 
-Build on Linux or in **WSL** on Windows (Group 19's decoder needs GCC/Clang;
+Build on Linux or in **WSL** on Windows (Group 09's decoder needs GCC/Clang;
 MSVC won't work). Click-by-click WSL setup is in the
 [user guide](docs/user-guide.md#setup-on-windows-wsl). In short, in Ubuntu:
 
