@@ -13,20 +13,20 @@ T0 = pd.Timestamp("2026-11-20T12:00:00Z")
 A, B, C = 0xA00001, 0xA00002, 0xA00003
 
 
-def leg(icao, seconds, lat, lon=-88.0, alt=3000.0, df=17, gs=0.0):
+def leg(icao, seconds, lat, lon=-88.0, alt=3000.0, df=17, gs=0.0, gnss=False):
     """One position and one velocity report a second. lat / alt: constant or function of seconds.
-    gs=None: no velocity report."""
+    gs=None: no velocity report. gnss: alt is GNSS height, not pressure altitude."""
     f = lambda v, s: float(v(s) if callable(v) else v)  # noqa: E731
-    return [(s, icao, df, f(lat, s), lon, f(alt, s), gs) for s in seconds]
+    return [(s, icao, df, f(lat, s), lon, f(alt, s), gs, gnss) for s in seconds]
 
 
 def rank(tmp_path, rows, *options):
     rows = sorted(rows, key=lambda r: r[0])
     msg, pos, vel = [], [], []
-    for n, (s, icao, df, lat, lon, alt, gs) in enumerate(rows):
+    for n, (s, icao, df, lat, lon, alt, gs, gnss) in enumerate(rows):
         t = T0 + pd.Timedelta(seconds=s)
         msg += [(2 * n, t, icao, df, 11), (2 * n + 1, t, icao, df, 19)]
-        pos.append((2 * n, lat, lon, alt))
+        pos.append((2 * n, lat, lon, alt, gnss))
         if gs is not None:
             vel.append((2 * n + 1, gs, 0.0, 0.0, None))
     u = pa.uint64()
@@ -37,7 +37,8 @@ def rank(tmp_path, rows, *options):
                               "df": pa.array([m[3] for m in msg], pa.uint8()),
                               "tc": pa.array([m[4] for m in msg], pa.uint8())}),
         "airborne_position": pa.table({"msg_id": pa.array([p[0] for p in pos], u), "lat": [p[1] for p in pos],
-                                       "lon": [p[2] for p in pos], "alt_ft": [p[3] for p in pos]}),
+                                       "lon": [p[2] for p in pos], "alt_ft": [p[3] for p in pos],
+                                       "alt_gnss": [p[4] for p in pos]}),
         "velocity": pa.table({"msg_id": pa.array([v[0] for v in vel], u), "gs_kt": [v[1] for v in vel],
                               "track_deg": [v[2] for v in vel], "vrate_fpm": [v[3] for v in vel],
                               "gnss_baro_diff_ft": pa.array([v[4] for v in vel], pa.float64())}),
@@ -68,6 +69,14 @@ def test_rebroadcast_does_not_replace_an_aircrafts_own_position(tmp_path):
     assert pairs.min_range_nm.loc[("A00001", "A00002")] > 11
     pairs, _ = rank(tmp_path, rows, "--include-non-icao")
     assert pairs.min_range_nm.loc[("A00001", "A00002")] < 0.1
+
+
+def test_satellite_height_is_not_compared_with_pressure_altitude(tmp_path):
+    """A is level with B by pressure altitude. Its GNSS reports, 800 ft higher and the newest, must not count."""
+    rows = (leg(A, [s + 0.5 for s in range(60)], 41.0) + leg(A, range(60), 41.0, alt=3800, gnss=True)
+            + leg(B, range(60), 41.005))
+    _, ev = rank(tmp_path, rows)
+    assert len(ev) and ev.dz_now_ft.max() < 1
 
 
 def test_aircraft_heard_only_through_rebroadcast_is_kept(tmp_path):

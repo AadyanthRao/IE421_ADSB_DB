@@ -125,7 +125,10 @@ def load_tracks(pqdir: str, t_from: pd.Timestamp, t_until: pd.Timestamp):
     lo, hi = int(msgs.msg_id.min()), int(msgs.msg_id.max())
     rng = (ds.field("msg_id") >= pa.scalar(lo, pa.uint64())) & (ds.field("msg_id") <= pa.scalar(hi, pa.uint64()))
     pos = ds.dataset(os.path.join(pqdir, "airborne_position.parquet")).to_table(
-        columns=["msg_id", "lat", "lon", "alt_ft"], filter=rng).to_pandas()
+        columns=["msg_id", "lat", "lon", "alt_ft"],
+        # A few reports carry GNSS height instead of pressure altitude. The two can
+        # differ by 1,000 ft, so they must not be compared with each other.
+        filter=rng & ~ds.field("alt_gnss")).to_pandas()
     pos = pos.dropna(subset=["lat", "lon", "alt_ft"]).merge(msgs, on="msg_id")
     pos = pos.astype({"alt_ft": "float64"})
     vel = ds.dataset(os.path.join(pqdir, "velocity.parquet")).to_table(
@@ -324,8 +327,9 @@ def main() -> int:
     ap.add_argument("--search-nm", type=float, default=40.0, help="pair search radius (>= closing speed x horizon)")
     ap.add_argument("--search-ft", type=float, default=6000.0)
     ap.add_argument("--min-alt-ft", type=float, default=1500.0,
-                    help="ignore positions below this barometric altitude, MSL (not above ground: Chicago-area "
-                         "airports sit at 600-800 ft, so the default 1500 drops runway / taxi traffic). Applied "
+                    help="ignore positions below this pressure altitude (not above ground or sea level: it moves "
+                         "with the weather, by 27 ft per hPa. Chicago-area airports sit at 600-800 ft, so the "
+                         "default 1500 drops runway / taxi traffic). Applied "
                          "to where the aircraft is at each step, after its latest position has been picked")
     ap.add_argument("--airports", default=None, metavar="CIFP",
                     help="instead of --min-alt-ft, use the height above the nearest airport (risk/ground.py): a pair is "
