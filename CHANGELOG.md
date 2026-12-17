@@ -35,6 +35,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 
 ### Changed
 
+- The warning code skips position reports that carry GNSS height: they were
+  compared with pressure altitudes (about 0.01% of reports). The 1,500 ft
+  floor was described as above sea level; it is a pressure altitude.
 - README restructured into a short landing page; the long sections moved to
   `docs/user-guide.md`.
 - #6 Collision ranking: rebroadcast (DF18) reports of an aircraft that sends its

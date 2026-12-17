@@ -158,9 +158,10 @@ below real `encounter`s. A pair outside the volume for more than 60 s
   broadcasts its own position; aircraft heard only through rebroadcasts are
   kept. Test signals on addresses no country uses are dropped
   (`--include-non-icao` keeps all of these).
-- **Raise the altitude floor.** Altitudes are above sea level, and
-  Chicago-area airports sit at 600-800 ft, so a 500 ft floor still lets
-  runway traffic in. The default floor is 1,500 ft (`--min-alt-ft`), applied
+- **Raise the altitude floor.** Altitudes are pressure altitudes: they equal the
+  height above sea level only when the air pressure is 1013.25 hPa, and are off
+  by about 27 ft per hPa otherwise. Chicago-area airports sit at 600-800 ft
+  above sea level, so a 500 ft floor still lets runway traffic in. The default floor is 1,500 ft (`--min-alt-ft`), applied
   to each aircraft's position at that moment.
 - **Expect light aircraft near small airports to dominate the top of the
   list.** That's real proximity, but for traffic that is often in visual
