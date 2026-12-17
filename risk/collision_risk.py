@@ -48,6 +48,9 @@ import pyarrow.parquet as pq
 from scipy.spatial import cKDTree
 from scipy.stats import ncx2, norm
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ground  # noqa: E402
+
 NM_PER_DEG_LAT = 60.0
 FT_PER_NM = 6076.12
 # ICAO gives no country addresses from here up, so no aircraft uses them. Ground
@@ -242,6 +245,19 @@ def risk_probability(d_cpa_nm, dz_cpa_ft, t_cpa_s, age_s, radius_nm, vertical_ft
     return p_h * p_v
 
 
+def load_pressure_settings(d: str, t0, t1) -> dict:
+    """{icao: (times ns, [selected altitude, pressure setting])}, for ground.pressure_correction."""
+    f = ds.field
+    m = ds.dataset(os.path.join(d, "messages.parquet")).to_table(
+        columns=["msg_id", "t", "icao"],
+        filter=(f("tc") == 29) & (f("df") == 17) & (f("t") >= _ts(t0)) & (f("t") < _ts(t1))).to_pandas()
+    s = ds.dataset(os.path.join(d, "target_state.parquet")).to_table(
+        columns=["msg_id", "selected_alt_ft", "baro_setting_hpa"]).to_pandas().merge(m, on="msg_id")
+    s["ns"] = s.t.astype("datetime64[ns, UTC]").astype("int64")
+    return {k: (g.ns.to_numpy(), g[["selected_alt_ft", "baro_setting_hpa"]].to_numpy(float))
+            for k, g in s.sort_values("ns").groupby("icao")}
+
+
 def pair_events(st: pd.DataFrame, a: argparse.Namespace) -> pd.DataFrame:
     out = []
     for tg, g in st.groupby("tg", sort=True):
@@ -258,6 +274,10 @@ def pair_events(st: pd.DataFrame, a: argparse.Namespace) -> pd.DataFrame:
         alt = g.alt_ft.values
         keep = np.abs(alt[i] - alt[j]) <= a.search_ft
         i, j = i[keep], j[keep]
+        if "height_ft" in g:
+            h, nm = g.height_ft.values, g.airport_nm.values
+            keep = ~ground.left_out(h[i], nm[i], h[j], nm[j])
+            i, j = i[keep], j[keep]
         if len(i) == 0:
             continue
         lat, lon = g.lat.values, g.lon.values
@@ -307,6 +327,10 @@ def main() -> int:
                     help="ignore positions below this barometric altitude, MSL (not above ground: Chicago-area "
                          "airports sit at 600-800 ft, so the default 1500 drops runway / taxi traffic). Applied "
                          "to where the aircraft is at each step, after its latest position has been picked")
+    ap.add_argument("--airports", default=None, metavar="CIFP",
+                    help="instead of --min-alt-ft, use the height above the nearest airport (risk/ground.py): a pair is "
+                         "left out only when both are low and near an airport, or one is on the ground. Takes the "
+                         "FAA's coded procedures file, FAACIFP18")
     ap.add_argument("--include-non-icao", action="store_true",
                     help="keep DF18 non-ICAO (TIS-B / ADS-R) targets, and DF18 reports under the address of an "
                          "aircraft that broadcasts its own position, and test signals on unassigned addresses; by "
@@ -342,6 +366,8 @@ def main() -> int:
     chunk = pd.Timedelta(hours=a.chunk_hours)
     pad = pd.Timedelta(seconds=a.max_age + 30)  # history needed for the first grid times of a chunk
     prefix = a.out or os.path.join(a.parquet_dir, "risk")
+    airports = ground.read_airports(a.airports) if a.airports else None
+    settings = load_pressure_settings(a.parquet_dir, t_from - pad, t_until) if a.airports else {}
 
     # Work through the recording chunk by chunk, so memory stays bounded by
     # one chunk whatever the capture length. Per pair we keep only: the
@@ -372,7 +398,13 @@ def main() -> int:
         if not st.empty:
             # The altitude floor comes last. Removing low positions earlier would
             # make an older, higher one the "latest" and carry it forward.
-            st = st[(st.tg >= w0) & (st.tg < w1) & (st.alt_ft >= a.min_alt_ft)]
+            st = st[(st.tg >= w0) & (st.tg < w1)].copy()
+            if airports is None:
+                st = st[st.alt_ft >= a.min_alt_ft]
+            else:
+                st["height_ft"], st["airport_nm"] = ground.above_ground(
+                    airports, st.lat.to_numpy(), st.lon.to_numpy(), st.alt_ft.to_numpy(),
+                    ground.pressure_correction(settings, st.tg.astype("datetime64[s, UTC]").astype("int64").to_numpy()))
         ev = pair_events(st, a) if not st.empty else pd.DataFrame()
         print(f"  {w0:%Y-%m-%d %H:%M}Z +{a.chunk_hours:g} h: {len(pos):,} positions, "
               f"{pos.icao.nunique() if len(pos) else 0:,} aircraft, {len(st):,} states, {len(ev):,} pair events",
