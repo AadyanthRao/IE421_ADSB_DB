@@ -24,7 +24,10 @@ Recognised by content, not just by name:
                  what dump1090 / readsb / Group 09's adsb-demod write
   radio-samples  raw receiver samples (IQ). The professor's SDR (a Pluto+) records
                  rxN_YYYYMMDD_HHMMSS.sc16: signed 16-bit I and Q at 2.4 MS/s. Also .cs16,
-                 .sc16q11, .cu8, .cs8, .cf32. These are demodulated with Group 09's
+                 .sc16q11, .cu8, .cs8, .cf32, and the December pieces named
+                 <recording start>_<piece start>_<piece end>_rxN.dat, whose format
+                 follows from their size and span (1 GB in 104.17 s: 4 bytes per sample,
+                 so cs16 at 2.4 MS/s). These are demodulated with Group 09's
                  adsb-demod (built from the external/IE421-G19-ADSB submodule, see
                  docs/new-recordings.md) into Beast, then converted like any other.
                  Without adsb-demod they are listed, with their length, and not converted.
@@ -33,6 +36,7 @@ Recognised by content, not just by name:
 
 Times: a recording's name carries its local start time, as
 20261119093600_..., 20261214T192114.916818175_... or rx2_20261130_192146...,
+or, with three times, the piece's start and end are the last two (see name_span);
 read as US Central (--utc-offset, default -6). That is the time of the
 recording's first sample. A Beast file whose 12 MHz counter starts near zero
 (adsb-demod and readsb count from the first sample) gets its first message at
@@ -131,19 +135,38 @@ class Recording:
         return os.path.basename(self.member or self.path)
 
 
+def name_times(name: str, utc_offset_h: float) -> list[int]:
+    """Every date-time in a file name, as UTC nanoseconds since 1970 (fraction kept to the ns)."""
+    out = []
+    for m in NAME_TIME.finditer(os.path.basename(name)):
+        y, mo, d, h, mi, s = (int(g) for g in m.groups()[:6])
+        try:
+            t = dt.datetime(y, mo, d, h, mi, s, tzinfo=dt.timezone.utc)
+        except ValueError:
+            continue
+        frac = (m.group(7) or ".")[1:]
+        ns = int((frac + "000000000")[:9]) if frac else 0
+        out.append(int(t.timestamp()) * 1_000_000_000 + ns - round(utc_offset_h * 3600) * 1_000_000_000)
+    return out
+
+
+def name_span(name: str, utc_offset_h: float) -> tuple[int | None, int | None]:
+    """(start, end) in UTC ns from a file name; end None if the name gives only a start.
+
+    One time: the start. Two, the second later: start and end. Three or more, as in the
+    professor's split recordings (20261209T082030.8_20261209T102859.1_20261209T103043.3_rx1.dat:
+    whole recording started, this piece starts, this piece ends): the last two."""
+    t = name_times(name, utc_offset_h)
+    if len(t) >= 3 and t[-1] > t[-2] >= t[0]:
+        return t[-2], t[-1]
+    if len(t) == 2 and t[1] > t[0]:
+        return t[0], t[1]
+    return (t[0], None) if t else (None, None)
+
+
 def name_ns(name: str, utc_offset_h: float) -> int | None:
-    """Start time in a file name, as UTC nanoseconds since 1970 (fraction kept to the ns)."""
-    m = NAME_TIME.search(os.path.basename(name))
-    if not m:
-        return None
-    y, mo, d, h, mi, s = (int(g) for g in m.groups()[:6])
-    try:
-        t = dt.datetime(y, mo, d, h, mi, s, tzinfo=dt.timezone.utc)
-    except ValueError:
-        return None
-    frac = (m.group(7) or ".")[1:]
-    ns = int((frac + "000000000")[:9]) if frac else 0
-    return int(t.timestamp()) * 1_000_000_000 + ns - round(utc_offset_h * 3600) * 1_000_000_000
+    """Start time in a file name, as UTC nanoseconds since 1970 (see name_span)."""
+    return name_span(name, utc_offset_h)[0]
 
 
 def name_time(name: str, utc_offset_h: float) -> dt.datetime | None:
@@ -328,8 +351,9 @@ def scan(data_dir: str, a) -> list[Recording]:
 
 def describe(r: Recording, head: bytes, a, *names: str) -> Recording:
     """Fill the name time, receiver and, for raw samples, format and length."""
+    end_ns = None
     for n in names:
-        ns = name_ns(n, a.utc_offset)
+        ns, end_ns = name_span(n, a.utc_offset)
         if ns is not None:
             r.name_ns, r.name_start_utc = ns, iso_of_ns(ns)
             break
@@ -340,6 +364,16 @@ def describe(r: Recording, head: bytes, a, *names: str) -> Recording:
             r.notes.append(f"counter starts at {c / 12e6:.6f} s: counted from the first sample")
     if r.kind == "radio-samples":
         f = iq_format(r.basename)
+        span_s = (end_ns - r.name_ns) / 1e9 if end_ns is not None else None
+        if span_s:
+            per = r.size_bytes / (span_s * a.iq_rate)  # bytes per sample, if the name's span is right
+            if f and abs(per / f[1] - 1) > 0.005:
+                r.notes.append(f"size and the name's start and end give {per:.2f} bytes per sample, "
+                               f"not {f[1]}: check --iq-rate")
+            elif not f:
+                f = next((x for x in (("cs16", 4), ("cf32", 8)) if abs(per / x[1] - 1) <= 0.005), None)
+                if f:
+                    r.notes.append(f"format from size and the name's {span_s:.3f} s span: {per:.3f} bytes per sample")
         if f:
             r.iq_format = f[0]
             dur = r.size_bytes / f[1] / a.iq_rate
@@ -349,7 +383,8 @@ def describe(r: Recording, head: bytes, a, *names: str) -> Recording:
                 r.end_utc = iso_of_ns(r.name_ns + int(dur * 1e9))
             r.notes.append(f"{r.iq_format} at {a.iq_rate / 1e6:g} MS/s assumed: {r.size_bytes // f[1]:,} samples")
         else:
-            r.notes.append("raw samples of unknown format (no recognised extension)")
+            r.notes.append("raw samples of unknown format (no recognised extension, and the name gives no "
+                           "start and end that match the size)")
     return r
 
 

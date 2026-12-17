@@ -62,6 +62,11 @@ A recording's name carries its local start time, in any of these forms:
 - `20261119093600_beast_binary.tar.bz2`
 - `20261214T192114.916818175_3rx_4kvideo_helicopters.zip` (the fraction is kept to the nanosecond)
 - `rx2_20261130_192146.sc16` (the professor's SDR: receiver, then date and time)
+- `20261209T082030.8…_20261209T102859.1…_20261209T103043.3…_rx1.dat` (the December pieces: whole
+  recording's start, this piece's start, this piece's end). The last two times are used.
+  These `.dat` pieces have no format in their name; it follows from size ÷ span (1 GB in
+  104.17 s is 4 bytes per sample at 2.4 MS/s: `cs16`). A size that matches nothing is listed
+  as unknown and not converted.
 
 All are read as **US Central** (UTC−6 in winter; `--utc-offset`). The Dec 14
 video check ([`verify/VIDEO_MATCH.md`](../verify/VIDEO_MATCH.md)) supports

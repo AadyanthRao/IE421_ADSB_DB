@@ -256,3 +256,26 @@ def test_same_name_twice_gets_two_folders(encounter, tmp_path):
     subprocess.run(TOOL + ["convert", str(up), "--out", str(work)], check=True, capture_output=True)
     outs = [row["out_dir"] for row in csv.DictReader(open(work / "recordings.csv"))]
     assert len(outs) == 2 and len(set(outs)) == 2 and all(os.path.isdir(o) for o in outs)
+
+
+def test_split_recording_names(tmp_path):
+    name = "20261209T082030.830621876_20261209T102859.163955209_20261209T103043.330621876_rx1.dat"
+    start, end = recordings.name_span(name, -6)
+    assert recordings.iso_ns(start) == "2026-12-09T16:28:59.163955209Z"
+    assert (end - start) / 1e9 == pytest.approx(104.1666667, abs=1e-6)
+    assert recordings.name_span("20261209T120000_20261209T120100_x.dat", -6)[1] is not None
+    assert recordings.name_span("20261214T192114.916818175_3rx_4kvideo.zip", -6)[1] is None
+    # a scaled-down piece: 0.5 s at 2.4 MS/s, 4 bytes per sample -> cs16
+    d = tmp_path / "up"
+    d.mkdir()
+    small = "20261209T082030.000000000_20261209T102859.000000000_20261209T102859.500000000_rx2.dat"
+    (d / small).write_bytes(os.urandom(4_800_000))
+    odd = "20261209T082030.000000000_20261209T102859.000000000_20261209T102859.500000000_rx1.dat"
+    (d / odd).write_bytes(os.urandom(3_000_000))  # matches no format
+    for p in d.iterdir():
+        os.utime(p, (1, 1))
+    subprocess.run(TOOL + ["scan", str(d), "-o", str(tmp_path / "s.csv")], check=True, capture_output=True)
+    rows = {r["receiver"]: r for r in csv.DictReader(open(tmp_path / "s.csv"))}
+    assert rows["rx2"]["kind"] == "radio-samples" and rows["rx2"]["iq_format"] == "cs16"
+    assert rows["rx2"]["start_utc"] == "2026-12-09T16:28:59.000Z" and float(rows["rx2"]["duration_s"]) == 0.5
+    assert rows["rx1"]["iq_format"] == "" and "unknown format" in rows["rx1"]["notes"]
