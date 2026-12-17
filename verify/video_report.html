@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IE421 · Night aircraft review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#122c42;background:#f2f5f7;font:15px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1160px;margin:auto;padding:0 28px}
+header{background:#102b40;color:white;padding:25px 0 29px;border-top:4px solid #44dbbd}
+.top,.title,nav,.legend,.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.top,.title{justify-content:space-between}
+.brand,.eyebrow,th{font-size:12px;letter-spacing:.1em;font-weight:700;text-transform:uppercase}
+.brand{display:flex;align-items:center;gap:12px;color:#79e5ce}
+nav a,nav button{padding:7px 12px;border:1px solid #577080;border-radius:6px;color:#fff;background:none}
+a,button{cursor:pointer;color:#096962;font:inherit;font-weight:600;text-decoration:none}
+a:hover,button:hover{text-decoration:underline}
+button{border:0;background:transparent;padding:0}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(28px,4vw,38px);letter-spacing:-.035em;line-height:1.2;margin:16px 0 6px}
+h2{font-size:21px;letter-spacing:-.025em}
+h3{font-size:17px}
+.meta,small,.note,footer{font-size:14px;color:#536a7b}
+.meta{color:#c1d3df}
+section,.stats,.callout{background:white;border:1px solid #d9e2e8;border-radius:12px;margin-top:18px;padding:22px 24px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:20px 0}
+.stats>div{padding:0 22px;border-right:1px solid #dfe7eb}
+.stats>div:last-child{border:0}
+strong{font-weight:650}
+.stats strong{display:block;font-size:32px;letter-spacing:-.04em;line-height:1.4}
+.eyebrow,th{color:#506978}
+.callout{background:#e2f4f0;border-color:#bcdfd8;padding:15px 21px;display:flex;align-items:center;gap:16px}
+.callout b{white-space:nowrap;color:#08645a}
+.legend{font-size:13px;color:#475e6e}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--color);margin-right:6px}
+.high{--color:#07957f;--text:#076558;--bg:#daf6ef}
+.medium{--color:#dc951a;--text:#845106;--bg:#fdf1d6}
+.low{--color:#d05454;--text:#9f3337;--bg:#fce3e3}
+.pill{display:inline-block;border-radius:5px;font-size:13px;font-weight:700;color:var(--text);background:var(--bg);padding:3px 9px}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;margin:14px 0}
+th,td{padding:11px 10px;border-bottom:1px solid #e4eaef}
+th{font-size:11px;background:#f5f8fa;letter-spacing:.06em}
+td:first-child,th:first-child{text-align:left}
+tbody tr:hover{background:#f6fafb}
+.range{width:29%;min-width:168px;text-align:left}
+.lane{height:10px;border-radius:4px;background:repeating-linear-gradient(90deg,#d9e4e9 0 1px,#eff3f6 1px 25%);position:relative;overflow:hidden}
+.bar{position:absolute;top:0;bottom:0;min-width:2px;background:var(--color);border-radius:3px}
+.bounds{font-size:12px;margin-top:2px;color:#526978}
+.seek{white-space:nowrap}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:24px;margin-top:12px}
+.grid p{margin:8px 0}
+.detail{background:#f4f7fa;padding:14px 16px;border-radius:7px}
+.detail p{margin:0 0 8px}
+.detail p:last-child{margin:0}
+#player{width:min(1000px,94vw);padding:16px;background:#102b40;color:white;border:none;border-radius:12px}
+#player::backdrop{background:#001525bf}
+#player button{color:white}
+video{width:100%;max-height:72vh;display:block;margin-top:12px;background:#000}
+footer{padding:20px 0 34px;overflow-wrap:anywhere}
+@media(max-width:850px){.stats{grid-template-columns:repeat(2,1fr);gap:14px 0}.grid{display:block}.callout{display:block}main,header>div{padding:0 14px}section{padding:16px}.stats>div{padding:0 14px}.stats strong{font-size:26px}.note,small{font-size:13px}}
+@media print{
+@page{size:A4;margin:11mm}
+*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body{background:white;font-size:10pt}
+main,header>div{padding:0}
+header{padding:10px 14px}
+h1{font-size:22pt;margin-top:4px}
+h2{font-size:14pt}
+nav,.screen,dialog{display:none!important}
+.stats{grid-template-columns:repeat(4,1fr);padding:10px 0}
+.stats>div{padding:0 10px}.stats strong{font-size:17pt}
+section,.callout,.stats{margin-top:9px}
+section,.callout{padding:10px 12px}
+th,td{padding:4px;font-size:9pt}
+th,.eyebrow{letter-spacing:0;font-size:8pt}
+.range{min-width:105px;width:23%}
+small,.note,.bounds,.legend,.pill,footer{font-size:8pt}
+table{margin:6px 0}.scroll{overflow:visible}
+.grid{display:grid;gap:14px;margin-top:4px}.grid p{margin:3px 0}.detail{padding:6px}
+footer{padding:8px 0}tr,.callout,.stats{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<noscript>Enable JavaScript to display this offline report or open video_quality.json.</noscript>
+<div id="report"></div>
+<dialog id="player">
+  <div class="top"><strong id="position"></strong><button type="button" id="close">Close ×</button></div>
+  <video id="clip" controls playsinline preload="none"></video>
+  <p id="fallback" hidden>Keep annotated.mp4 beside this report to play the video.</p>
+</dialog>
+<script type="application/json" id="data">__REPORT_JSON__</script>
+<script>
+"use strict";
+function renderReport(d) {
+  const num = n => n.toLocaleString("en-US");
+  const pct = (a,b) => b ? (100*a/b).toFixed(1)+"%" : "—";
+  const esc = text => String(text).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+  const jump = (i,label) => d.video ? '<button class="seek" data-frame="'+i+'" title="Review frame '+i+'">'+label+' <span class="screen">↗</span></button>' : label;
+  const stat = (title,value,detail) => '<div><span class="eyebrow">'+title+'</span><strong>'+value+'</strong><small>'+detail+'</small></div>';
+  const span = (a,b) => a===b ? num(a) : num(a)+'–'+num(b);
+  const total = d.observed+d.interpolated;
+  const t = d.timing, ref = d.reference;
+  const first = d.tracks[0];
+  const day = d.start.slice(0,10);
+  let html = '<header><div><div class="top"><div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="14" cy="14" r="12"/><circle cx="14" cy="14" r="6"/><path d="M14 14L24 5"/><circle cx="21" cy="8" r="2" fill="currentColor"/></svg>IE421 &nbsp; / &nbsp; CAMERA VERIFICATION</div><nav>';
+  if(d.video) html += '<a href="annotated.mp4">Full video ↗</a>';
+  if(d.preview) html += '<a href="annotated_preview.mp4">Preview ↗</a>';
+  html += '<button id="print">Print / Save PDF</button></nav></div><h1>Night aircraft review</h1><p class="meta">'+day+' &nbsp; · &nbsp; '+d.start.slice(11,19)+' – '+(day===d.end.slice(0,10)?'':d.end.slice(0,10)+' ')+d.end.slice(11,19)+' UTC &nbsp; · &nbsp; '+num(d.frame_count)+' frames</p></div></header><main>';
+  html += '<div class="stats">'+stat('Candidate tracks',d.tracks.length,num(d.active_frames)+' active frames')+
+    stat('Positions',num(total),num(d.interpolated)+' interpolated')+
+    stat('Direct sightings',pct(d.observed,total),num(d.observed)+' observed positions')+
+    stat('Timing outliers',t && !t.errors ? num(t.active_outliers) : '—', t && !t.errors ? 'Frames with active tracks' : 'No usable audit')+'</div>';
+  if(first) html += '<div class="callout"><b>Review first &nbsp; '+jump(first.first,esc(first.id))+'</b><span>'+num(first.observed)+' of '+num(first.observed+first.interpolated)+' positions were directly observed ('+pct(first.observed,first.observed+first.interpolated)+'). The longest gap between sightings was '+first.max_gap_s.toFixed(2)+' s.</span></div>';
+  html += '<section><div class="title"><h2>Track timeline</h2><div class="legend">';
+  for(const level of ['high','medium','low']) html += '<span class="'+level+'"><i class="dot"></i>'+level[0].toUpperCase()+level.slice(1)+' quality</span>';
+  html += '</div></div><div class="scroll"><table><thead><tr><th>Track</th><th class="range">Frame range</th><th>Score / 100</th><th>Observed</th><th>Estimated</th><th>Max gap</th><th>Outliers</th></tr></thead><tbody>';
+  for(const row of d.tracks){
+    const n=row.last-row.first+1;
+    html += '<tr class="'+esc(row.quality)+'"><td>'+jump(row.first,esc(row.id))+'</td><td class="range"><div class="lane"><div class="bar" style="left:'+100*(row.first-1)/d.frame_count+'%;width:'+100*n/d.frame_count+'%"></div></div><div class="bounds">'+span(row.first,row.last)+'</div></td><td><span class="pill">'+row.score.toFixed(1)+' · '+row.quality+'</span></td><td>'+num(row.observed)+' <small>('+pct(row.observed,n)+')</small></td><td>'+num(row.interpolated)+'</td><td>'+row.max_gap_s.toFixed(2)+' s</td><td>'+(row.outliers??'—')+'</td></tr>';
+  }
+  if(!first) html += '<tr><td colspan="7">No candidate tracks in this recording.</td></tr>';
+  html += '</tbody></table></div><p class="note">Sorted by track quality, lowest first. Scores describe tracking consistency. They do not measure the probability that a light is an aircraft.</p>';
+  if(d.video) html += '<p class="note screen">Select a track or frame range to jump to the corresponding moment in the full video.</p>';
+  html += '</section><section><div class="title"><h2>Frame timing</h2>';
+  if(t) html += '<a class="screen" href="timing_issues.csv">All timing flags ↗</a>';
+  html += '</div>';
+  if(!t) html += '<p>Timing audit unavailable. Run audit_video_timing.py to check this recording.</p>';
+  else if(t.errors) html += '<p>Timing alignment failed. Check '+esc(t.errors.join(", "))+'. Track timing comparisons are unavailable.</p>';
+  else {
+    html += '<div class="grid"><div><p><strong>'+num(t.flagged)+' frames</strong> had timing flags. '+num(t.active_flagged)+' included at least one track.</p><p>On '+num(t.outliers)+' frames, elapsed FFmpeg time differed from its usual relationship to the video timeline by more than one frame ('+t.nominal_ms.toFixed(2)+' ms). '+num(t.active_outliers)+' of those frames included tracks.</p>';
+    html += '<div class="detail"><p>Largest FFmpeg interval &nbsp; <strong>'+t.max_interval_ms.toFixed(2)+' ms</strong> at '+jump(t.max_interval_frame,'frame '+num(t.max_interval_frame))+'</p><p>Relative timing trend &nbsp; <strong>'+(t.trend_ms_per_min===null?'Unavailable':t.trend_ms_per_min.toFixed(3)+' ms/min')+'</strong></p><p>Embedded records &nbsp; <strong>'+num(t.embedded_records)+' / '+num(d.frame_count)+'</strong></p></div></div>';
+    html += '<div class="scroll"><table><thead><tr><th>Outlier frames</th><th>Start UTC</th><th>Tracks</th></tr></thead><tbody>';
+    for(const r of t.runs) html += '<tr><td>'+jump(r.first,span(r.first,r.last))+'</td><td>'+r.utc.slice(11,23)+'</td><td>'+esc(r.tracks.join(', ')||'—')+'</td></tr>';
+    if(!t.runs.length) html += '<tr><td colspan="3">No elapsed-time outliers.</td></tr>';
+    html += '</tbody></table></div></div><p class="note">Overlapping tracks count once per frame in the totals. Timing flags alone cannot establish frame loss or absolute synchronization with radio.</p>';
+  }
+  html += '</section><section><h2>Independent comparison</h2>';
+  if(!ref) html += '<p>No reference CSV supplied. Aircraft recovery, false tracks and pixel error remain unverified.</p>';
+  else {
+    html += '<p><strong>'+ref.found+' / '+ref.total+' reference tracks found</strong> &nbsp; · &nbsp; '+ref.unmatched.length+' unmatched predictions &nbsp; · &nbsp; Median error '+(ref.median_error_px===null?'unavailable':ref.median_error_px.toFixed(2)+' px')+'</p>';
+    html += '<p class="note">Unmatched predictions: '+esc(ref.unmatched.join(', ')||'none')+'. Missed references: '+esc(ref.missed.join(', ')||'none')+'. The reference may be incomplete.</p>';
+  }
+  return html+'</section><footer>Frame source &nbsp; '+esc(d.source)+'<nav class="screen"><a href="detections.csv">Detections</a><a href="track_quality.csv">Track scores</a><a href="video_quality.json">JSON summary</a></nav></footer></main>';
+}
+const data=JSON.parse(document.getElementById('data').textContent);
+document.getElementById('report').innerHTML=renderReport(data);
+document.getElementById('print').onclick=()=>window.print();
+const dialog=document.getElementById('player'), video=document.getElementById('clip');
+document.getElementById('close').onclick=()=>dialog.close();
+dialog.onclose=()=>video.pause();
+video.onerror=()=>{document.getElementById('fallback').hidden=false;};
+for(const button of document.querySelectorAll('[data-frame]')) button.onclick=()=>{
+  const frame=Number(button.dataset.frame);
+  document.getElementById('position').textContent='Frame '+frame.toLocaleString('en-US')+' of '+data.frame_count.toLocaleString('en-US');
+  dialog.showModal();
+  const seek=()=>{ video.currentTime=video.duration*(frame-0.5)/data.frame_count; };
+  if(video.readyState>=1) seek();
+  else { video.onloadedmetadata=seek; video.preload='metadata'; video.src='annotated.mp4'; }
+};
+</script>
+</body>
+</html>

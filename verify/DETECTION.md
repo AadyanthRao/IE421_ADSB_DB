@@ -177,6 +177,37 @@ with at least one missing frame between them. A gap of at least 0.2 s starts a n
 starts divided by their mean. With fewer than three complete intervals the field is blank
 and the other six weights are normalized to sum to 100%. Steady lights can earn full credit.
 
+## Generate the quality report
+
+After detection, run this command from the repository root. It reads the original frame CSV
+and the detector outputs without decoding the MP4 again.
+
+```sh
+python verify/video_report.py ../IE421-video/20261214T192114.916818175_android.csv
+```
+
+Open `video_quality.html` in a browser with JavaScript enabled. The report contains its own
+data and works offline. Select **Print / Save PDF** for a static copy. If `annotated.mp4` is
+beside the report, select a track ID or an outlier frame range to seek to it. The player uses
+the frame number and the review video's constant playback rate. `annotated_preview.mp4` is a
+separate link because it covers only part of the recording.
+
+The same command writes `video_quality.json` for further analysis. Both reports are replaced
+on each run. They default to the directory containing the frame CSV. Use `--results-dir DIR`
+to read the detector outputs from another directory and write both reports there.
+Keep each recording's results in a separate directory.
+
+- Required files are `detections.csv` and `track_quality.csv`. Track rows are ordered by
+  increasing quality. A frame with multiple tracks contributes one active frame and one
+  position per track. The direct sighting percentage uses all positions as its denominator.
+- Run the timing audit first to include `timing_summary.json` and `timing_issues.csv`.
+  Supply both or neither. The report checks counts and exact timestamps before associating
+  timing flags with detections. A failed alignment check disables timing comparisons.
+- Add `--reference /path/to/independent/detections.csv` to include the one-to-one comparison
+  below. Without a reference, the report leaves accuracy unverified.
+
+Run `python verify/test_video_report.py -v` for the report checks.
+
 ## Check against an independent reference
 
 ```sh
