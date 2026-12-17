@@ -357,14 +357,30 @@ def main():
     parser.add_argument("-o", "--output", type=Path, default=Path("detections.csv"))
     parser.add_argument("--quality-output", type=Path, help="default: track_quality.csv beside detections")
     parser.add_argument("--ffmpeg", default=os.environ.get("FFMPEG", "ffmpeg"))
+    parser.add_argument("--annotated-video", type=Path, help="also write a silent 1080p review MP4 (requires Pillow)")
+    parser.add_argument("--encoder", default="libx264", help="FFmpeg H.264 encoder for the review MP4")
     args = parser.parse_args()
     timestamps = args.timestamps or args.video.with_suffix(".csv")
     quality_path = args.quality_output or args.output.with_name("track_quality.csv")
     outputs = {args.output.resolve(), quality_path.resolve()}
     if len(outputs) != 2:
         parser.error("detections and track quality require separate output paths")
+    if args.annotated_video:
+        if args.annotated_video.suffix.lower() != ".mp4" or args.annotated_video.resolve() in outputs:
+            parser.error("annotated video requires a separate .mp4 output path")
+        outputs.add(args.annotated_video.resolve())
     if outputs.intersection((args.video.resolve(), timestamps.resolve())):
         parser.error("output would overwrite an input")
+    if args.annotated_video:
+        try:
+            if __package__:
+                from .annotate_video import render
+            else:
+                from annotate_video import render
+        except ModuleNotFoundError as exc:
+            if exc.name != "PIL":
+                raise
+            parser.error("install the optional video renderer with python -m pip install 'Pillow>=10.1'")
     try:
         times = read_times(timestamps)
         fps = (len(times) - 1) * 1e9 / (times[-1] - times[0])
@@ -380,6 +396,10 @@ def main():
             report = csv.DictWriter(file, fieldnames=QUALITY_FIELDS)
             report.writeheader()
             report.writerows(quality)
+        if args.annotated_video:
+            print(f"CSVs written. Rendering {args.annotated_video}", flush=True)
+            render(args.video, args.annotated_video, args.ffmpeg, args.encoder,
+                   [utc(ns) for ns in times], tracks, detections, quality)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"{len(times)} frames, {len(tracks)} tracks, {len(detections)} rows in {args.output}")

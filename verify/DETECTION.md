@@ -11,6 +11,48 @@ python verify/detect_aircraft.py ../IE421-video/20261214T192114.916818175_androi
 Use `--timestamps PATH` for a differently named frame CSV, or `--ffmpeg PATH` for an FFmpeg executable outside PATH.
 The detector reads one video and its timestamps. No camera calibration, radio input, reference positions or target count are required.
 
+## Create an annotated review video
+
+The optional renderer needs Pillow 10.1+ and FFmpeg with an H.264 encoder. From the repository root:
+
+```sh
+python -m pip install "Pillow>=10.1"
+python verify/detect_aircraft.py ../IE421-video/20261214T192114.916818175_android.mp4 \
+  -o ../IE421-video/detections.csv --annotated-video ../IE421-video/annotated.mp4
+```
+
+This regenerates the CSVs and creates a silent 1920×1080 MP4. By default it uses `libx264`.
+For FFmpeg with NVIDIA hardware encoding, add `--encoder h264_nvenc`. Leave out
+`--annotated-video` to run the original CSV-only workflow without Pillow.
+Both encoders use quality-based compression so file size varies with scene detail.
+To share a short excerpt at full review quality, copy the video stream without encoding again.
+For example, the following extracts about 25 seconds starting near 2 minutes 37 seconds.
+The actual cut can shift to a nearby keyframe.
+
+```sh
+ffmpeg -ss 157 -i ../IE421-video/annotated.mp4 -t 25 -map 0:v:0 -c:v copy -movflags +faststart ../IE421-video/annotated_preview.mp4
+```
+
+- **Solid rings** mark direct sightings. **Dashed rings** mark estimates between sightings.
+  The renderer uses the detector's original sighting indices, which the CSVs alone cannot recover.
+- Each label gives a track ID and its quality score out of 100. Green, amber and red indicate
+  high, medium and low quality. A low score is a prompt for review.
+- Fading trails show up to four seconds of recent positions, including interpolated ones.
+  Up to four magnified crops show the underlying pixels before annotation. During a gap
+  the crop may show only sky. The crop is omitted if it would cover an active light.
+- The top bar shows CSV time in UTC to milliseconds. Exact nanosecond timestamps associate
+  detections with frames before display rounding. The footer gives the one-based frame number.
+
+The renderer converts full-resolution coordinates to half-resolution pixel centers and preserves
+frame order. Playback uses a constant rate derived from the source presentation span, so irregular
+intervals may play at a slightly different speed. The original video and frame CSV remain the
+timing reference. The renderer expects one timed video packet per frame and checks frame counts
+before replacing the requested MP4. The CSVs remain available if encoding fails.
+
+```sh
+python verify/test_annotate_video.py -v
+```
+
 ## Output
 
 The frame CSV must have one-based consecutive `serial` and strictly increasing `ffmpeg_unix_ns`.
