@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Close approach warnings, replay</title>
+<style>html,body{margin:0;height:100%;background:#0d1117;display:flex;align-items:center;justify-content:center}canvas{max-width:100vw;max-height:100vh}</style></head>
+<body><canvas id="c" width="1920" height="1080" aria-label="Replay of aircraft over Chicago with close approach warnings"></canvas>
+<script src="data.js"></script>
+<script>
+// One function draws the screen for any moment, so a recording shows exactly what the page shows.
+const D = window.DATA, g = document.getElementById('c').getContext('2d');
+const SPEED = 6, INTRO = 4, OUTRO = 8, PLAY = D.seconds / SPEED;
+window.DURATION = INTRO + PLAY + OUTRO;
+const BG='#0d1117', PANEL='#161b22', LINE='#30363d', INK='#f0f3f6', SEC='#9da7b3', PLANE='#8b98a5', WARN='#f5a524', IN='#ff5c5c', OK='#5fd38d';
+const MAP = {x:40, y:130, w:1180, h:910}, P = {x:1260, y:130, w:620, h:910};
+const px = Math.min(MAP.w/2/D.half[0], MAP.h/2/D.half[1]);
+const AIR = [['DuPage',41.9078,-88.2486],['Aurora',41.7719,-88.4757],['Lewis',41.6073,-88.0962],['Joliet',41.5178,-88.1755],['Morris',41.4254,-88.4187],['Midway',41.7868,-87.7522],['Bult Field',41.3776,-87.6814],['Lansing',41.5349,-87.5295]];
+const font = (s,b) => g.font = `${b?'700':'400'} ${s}px "Helvetica Neue", Arial, sans-serif`;
+function text(s,x,y,size,color,bold,align){font(size,bold);g.fillStyle=color;g.textAlign=align||'left';g.textBaseline='alphabetic';g.fillText(s,x,y)}
+function box(x,y,w,h,fill,stroke){g.beginPath();g.roundRect(x,y,w,h,10);g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=2;g.stroke()}}
+const at = (p,s) => { // position at second s of the replay, between the two whole seconds
+  const u=s+D.trail, k=Math.min(Math.floor(u),p.x.length-1), n=Math.min(k+1,p.x.length-1), f=u-k;
+  if(p.x[k]==null) return null; const e=p.x[n]==null?k:n;
+  return {x:p.x[k]+(p.x[e]-p.x[k])*f, y:p.y[k]+(p.y[e]-p.y[k])*f, alt:p.alt[k]+(p.alt[e]-p.alt[k])*f, dir:p.dir[k]};
+};
+const clock = s => new Date((D.start+s-6*3600)*1000).toISOString().slice(11,19);
+const color = w => w.inside?IN:WARN;
+const pair = w => [D.planes[w.a].name,D.planes[w.b].name].sort().join(' + ');
+function plane(x,y,dir,size,fill){g.save();g.translate(x,y);g.rotate(dir*Math.PI/180);g.beginPath();g.moveTo(0,-size);g.lineTo(size*.65,size*.8);g.lineTo(0,size*.4);g.lineTo(-size*.65,size*.8);g.closePath();g.fillStyle=fill;g.fill();g.restore()}
+function path(pts,X,Y,col){g.strokeStyle=col;g.lineWidth=3;g.setLineDash([9,8]);g.beginPath();pts[0].forEach((x,i)=>i?g.lineTo(X(x),Y(pts[1][i])):g.moveTo(X(x),Y(pts[1][i])));g.stroke();g.setLineDash([])}
+function trail(p,s,X,Y,col,w){g.strokeStyle=col;g.lineWidth=w;g.globalAlpha=.5;g.beginPath();let pen=false;for(let k=-D.trail;k<=0;k+=2){const q=at(p,s+k);if(!q||s+k<-D.trail){pen=false;continue}pen?g.lineTo(X(q.x),Y(q.y)):g.moveTo(X(q.x),Y(q.y));pen=true}g.stroke();g.globalAlpha=1}
+function scene(s){
+  const now = D.warnings[Math.floor(s/5)*5] || [], state = {};
+  now.slice().sort((a,b)=>a.inside-b.inside).forEach(w=>{for(const k of [w.a,w.b]) if(!state[k]||w.inside) state[k]=color(w)});
+  // map
+  const X=x=>MAP.x+MAP.w/2+x*px, Y=y=>MAP.y+MAP.h/2-y*px;
+  box(MAP.x,MAP.y,MAP.w,MAP.h,PANEL,LINE); g.save(); g.beginPath(); g.rect(MAP.x+2,MAP.y+2,MAP.w-4,MAP.h-4); g.clip();
+  const c=60*Math.cos(D.lat0*Math.PI/180);
+  for(const [n,la,lo] of AIR){const x=X((lo-D.lon0)*c),y=Y((la-D.lat0)*60);g.strokeStyle='#58646f';g.lineWidth=2.5;g.beginPath();g.moveTo(x-8,y);g.lineTo(x+8,y);g.moveTo(x,y-8);g.lineTo(x,y+8);g.stroke();text(n,x+13,y-9,18,'#7d8996')}
+  now.forEach(w=>{path(w.pa,X,Y,color(w));path(w.pb,X,Y,color(w))});
+  const tags=[];
+  D.planes.forEach((p,k)=>{const q=at(p,s);if(!q)return;trail(p,s,X,Y,state[k]||PLANE,2);plane(X(q.x),Y(q.y),q.dir,state[k]?14:9,state[k]||PLANE);
+    if(state[k]) tags.push([X(q.x),Y(q.y),p.name])});
+  now.forEach(w=>{const a=at(D.planes[w.a],s),b=at(D.planes[w.b],s);if(!a||!b)return;const x=(X(a.x)+X(b.x))/2,y=(Y(a.y)+Y(b.y))/2,r=Math.hypot(X(a.x)-X(b.x),Y(a.y)-Y(b.y))/2+26;g.strokeStyle=color(w);g.lineWidth=2.5;g.beginPath();g.arc(x,y,r,0,7);g.stroke()});
+  const put=[];tags.sort((a,b)=>a[1]-b[1]).forEach(([x,y,n])=>{let ty=y-18;while(put.some(q=>Math.abs(q[0]-x)<90&&Math.abs(q[1]-ty)<22))ty+=23;put.push([x,ty]);font(19,true);const w=g.measureText(n).width;g.globalAlpha=.75;g.fillStyle=PANEL;g.fillRect(x+13,ty-17,w+8,23);g.globalAlpha=1;text(n,x+17,ty,19,INK,true)});
+  g.strokeStyle=INK;g.lineWidth=3;g.beginPath();g.moveTo(MAP.x+30,MAP.y+MAP.h-30);g.lineTo(MAP.x+30+5*px,MAP.y+MAP.h-30);g.stroke();text('5 nautical miles',MAP.x+30,MAP.y+MAP.h-42,18,SEC);
+  g.restore();
+  // warnings
+  box(P.x,P.y,P.w,440,PANEL,LINE); text('Warnings now',P.x+26,P.y+44,26,INK,true); text('Limit: 1 nautical mile and 1,000 ft',P.x+P.w-26,P.y+43,18,SEC,false,'right');
+  const rows=now.slice().sort((a,b)=>b.inside-a.inside||b.risk-a.risk);
+  if(!rows.length) text('None',P.x+26,P.y+100,22,SEC);
+  rows.slice(0,5).forEach((w,n)=>{const y=P.y+66+n*73,a=at(D.planes[w.a],s),b=at(D.planes[w.b],s);box(P.x+18,y,P.w-36,64,'#0f141b');g.fillStyle=color(w);g.fillRect(P.x+18,y+8,6,48);
+    text(pair(w),P.x+42,y+28,21,INK,true); if(a&&b) text(`${Math.hypot(a.x-b.x,a.y-b.y).toFixed(1)} nautical miles, ${Math.round(Math.abs(a.alt-b.alt)/10)*10} ft apart`,P.x+42,y+53,18,SEC);
+    text(w.inside?'INSIDE LIMIT':`${Math.round(w.risk*100)}% risk`,P.x+P.w-36,y+40,w.inside?21:24,color(w),true,'right')});
+  if(rows.length>5) text(`and ${rows.length-5} more`,P.x+26,P.y+432,17,SEC);
+  // close-up
+  const Z={x:P.x,y:P.y+460,w:P.w,h:450}, [m,n]=D.main, a=at(D.planes[m],s), b=at(D.planes[n],s); box(Z.x,Z.y,Z.w,Z.h,PANEL,LINE);
+  text(`Close-up: ${D.planes[m].name} and ${D.planes[n].name}`,Z.x+26,Z.y+42,24,INK,true);
+  if(a&&b){const z=Math.min(60,150/Math.max(Math.abs(a.y-b.y)/1.0,Math.abs(a.x-b.x)/1.6,1.5)),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,U=x=>Z.x+Z.w/2+(x-cx)*z*1.6,W=y=>Z.y+235-(y-cy)*z*1.6;
+    g.save();g.beginPath();g.rect(Z.x+2,Z.y+58,Z.w-4,Z.h-60);g.clip();
+    const w=now.find(w=>[w.a,w.b].includes(m)&&[w.a,w.b].includes(n)); if(w){path(w.pa,U,W,color(w));path(w.pb,U,W,color(w))}
+    g.strokeStyle='#58646f';g.lineWidth=2;g.beginPath();g.arc(U(a.x),W(a.y),z*1.6,0,7);g.stroke();text('1 nautical mile',U(a.x),W(a.y)+z*1.6+22,16,SEC,false,'center');
+    for(const [k,q] of [[m,a],[n,b]]){const col=w?color(w):PLANE;trail(D.planes[k],s,U,W,col,3);plane(U(q.x),W(q.y),q.dir,17,col);const o=k===m?b:a,left=q.x<o.x,lx=U(q.x)+(left?-26:26),al=left?'right':'left';text(D.planes[k].name,lx,W(q.y)-4,19,INK,true,al);text(Math.round(q.alt/10)*10+' ft',lx,W(q.y)+18,17,SEC,false,al)}
+    g.fillStyle=PANEL;g.fillRect(Z.x+3,Z.y+Z.h-62,Z.w-6,58);
+    text(`${Math.hypot(a.x-b.x,a.y-b.y).toFixed(2)} nautical miles`,Z.x+26,Z.y+Z.h-24,26,INK,true);text(`${Math.round(Math.abs(a.alt-b.alt)/10)*10} ft apart in height`,Z.x+Z.w-26,Z.y+Z.h-24,26,INK,true,'right');g.restore()}
+  else text('Not received yet',Z.x+26,Z.y+90,20,SEC);
+}
+window.draw = t => {
+  const s=Math.max(0,Math.min(D.seconds,(t-INTRO)*SPEED)); g.fillStyle=BG; g.fillRect(0,0,1920,1080);
+  text('Close approach warnings near Chicago',40,62,38,INK,true); text('Replay of real ADS-B radio data. Every warning uses only what was known at that moment.',40,100,22,SEC);
+  text(clock(s)+' CST',1880,62,38,INK,true,'right'); text(new Date((D.start-6*3600)*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})+`, ${SPEED}x speed`,1880,100,22,SEC,false,'right');
+  scene(s);
+  const last=t-INTRO-PLAY;
+  if(t<INTRO){g.globalAlpha=Math.min(1,(INTRO-t)*2)*.93;g.fillStyle=BG;g.fillRect(0,0,1920,1080);g.globalAlpha=Math.min(1,(INTRO-t)*2);
+    text('Can we warn before two planes get close?',960,430,58,INK,true,'center');text('Real radio data from our antenna, played back second by second.',960,505,30,SEC,false,'center');
+    text('Orange: a warning',940,600,28,WARN,true,'right');text('Red: inside the limit',980,600,28,IN,true);text('The limit is 1 nautical mile and 1,000 ft. Inside it does not mean a rule was broken.',960,660,24,SEC,false,'center');g.globalAlpha=1}
+  if(last>0){const f=Math.min(1,last*2),R=D.outcome.filter(o=>o.warned),yes=R.filter(o=>o.result==='true'),no=R.filter(o=>o.result==='false'),un=R.length-yes.length-no.length;g.globalAlpha=f*.95;g.fillStyle=BG;g.fillRect(0,0,1920,1080);g.globalAlpha=f;
+    text('What happened to the warnings',960,250,52,INK,true,'center');text(`${R.length} pairs of planes were warned about in these 3 minutes`,960,310,28,SEC,false,'center');
+    let y=410;for(const o of yes){text('Came true',700,y,30,OK,true,'right');text(`${pair(o)}, first warned ${Math.round(o.lead)} s before`,740,y,30,INK);y+=56}
+    text('False alarm',700,y,30,WARN,true,'right');text(`${no.length} ${no.length===1?'pair':'pairs'} stayed outside the limit`,740,y,30,INK);y+=56;
+    const miss=D.outcome.filter(o=>!o.warned);for(const o of miss){text('Missed',700,y,30,IN,true,'right');text(`${pair(o)}, ${o.late?'already inside when first checked':'no warning before'}`,740,y,30,INK);y+=56}
+    if(un){text('Unknown',700,y,30,SEC,true,'right');text(`${un} could not be followed long enough`,740,y,30,INK);y+=56}
+    text('Over four test days, 62% of warnings were false, down from 71% before',960,y+70,30,INK,true,'center');text('we used turns and the autopilot settings planes broadcast.',960,y+112,30,INK,true,'center');g.globalAlpha=1}
+};
+if(!location.hash.includes('record')){const b=performance.now();(function f(){window.draw(((performance.now()-b)/1000)%window.DURATION);requestAnimationFrame(f)})()}
+</script></body></html>
