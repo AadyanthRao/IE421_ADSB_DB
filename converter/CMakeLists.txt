@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.20)
 # (printed by --version and written to --stats-json).
 project(ie421_adsb_db VERSION 1.1.0 LANGUAGES CXX)
 
-# beast2parquet builds a handful of IE 421 Group 19's decoder sources directly
+# beast2parquet builds a handful of IE 421 Group 09's decoder sources directly
 # (github.com/ryan-air/IE421-G19-ADSB, core/), so their whole pipeline (io_uring,
 # AF_XDP, librtlsdr...) is not needed. Their repo is a git submodule at
 # external/IE421-G19-ADSB (git clone --recursive, or git submodule update --init);
@@ -20,7 +20,7 @@ if(NOT EXISTS "${G19_CORE}/include/adsb/modes/decoder.hpp")
   message(FATAL_ERROR "G19_CORE=${G19_CORE} does not contain include/adsb/modes/decoder.hpp.\n"
                       "Run: git submodule update --init   (or pass -DG19_CORE=<IE421-G19-ADSB clone>/core)")
 endif()
-message(STATUS "Group 19 decoder: ${G19_CORE}")
+message(STATUS "Group 09 decoder: ${G19_CORE}")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

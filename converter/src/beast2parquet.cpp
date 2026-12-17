@@ -6,7 +6,7 @@
 //   beast2parquet IN.dat|- -o OUTDIR [options]
 //
 // The Beast framing, the 12 MHz counter unwrapping and the Mode S / ADS-B
-// decoder are IE 421 Group 19's (github.com/ryan-air/IE421-G19-ADSB, core/):
+// decoder are IE 421 Group 09's (github.com/ryan-air/IE421-G19-ADSB, core/):
 // adsb::ingest::BeastImporter and adsb::modes::decode / cpr_*. This file adds
 // what turns their per-frame decode into a historical database:
 //   * per-aircraft CPR state, so airborne and surface positions become

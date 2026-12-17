@@ -186,4 +186,4 @@ head -c 1000000 /dev/urandom | converter/build/asan/beast2parquet - -o /tmp/pq_r
 A clean run prints the usual summary and nothing from AddressSanitizer,
 LeakSanitizer or `runtime error:`. Arrow and Parquet come from the pyarrow
 wheel and are not instrumented; the sanitizers cover the converter, the
-Group 19 decoder sources it builds, and their calls into Arrow.
+Group 09 decoder sources it builds, and their calls into Arrow.

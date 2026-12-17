@@ -58,7 +58,7 @@ Commit `d059c65`.
 - `tools/encounter_map.py`, an offline HTML viewer of the top-ranked
   encounters, and `tools/fake_pi.py`, which replays a capture on TCP like the
   Pi.
-- Group 19's decoder (`external/IE421-G19-ADSB`) and dump1090-fa
+- Group 09's decoder (`external/IE421-G19-ADSB`) and dump1090-fa
   (`external/dump1090-fa`, reference only) as git submodules; CMake prefers
   the submodule.
 - Tests for camera geometry, calibration, verification and triangulation,
@@ -80,7 +80,7 @@ Commit `4fdff31`. Initial version.
 ### Added
 
 - `beast2parquet` (C++): Beast capture to normalized Parquet tables, built on
-  Group 19's decoder, with per-aircraft CPR position resolution and
+  Group 09's decoder, with per-aircraft CPR position resolution and
   Address/Parity filtering.
 - Normalized PostgreSQL schema (`db/schema.sql`), post-load foreign keys and
   indexes (`db/post_load.sql`), a COPY-based loader (`db/load_parquet.py`)
