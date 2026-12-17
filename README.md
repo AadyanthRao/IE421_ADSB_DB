@@ -133,7 +133,7 @@ docs/          documentation (start at docs/README.md)
 
 ## Credits
 
-- **IE 421 Group 19**: the Beast framing, the 12 MHz counter handling and the
+- **IE 421 Group 09**: the Beast framing, the 12 MHz counter handling and the
   Mode S / ADS-B decoder (including the even/odd position math) are theirs,
   from [github.com/ryan-air/IE421-G19-ADSB](https://github.com/ryan-air/IE421-G19-ADSB)
   (`core/`). `beast2parquet` compiles four of their source files (`crc24`,
