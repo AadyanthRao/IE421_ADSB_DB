@@ -65,35 +65,36 @@ def _wrap(a):
     return (a + 180.0) % 360.0 - 180.0
 
 
-def run(t_pos, pos, t_vel, vel, s: Settings = DEFAULTS):
-    """Filter one aircraft. Times in seconds, sorted. pos: lat, lon, alt_ft; vel: speed_kt, track_deg,
-    climb_fpm. Returns (times, states), one row per report, each from that report and earlier ones only."""
-    t = np.concatenate([t_pos, t_vel])
-    kind = np.concatenate([np.zeros(len(t_pos), int), np.ones(len(t_vel), int)])
-    data = np.vstack([np.asarray(pos, float).reshape(-1, 3), np.asarray(vel, float).reshape(-1, 3)])
-    order = np.lexsort((kind, t))
-    T, K, Z = t[order].tolist(), kind[order].tolist(), data[order].tolist()
-    out = np.full((len(T), len(COLS)), np.nan)
-    qv, qt, qc = (s.accel / 3600) ** 2, s.turn_change ** 2, s.climb_change ** 2
-    rp, rv, rh = s.pos_nm ** 2, (s.vel_kt / 3600) ** 2, s.head_deg ** 2
-    ra, rc = s.alt_ft ** 2, s.climb_fpm ** 2
-    have = False
-    heading_known = False
-    last = None
-    for k, (now, kd, z) in enumerate(zip(T, K, Z)):
-        if not have or now - last > 120.0:  # first report, or silent too long to trust the old state
+class Filter:
+    """The filter of one aircraft, one report at a time. `run` uses it on whole tracks, live_engine.py on a stream."""
+
+    def __init__(self, s: Settings = DEFAULTS):
+        self.s = s
+        self.noise = ((s.accel / 3600) ** 2, s.turn_change ** 2, s.climb_change ** 2,
+                      s.pos_nm ** 2, (s.vel_kt / 3600) ** 2, s.head_deg ** 2, s.alt_ft ** 2, s.climb_fpm ** 2)
+        self.last = None   # time of the latest report used; None: nothing yet
+        self.memory = None
+
+    def step(self, now, kd, z):
+        """Take in one report at `now` (s), not earlier than the one before. kd 0: z = lat, lon, alt_ft;
+        kd 1: z = speed_kt, track_deg, climb_fpm. Returns the new state (COLS), or None if there is none yet."""
+        s, last = self.s, self.last
+        qv, qt, qc, rp, rv, rh, ra, rc = self.noise
+        if last is not None:
+            (lat, lon, vn, ve, pp, pv, vv, head, hh, ht, tt, turn, alt, climb, zz, zc, cc, busy, busy_z,
+             heading_known) = self.memory
+        if last is None or now - last > 120.0:  # first report, or silent too long to trust the old state
             if kd == 1:
-                continue
+                return None
             lat, lon, alt = z
             vn = ve = turn = climb = 0.0
             pp, pv, vv = rp, 0.0, (300 / 3600) ** 2  # speed unknown
             zz, zc, cc = ra, 0.0, 1500.0 ** 2
             head, hh, ht, tt = 0.0, 1e6, 0.0, 1.0
             busy = busy_z = 0.0
-            have, heading_known, last = True, False, now
+            heading_known = False
         else:
             dt = now - last
-            last = now
             if dt > 0:
                 # predict
                 f = math.exp(-dt / s.turn_memory_s)
@@ -161,8 +162,27 @@ def run(t_pos, pos, t_vel, vel, s: Settings = DEFAULTS):
                 # recent manoeuvring: sideways acceleration (kt/s) and climb-rate surprise
                 busy = max(busy, abs(math.radians(turn)) * math.hypot(vn, ve) * 3600)
                 busy_z = max(busy_z, min(abs(ec), 2000.0) / 1000)
-        out[k] = (lat, lon, vn * 3600, ve * 3600, pp, pv * 3600, vv * 3600 ** 2, head, turn, alt, climb, zz, zc, cc,
-                  busy, busy_z)
+        self.last = now
+        self.memory = (lat, lon, vn, ve, pp, pv, vv, head, hh, ht, tt, turn, alt, climb, zz, zc, cc, busy, busy_z,
+                       heading_known)
+        return (lat, lon, vn * 3600, ve * 3600, pp, pv * 3600, vv * 3600 ** 2, head, turn, alt, climb, zz, zc, cc,
+                busy, busy_z)
+
+
+def run(t_pos, pos, t_vel, vel, s: Settings = DEFAULTS):
+    """Filter one aircraft. Times in seconds, sorted. pos: lat, lon, alt_ft; vel: speed_kt, track_deg,
+    climb_fpm. Returns (times, states), one row per report, each from that report and earlier ones only."""
+    t = np.concatenate([t_pos, t_vel])
+    kind = np.concatenate([np.zeros(len(t_pos), int), np.ones(len(t_vel), int)])
+    data = np.vstack([np.asarray(pos, float).reshape(-1, 3), np.asarray(vel, float).reshape(-1, 3)])
+    order = np.lexsort((kind, t))
+    T, K, Z = t[order].tolist(), kind[order].tolist(), data[order].tolist()
+    out = np.full((len(T), len(COLS)), np.nan)
+    f = Filter(s)
+    for k, (now, kd, z) in enumerate(zip(T, K, Z)):
+        state = f.step(now, kd, z)
+        if state is not None:
+            out[k] = state
     return np.array(T), out
 
 

@@ -46,10 +46,10 @@ import ground  # noqa: E402
 import roads  # noqa: E402
 import forecast_check as fc  # noqa: E402
 import kalman  # noqa: E402
+from pair_risk import TAU, pair_risk, pair_risk_with_plans  # noqa: E402
 
 NS = 1_000_000_000
 VERSIONS = ["current", "retuned", "kalman", "kalman+", "autopilot", "roads"]
-TAU = np.arange(0, 301, 5.0)  # seconds ahead at which a pair is examined
 CURRENT = dict(sigma_pos_nm=0.05, sigma_vel_kt=15.0, sigma_alt_ft=50.0, sigma_vrate_fpm=400.0)
 
 
@@ -78,37 +78,6 @@ def aircraft_moments(ev: pd.DataFrame):
     return keys, code[:len(ev)], code[len(ev):]
 
 
-def volume_probability(d, dz, var_h, var_v, radius_nm=1.0, vertical_ft=1000.0):
-    sh, sv = np.sqrt(var_h), np.sqrt(var_v)
-    return fc.p_within(d, radius_nm, sh) * (fc.normal_cdf((vertical_ft - dz) / sv) - fc.normal_cdf((-vertical_ft - dz) / sv))
-
-
-def pair_risk(st, age, i, j, s: kalman.Settings, chunk: int = 100_000, table=None,
-              vertical_ft: float = 1000.0) -> np.ndarray:
-    """Probability that each pair (rows i, j of `st`) is inside the volume at its most dangerous
-    moment in the next 300 s: the one where the volume is fewest sigmas away."""
-    a = table if table is not None else kalman.ahead(st[:, None, :], age[:, None] + TAU[None, :], s)
-    tab = {k: v.astype(np.float32) for k, v in a.items()}
-    lat, lon = st[:, 0], st[:, 1]
-    out = np.zeros(len(i))
-    for c in range(0, len(i), chunk):
-        a, b = i[c:c + chunk], j[c:c + chunk]
-        north = ((lat[b] - lat[a]) * 60)[:, None] + tab["north"][b] - tab["north"][a]
-        east = ((lon[b] - lon[a]) * 60 * np.cos(np.radians((lat[a] + lat[b]) / 2)))[:, None] + tab["east"][b] - tab["east"][a]
-        d, dz = np.hypot(north, east), np.abs(tab["alt_ft"][b] - tab["alt_ft"][a])
-        vh, vv = tab["var_h"][a] + tab["var_h"][b], tab["var_v"][a] + tab["var_v"][b]
-        far = np.maximum(d - 1.0, 0) ** 2 / vh + np.maximum(dz - vertical_ft, 0) ** 2 / vv
-        k = (far + 1e-6 * d).argmin(axis=1)
-        n = np.arange(len(a))
-        m = far[n, k] < 60  # beyond ~8 sigma the probability is nil
-        r = np.zeros(len(a))
-        if m.any():
-            r[m] = volume_probability(d[n, k][m].astype(float), dz[n, k][m].astype(float), vh[n, k][m], vv[n, k][m],
-                                      vertical_ft=vertical_ft)
-        out[c:c + chunk] = r
-    return out
-
-
 def grid_plans(targets, keys: pd.DataFrame, st):
     """What the autopilot settings say at each (icao, t_s). `targets`: {icao: (times, settings)}."""
     out = np.column_stack([np.zeros(len(keys)), np.full((len(keys), 2), np.nan)])
@@ -116,23 +85,6 @@ def grid_plans(targets, keys: pd.DataFrame, st):
     for ic, row in keys.groupby("icao").indices.items():
         if ic in targets:
             out[row] = autopilot.plan(*targets[ic], t_all[row] * NS, st[row])
-    return out
-
-
-def plan_trust(plans, i, j, follow_alt, follow_head):
-    trust = np.where(plans[:, 0] > 0, follow_alt, 1.0) * np.where(np.isnan(plans[:, 2]), 1.0, follow_head)
-    return trust[i] * trust[j]
-
-
-def pair_risk_with_plans(st, age, i, j, s: kalman.Settings, plans, follow_alt, follow_head, hold_fpm,
-                         vertical_ft: float = 1000.0) -> np.ndarray:
-    """Two possible futures, weighted: both aircraft follow their settings, or they go on as they are.
-    follow_alt, follow_head: how far each kind of setting is trusted."""
-    w = plan_trust(plans, i, j, follow_alt, follow_head)
-    out = pair_risk(st, age, i, j, s, vertical_ft=vertical_ft)
-    has = np.flatnonzero((plans[i, 0] > 0) | (plans[j, 0] > 0) | ~np.isnan(plans[i, 2]) | ~np.isnan(plans[j, 2]))
-    tab = autopilot.ahead(st[:, None, :], plans[:, None, :], age[:, None] + TAU[None, :], s, hold_fpm)
-    out[has] = w[has] * pair_risk(st, age, i[has], j[has], s, table=tab, vertical_ft=vertical_ft) + (1 - w[has]) * out[has]
     return out
 
 
