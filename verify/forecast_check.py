@@ -406,7 +406,7 @@ def calibration(d: pd.DataFrame, outside: pd.DataFrame, o) -> pd.DataFrame:
     rng = np.random.default_rng(1)
     rows = []
     for lo, hi in zip(BINS[:-1], BINS[1:]):
-        def pick(x):
+        def pick(x, lo=lo, hi=hi):
             return x[(x.risk >= lo) & ((x.risk < hi) | (hi == 1.0))]
         b, al = pick(d), pick(outside)
         ci = resampled_ratio(b.entered.to_numpy(float), np.ones(len(b)), pair_codes(b), rng, o.n_boot)

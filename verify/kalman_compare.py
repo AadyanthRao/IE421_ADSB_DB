@@ -42,6 +42,7 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "risk")]
 import autopilot  # noqa: E402
+import ground  # noqa: E402
 import roads  # noqa: E402
 import forecast_check as fc  # noqa: E402
 import kalman  # noqa: E402
@@ -82,7 +83,8 @@ def volume_probability(d, dz, var_h, var_v, radius_nm=1.0, vertical_ft=1000.0):
     return fc.p_within(d, radius_nm, sh) * (fc.normal_cdf((vertical_ft - dz) / sv) - fc.normal_cdf((-vertical_ft - dz) / sv))
 
 
-def pair_risk(st, age, i, j, s: kalman.Settings, chunk: int = 100_000, table=None) -> np.ndarray:
+def pair_risk(st, age, i, j, s: kalman.Settings, chunk: int = 100_000, table=None,
+              vertical_ft: float = 1000.0) -> np.ndarray:
     """Probability that each pair (rows i, j of `st`) is inside the volume at its most dangerous
     moment in the next 300 s: the one where the volume is fewest sigmas away."""
     a = table if table is not None else kalman.ahead(st[:, None, :], age[:, None] + TAU[None, :], s)
@@ -95,13 +97,14 @@ def pair_risk(st, age, i, j, s: kalman.Settings, chunk: int = 100_000, table=Non
         east = ((lon[b] - lon[a]) * 60 * np.cos(np.radians((lat[a] + lat[b]) / 2)))[:, None] + tab["east"][b] - tab["east"][a]
         d, dz = np.hypot(north, east), np.abs(tab["alt_ft"][b] - tab["alt_ft"][a])
         vh, vv = tab["var_h"][a] + tab["var_h"][b], tab["var_v"][a] + tab["var_v"][b]
-        far = np.maximum(d - 1.0, 0) ** 2 / vh + np.maximum(dz - 1000.0, 0) ** 2 / vv
+        far = np.maximum(d - 1.0, 0) ** 2 / vh + np.maximum(dz - vertical_ft, 0) ** 2 / vv
         k = (far + 1e-6 * d).argmin(axis=1)
         n = np.arange(len(a))
         m = far[n, k] < 60  # beyond ~8 sigma the probability is nil
         r = np.zeros(len(a))
         if m.any():
-            r[m] = volume_probability(d[n, k][m].astype(float), dz[n, k][m].astype(float), vh[n, k][m], vv[n, k][m])
+            r[m] = volume_probability(d[n, k][m].astype(float), dz[n, k][m].astype(float), vh[n, k][m], vv[n, k][m],
+                                      vertical_ft=vertical_ft)
         out[c:c + chunk] = r
     return out
 
@@ -121,14 +124,15 @@ def plan_trust(plans, i, j, follow_alt, follow_head):
     return trust[i] * trust[j]
 
 
-def pair_risk_with_plans(st, age, i, j, s: kalman.Settings, plans, follow_alt, follow_head, hold_fpm) -> np.ndarray:
+def pair_risk_with_plans(st, age, i, j, s: kalman.Settings, plans, follow_alt, follow_head, hold_fpm,
+                         vertical_ft: float = 1000.0) -> np.ndarray:
     """Two possible futures, weighted: both aircraft follow their settings, or they go on as they are.
     follow_alt, follow_head: how far each kind of setting is trusted."""
     w = plan_trust(plans, i, j, follow_alt, follow_head)
-    out = pair_risk(st, age, i, j, s)
+    out = pair_risk(st, age, i, j, s, vertical_ft=vertical_ft)
     has = np.flatnonzero((plans[i, 0] > 0) | (plans[j, 0] > 0) | ~np.isnan(plans[i, 2]) | ~np.isnan(plans[j, 2]))
     tab = autopilot.ahead(st[:, None, :], plans[:, None, :], age[:, None] + TAU[None, :], s, hold_fpm)
-    out[has] = w[has] * pair_risk(st, age, i[has], j[has], s, table=tab) + (1 - w[has]) * out[has]
+    out[has] = w[has] * pair_risk(st, age, i[has], j[has], s, table=tab, vertical_ft=vertical_ft) + (1 - w[has]) * out[has]
     return out
 
 
@@ -147,7 +151,8 @@ def grid_roads(lib, keys: pd.DataFrame, st, age):
     return out
 
 
-def pair_risk_with_roads(st, age, i, j, s: kalman.Settings, plans, road, without, hold_fpm, follow_road, **error):
+def pair_risk_with_roads(st, age, i, j, s: kalman.Settings, plans, road, without, hold_fpm, follow_road,
+                         vertical_ft: float = 1000.0, **error):
     """A third possible future next to those of pair_risk_with_plans, whose result is `without`:
     both aircraft keep to the road where one is known. follow_road: how far a road is trusted."""
     t = age[:, None] + TAU[None, :]
@@ -157,12 +162,13 @@ def pair_risk_with_roads(st, age, i, j, s: kalman.Settings, plans, road, without
     has = np.flatnonzero((road["n"][i] > 0) | (road["n"][j] > 0))
     w = (trust[i] * trust[j])[has]
     out = without.copy()
-    out[has] = w * pair_risk(st, age, i[has], j[has], s, table=tab) + (1 - w) * without[has]
+    out[has] = w * pair_risk(st, age, i[has], j[has], s, table=tab, vertical_ft=vertical_ft) + (1 - w) * without[has]
     return out
 
 
-def current_risk(ev: pd.DataFrame, sizes: dict) -> np.ndarray:
+def current_risk(ev: pd.DataFrame, sizes: dict, vertical_ft: float = 1000.0) -> np.ndarray:
     o = fc.build_parser().parse_args(["x", "-o", "x"])
+    o.vertical_ft = vertical_ft
     for k, v in sizes.items():
         setattr(o, k, v)
     return fc.risk_probability(ev.d_cpa_nm.to_numpy(), ev.dz_cpa_ft.to_numpy(), ev.t_cpa_s.to_numpy(), ev.age_s.to_numpy(), o)
@@ -223,7 +229,7 @@ def compare(d: pd.DataFrame, names, main="current", threshold=0.10, n_boot=500, 
 
 def prepare(job):
     """Tracks, the current model's predictions and their outcomes for one window. Kept on disk."""
-    parquet, work, name, t0, t1 = job
+    parquet, work, name, t0, t1, vertical_ft, airports = job
     path = os.path.join(work, name + ".pkl")
     if os.path.exists(path):
         return path
@@ -240,15 +246,32 @@ def prepare(job):
     o = fc.build_parser().parse_args(["x", "-o", "x"])
     P, _ = fc.drop_jumps(tracks(pos, ["lat", "lon", "alt_ft"]), o.max_speed_kt)
     V = tracks(vel, ["gs_kt", "track_deg", "vrate_fpm"])
-    ev = fc.observe(fc.predict(P, V, o), P, V, o)
+    o.vertical_ft = vertical_ft
+    if airports:
+        o.min_alt_ft = -1e9
+    ev = fc.predict(P, V, o)
+    if airports:
+        with open(targets_of(job), "rb") as f:
+            ev = drop_low(ev, P, pickle.load(f), ground.read_airports(airports))
+    ev = fc.observe(ev, P, V, o)
     with open(path, "wb") as f:
         pickle.dump((P, V, ev), f, protocol=5)
     return path
 
 
+def drop_low(ev, pos, targets, airports):
+    """Leave out pairs at an airport or on the ground, by the latest report of each (see risk/ground.py)."""
+    keys, i, j = aircraft_moments(ev)
+    last, t = np.full((len(keys), 3), np.nan), keys.t_s.to_numpy()
+    for ic, row in keys.groupby("icao").indices.items():
+        last[row] = pos[ic][1][np.searchsorted(pos[ic][0], t[row] * NS, side="right") - 1]
+    h, nm = ground.above_ground(airports, *last.T, ground.pressure_correction(targets, t))
+    return ev[~ground.left_out(h[i], nm[i], h[j], nm[j])].reset_index(drop=True)
+
+
 def targets_of(job):
     """Autopilot settings sent in one window: {icao: (times, [altitude, pressure, heading, navigation mode])}."""
-    parquet, work, name, t0, t1 = job
+    parquet, work, name, t0, t1 = job[:5]
     path = os.path.join(work, name + ".targets")
     if os.path.exists(path):
         return path
@@ -312,7 +335,7 @@ def live_check(job, moments=6):
     everything = load_roads(road_paths)
     busy = d.groupby("t_s").size().sort_values(ascending=False).index[:200]
     for now in np.random.default_rng(1).choice(busy, moments, replace=False):
-        def cut(x):
+        def cut(x, now=now):
             return {k: (t[t <= now * NS], v[t <= now * NS]) for k, (t, v) in x.items()}
         q = d[d.t_s == now].reset_index(drop=True)
         libs = [roads.library(cut(P))]
@@ -344,19 +367,20 @@ def details(u, new, old):
 
 def score(P, V, targets, d, lib, settings):
     d = d.copy()
-    d["current"], d["retuned"] = d.risk, current_risk(d, settings["retuned"])
+    ft = settings.get("vertical_ft", 1000.0)
+    d["current"], d["retuned"] = d.risk, current_risk(d, settings["retuned"], ft)
     keys, i, j = aircraft_moments(d)
     for name in ("kalman", "kalman+"):
         s = kalman.Settings(**settings[name])
-        d[name] = pair_risk(*grid_states(P, V, keys, s), i, j, s)
+        d[name] = pair_risk(*grid_states(P, V, keys, s), i, j, s, vertical_ft=ft)
     own = dict(settings["autopilot"])
     trust = {k: own.pop(k) for k in ("follow_alt", "follow_head", "hold_fpm")}
     s = kalman.Settings(**own)
     st, age = grid_states(P, V, keys, s)
-    d["autopilot"] = pair_risk_with_plans(st, age, i, j, s, plans := grid_plans(targets, keys, st), **trust)
+    d["autopilot"] = pair_risk_with_plans(st, age, i, j, s, plans := grid_plans(targets, keys, st), **trust, vertical_ft=ft)
     road = grid_roads(lib, keys, st, age)
     d["roads"] = pair_risk_with_roads(st, age, i, j, s, plans, road, d.autopilot.to_numpy(), trust["hold_fpm"],
-                                      **settings["roads"])
+                                      vertical_ft=ft, **settings["roads"])
     return d[["day", "icao1", "icao2", "t_s", "t_enter_s", "entered", *VERSIONS]]
 
 
@@ -368,6 +392,9 @@ def main() -> int:
     ap.add_argument("--memory", nargs=3, action="append", default=[], metavar=("NAME", "FROM", "UNTIL"),
                     help="more recordings to learn roads from (each prediction uses only what came before it)")
     ap.add_argument("--settings", default=os.path.join(HERE, "kalman_settings.json"))
+    ap.add_argument("--vertical-ft", type=float, default=1000.0,
+                    help="height of the volume, for predictions and outcomes. 850: 1,000 ft spacing is not a danger")
+    ap.add_argument("--airports", help="FAACIFP18: leave out low aircraft by risk/ground.py, not below 1,500 ft")
     ap.add_argument("--against", default="current", choices=VERSIONS, help="the version the others are compared with")
     ap.add_argument("--details", action="store_true", help="the newest version against the one before, by day and threshold")
     ap.add_argument("--live", action="store_true", help="only check that no prediction uses anything after its moment")
@@ -376,10 +403,23 @@ def main() -> int:
     os.makedirs(a.work_dir, exist_ok=True)
     with open(a.settings) as f:
         settings = json.load(f)
+    settings["vertical_ft"] = a.vertical_ft
+    # WORK_DIR keeps finished days: never mix those made with other limits
+    mark, made = os.path.join(a.work_dir, "limits.json"), [a.vertical_ft, bool(a.airports)]
+    if os.path.exists(mark):
+        with open(mark) as f:
+            before = json.load(f)
+    else:
+        before = [1000.0, False] if any(x.endswith(".pkl") for x in os.listdir(a.work_dir)) else made
+    if before != made:
+        ap.error(f"{a.work_dir} holds days made with other limits (height, airports: {before}); use another WORK_DIR")
+    with open(mark, "w") as f:
+        json.dump(made, f)
     with ProcessPoolExecutor(a.jobs) as ex:
-        jobs = [(a.parquet_dir, a.work_dir, *d) for d in a.day]
+        end = (a.vertical_ft, a.airports)
+        jobs = [(a.parquet_dir, a.work_dir, *d, *end) for d in a.day]
         paths, targets = list(ex.map(prepare, jobs)), list(ex.map(targets_of, jobs))
-        more = list(ex.map(prepare, [(a.parquet_dir, a.work_dir, *d) for d in a.memory]))
+        more = list(ex.map(prepare, [(a.parquet_dir, a.work_dir, *d, *end) for d in a.memory]))
         memory = list(ex.map(roads_of, paths + more))
         work = [(p, q, memory, settings) for p, q in zip(paths, targets)]
         if a.live:

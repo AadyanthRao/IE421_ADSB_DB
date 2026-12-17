@@ -60,6 +60,7 @@ def real_model():
     """risk/collision_risk.py itself, with stand-ins for libraries that are not installed."""
     def load():
         ns = types.ModuleType("collision_risk_under_test")
+        ns.__file__ = MODEL
         with open(MODEL) as f:
             exec(compile(f.read(), MODEL, "exec"), ns.__dict__)
         return ns
