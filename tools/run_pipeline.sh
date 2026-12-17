@@ -18,6 +18,9 @@
 # Environment: ADSB_DSN (default postgresql://postgres@localhost/postgres)
 #              LOAD_ARGS (extra loader options, e.g. "--exclude-df 0,4,11,16")
 #              UTC_OFFSET (hours, default -6) for the file-name time
+#              START (ISO 8601 with a zone, e.g. 2026-12-09T18:00:00.0065Z): the UTC time
+#                     of the first frame, instead of the file name (tools/recordings.py sets
+#                     it for files named rx2_20261130_192146.sc16 and for demodulated IQ)
 #              G19_CORE (default: the external/IE421-G19-ADSB submodule, else
 #                        ../IE421-G19-ADSB/core next to this project)
 set -euo pipefail
@@ -59,7 +62,9 @@ case "$IN" in
     # Stream the capture out of the archive: nothing is extracted to disk.
     # beast2parquet cannot see the archive's name on stdin, so the start time
     # is worked out here from it (same rules as for a file name).
-    if [[ "$BASE" =~ ^([0-9]{4})([0-9]{2})([0-9]{2})T?([0-9]{2})([0-9]{2})([0-9]{2})(\.[0-9]+)? ]]; then
+    if [[ -n "${START:-}" ]]; then
+      :
+    elif [[ "$BASE" =~ ^([0-9]{4})([0-9]{2})([0-9]{2})T?([0-9]{2})([0-9]{2})([0-9]{2})(\.[0-9]+)? ]]; then
       R=("${BASH_REMATCH[@]}")
       OFF="$(python3 -c "import sys; h=float(sys.argv[1]); m=round(abs(h)*60); print(('-' if h<0 else '+')+'%02d:%02d'%divmod(m,60))" "$UTC_OFFSET")"
       START="${R[1]}-${R[2]}-${R[3]}T${R[4]}:${R[5]}:${R[6]}${R[7]}${OFF}"
@@ -70,7 +75,11 @@ case "$IN" in
     tar -xOf "$IN" | "$B2P" - -o "$OUT" --force --start "$START" --stats-json "$OUT.stats.json.tmp"
     ;;
   *)
-    "$B2P" "$IN" -o "$OUT" --force --utc-offset "$UTC_OFFSET" --stats-json "$OUT.stats.json.tmp"
+    if [[ -n "${START:-}" ]]; then
+      "$B2P" "$IN" -o "$OUT" --force --start "$START" --stats-json "$OUT.stats.json.tmp"
+    else
+      "$B2P" "$IN" -o "$OUT" --force --utc-offset "$UTC_OFFSET" --stats-json "$OUT.stats.json.tmp"
+    fi
     ;;
 esac
 mv "$OUT.stats.json.tmp" "$OUT/conversion_stats.json"
