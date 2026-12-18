@@ -8,10 +8,33 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 ## [Unreleased]
 
 ### Added
-
 - `verify/fresh_test.py` answers also report entry-level catch (new minus old,
   500 pair resamples, seed 5), whether it agrees with the row verdict, and rows
   tied at each cut. Draft plan: `docs/FAIR_TEST_PLAN_DRAFT.md`. Needs team OK.
+- `tools/calibrate.py` and `docs/calibration.md`: isotonic calibration of a
+  risk column on the tuning days (Nov 19-20 only), cross-fitted by pair halves,
+  top block pooled to at least 20 pairs, "unknown" above the fitted range,
+  `--holdout DAY` to judge a day with the other days' chart. Autopilot's numbers
+  run low (about 2.3x for scores 0.05-0.5, more below); the Nov 19 chart carries
+  over to Nov 20. Fitted on Nov 19 and Nov 20 14:00-18:00Z (local data). Part of the gap is by design (one moment vs any moment in
+  300 s), and the chart belongs to the current settings.
+  `tools/step0_score.py --day nov20` scores the second tuning day.
+- `tools/aircraft_types.py` takes several `aircraft.parquet` files (the fair
+  test's days) and writes one row per aircraft.
+- Step 0 review fixes: finals must track towards the runway (12 -> 1 cluster),
+  business-jet operators are not airlines, the check 1 tie rule is stated with
+  four tie-breaks (all fail), early-warning clusters counted. Branch still empty.
+- `tools/merge_receivers.py`: merges the two antennas' Parquet folders of one
+  recording into one, without duplicates. Follows the clock offset between the
+  receivers every 60 s (refuses over 1 s unless `--shift`), pairs each rx2
+  message with at most one rx1 message of the same content within tens of
+  microseconds, renumbers `msg_id` and recounts `aircraft`. `--check-only`
+  writes nothing.
+- Step 0 of the fair-test plan on Nov 19: `tools/pair_classes.py` (encounter
+  labels and the descriptive strata), `tools/step0_score.py` (chunked scoring),
+  `tools/step0_breakdown.py` (false-alarm clusters, gate (i), swept-volume
+  checks), `results/step0_nov19.txt`, `docs/step0.md`. Result: gate (i) fails,
+  S fails check 1, so the 4th slot stays empty.
 - `tools/join_recordings.py`: joins the Parquet folders of consecutive
   recording pieces (Dec 9: 113 per receiver) into one folder per day and
   receiver, renumbering `msg_id` and merging `aircraft`, with seam checks.

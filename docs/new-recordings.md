@@ -250,3 +250,52 @@ needs a fresh even/odd pair before it has a position again (usually seconds).
 `--receiver` and `--date` (Central date, daylight saving handled) pick one
 group. Nothing is scored.
 
+
+## Merging the two antennas
+
+The professor's recordings have two receivers (rx1, rx2) on the same sky. Each
+hears messages the other misses, so one merged folder per day has fewer gaps
+per aircraft. Messages both heard must appear once, not twice.
+
+```bash
+python3 tools/merge_receivers.py ~/dec_work/joined/20261209_rx1 ~/dec_work/joined/20261209_rx2 --check-only
+python3 tools/merge_receivers.py ~/dec_work/joined/20261209_rx1 ~/dec_work/joined/20261209_rx2 \
+    --out ~/dec_work/merged/20261209
+```
+
+`--check-only` prints the clock offset between the receivers at the start and
+end, how well they line up, the duplicate window and how many messages are
+duplicates; it writes nothing. It
+reports no positions and scores nothing, so it is fine on December before the
+fair-test freeze.
+
+How it decides (fixed before any December data was merged; the full rules are
+at the top of the tool):
+
+- **Same message.** Our conversions don't keep the raw bytes (`--raw` is off),
+  so two messages are the same when their address, DF, type code and every
+  decoded field in the other tables match. Latitude, longitude and
+  `pos_method` are left out: they depend on which earlier messages each
+  receiver heard. Both folders must have the same tables and columns.
+- **Clock offset.** Measured every 60 s from messages each receiver heard
+  exactly once, and joined by straight lines, so drift between the two clocks
+  and a jump at a seam of joined pieces are followed. rx2 is put on rx1's clock.
+  Over 1 s (`--max-offset-s`) the tool stops unless `--shift`; if the clocks
+  can't be lined up to within 5 ms for 90% of the matched messages, it stops.
+- **Duplicate.** rx1 is kept whole. An rx2 message is dropped when rx1 has a
+  message with the same content within the window that no other rx2 message
+  has claimed; each rx1 message pairs with at most one, the nearest. The
+  window is set from how well the matched messages line up (at least 20
+  microseconds). It is tight because an aircraft can answer the radar twice
+  with identical replies a few hundred microseconds apart, and those are two
+  real messages. `--check-only` prints the closest such pair it finds and warns
+  if it is inside the window.
+- Messages are renumbered by time (ties: rx1 first); every table follows;
+  `aircraft.parquet` counts and times come from the merged tables.
+  `merge.json` records the offset, window and counts.
+- **Not changed.** Positions are not decoded again: a position message only
+  rx2 heard, which rx2 could not decode, stays undecoded. `ticks` and `signal`
+  keep each receiver's own values.
+
+Join the pieces first (section above), then merge. Keep the unmerged folders:
+a receiver-by-receiver result is still useful for checking one antenna.
