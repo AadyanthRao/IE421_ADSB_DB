@@ -68,8 +68,12 @@ Share of positions within 1 NM of a published route:
   0.01–0.05 NM.
 - **The gap is 15–30 NM out** (73% within 1 NM at O'Hare): where the arrival
   routes hand over to controllers' vectors.
-- **Midway arrivals follow less far out** (48–65% beyond 30 NM), but 91% of
-  them are within 0.3 NM of a published final approach inside 8 NM.
+- **Final approaches:** inside 8 NM, 91% of Midway arrivals stay within 0.3 NM
+  of a published final approach (94% within 0.5 NM), but only 54% of O'Hare's
+  (67% within 0.5 NM). At O'Hare the RNAV arrival routes' runway branches cover
+  most of the rest (97% of positions 3–8 NM out are within 1 NM of some
+  published route).
+- **Midway arrivals follow less far out** (48–65% beyond 30 NM).
 - **Departures don't follow them** beyond 15 NM (0–11%), as expected. Close to
   the field everything shares the runways, so the comparison means little there.
   Only 35 O'Hare departures pass the test, because most climb out above
@@ -78,9 +82,19 @@ Share of positions within 1 NM of a published route:
 Helicopters and small aircraft under visual flight rules have no coded routes.
 For them, `main` already learns routes from the paths earlier aircraft took.
 
-## Using it for risk (not done yet)
+## Using it for risk
 
-Tagging each aircraft with its route and next fix could mark pairs on
-different parallel approaches as expected traffic, and give the next turn as
-intent for prediction. Both change how risk is scored, so they must be named in
-`verify/fresh_test.py`'s plan before the December recordings are scored.
+**Not for prediction.** Following published routes to predict where an aircraft
+will be was already tried on the same tuning days and was worse than the
+autopilot version (median error 3.2 NM against 2.6 on arrivals, 2.9 against 2.1
+on approaches, 5 minutes ahead): `verify/KALMAN.md`, "Roads: published and
+learned". That fits the table above: aircraft are on the routes, but the
+vectors gap and runway choice make "where next" hard to read from them. Routes
+learned from earlier aircraft (`risk/roads.py`) did better.
+
+**As a label, not a filter.** Tagging a pair with the routes each aircraft is on
+("parallel approaches to 10L and 10C") can explain a warning, and gives an LLM
+the context for "is this expected and safe?". Hiding such pairs is risky: a rule
+like that removed 3 recorded close approaches in an earlier check. Any change to
+what is ranked must be named in `verify/fresh_test.py`'s plan before the
+December recordings are scored.
