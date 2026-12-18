@@ -93,6 +93,9 @@ Commit `d059c65`.
 
 ### Added
 
+- Step 0 review fixes: finals must track towards the runway (12 -> 1 cluster),
+  business-jet operators are not airlines, the check 1 tie rule is stated with
+  four tie-breaks (all fail), early-warning clusters counted. Branch still empty.
 - Camera cross-check (`camera/`): camera model (WGS-84 to ECEF to ENU to
   pixel, pixel rays, two-camera triangulation) and `camera_check.py` with
   `survey`, `predict`, `calibrate` and `verify`.
