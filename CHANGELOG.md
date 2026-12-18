@@ -9,6 +9,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 
 ### Added
 
+- `tools/join_recordings.py`: joins the Parquet folders of consecutive
+  recording pieces (Dec 9: 113 per receiver) into one folder per day and
+  receiver, renumbering `msg_id` and merging `aircraft`, with seam checks.
 - `tools/recordings.py`: inventory of an upload folder (sorts Beast, raw
   samples, video and unfinished downloads by content, reads inside zips without
   extracting) and batch conversion of the ADS-B recordings after a date into

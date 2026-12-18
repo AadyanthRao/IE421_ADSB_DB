@@ -209,3 +209,26 @@ changes near Chicago are rare).
 `recordings.csv` can be committed to `results/` the same way once it exists.
 It has no coordinates. The Parquet folders and the recordings stay out of
 git: they are far too large, and they contain positions.
+
+## Joining pieces into one folder per day
+
+The Dec 9 recording is 113 pieces per receiver, so `convert` makes 113 Parquet
+folders each. `verify/fresh_test.py` and `risk/collision_risk.py` want one folder
+per day:
+
+```bash
+python3 tools/join_recordings.py ~/dec_work/dec09/recordings.csv --out ~/dec_work/joined --dry-run
+python3 tools/join_recordings.py ~/dec_work/dec09/recordings.csv --out ~/dec_work/joined
+```
+
+This writes `~/dec_work/joined/20261209_rx1/` and `20261209_rx2/`. In them:
+
+- `msg_id` is renumbered so it still increases with time across the pieces.
+- `aircraft.parquet` is merged the way the database loader merges captures.
+- `join.json` lists the pieces and the silence at each seam.
+
+The tool refuses pieces that overlap in time, and refuses to overwrite an existing
+folder. Positions are decoded within each piece, so right after a seam an aircraft
+needs a fresh even/odd pair before it has a position again (usually seconds).
+`--receiver` and `--date` (Central) pick one group. Nothing is scored.
+
