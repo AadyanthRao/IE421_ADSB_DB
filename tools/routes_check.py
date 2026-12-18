@@ -3,17 +3,20 @@
 routes in routes.csv (tools/routes.py)?
 
     python3 tools/routes_check.py PARQUET_DIR routes.csv --from 2026-11-19T15:30Z --until 2026-11-20T18:30Z
-        [-o OUT_DIR]
+        [-o OUT_DIR | -o OUT_FILE.txt]
 
 Only reads the recording; scores nothing. For each aircraft that comes within
 2.5 NM of the airport below 1,500 ft above it, the 25 minutes before (an arrival,
 if it was more than 15 NM away in that time) and the 20 minutes after (a
 departure, likewise) are taken, one position per 10 s. Each position's
 cross-track distance to the nearest published leg is reported by distance from
-the airport, for each kind of route (missed approaches left out). Departures are
-the comparison: they should not follow arrival routes.
+the airport, for each kind of route (missed approaches left out). Two comparisons:
+departures, which should not follow arrival routes, and chance: the share of
+points spread evenly over the same ring that fall as close to a published leg
+(20,000 points per ring, fixed seed). Routes crowd together near the airport, so
+chance is high there and the arrivals only say something where they beat it.
 
-Prints the tables and writes OUT_DIR/routes_check.txt.
+Prints the tables and writes OUT_DIR/routes_check.txt (or OUT_FILE.txt).
 """
 import argparse
 import os
@@ -29,6 +32,8 @@ import collision_risk as cr  # noqa: E402
 # airport reference point (CIFP) and field elevation, ft
 APTS = {"KORD": (41.9769403, -87.9081497, 680), "KMDW": (41.7859722, -87.7524167, 620)}
 RINGS = [0, 3, 8, 15, 30, 45, 60]
+CHANCE_POINTS = 20_000
+EVENT_COLUMNS = ["icao", "x", "y", "r", "alt", "ev"]
 
 
 def xy(lat, lon, ref):
@@ -55,10 +60,32 @@ def seg_dist(px, py, segs):
     return np.hypot(px[:, None] - (ax + t * dx), py[:, None] - (ay + t * dy))
 
 
+def nearest(px, py, segs, chunk=2000):
+    """Distance from each point to the nearest of segs, in chunks to bound memory."""
+    px, py = np.asarray(px, float), np.asarray(py, float)
+    if not segs:
+        return np.full(len(px), np.inf)
+    return np.concatenate([seg_dist(px[i:i + chunk], py[i:i + chunk], segs).min(1)
+                           for i in range(0, len(px), chunk)] or [np.empty(0)])
+
+
+def chance(segs, rings=RINGS, n=CHANCE_POINTS, seed=421):
+    """{(r0, r1): (share within 0.5 NM, share within 1 NM)} of n points spread uniformly
+    over each ring around the airport: how often 'near a published leg' happens anyway."""
+    rng = np.random.default_rng(seed)
+    out = {}
+    for r0, r1 in zip(rings[:-1], rings[1:]):
+        r = np.sqrt(rng.uniform(r0 * r0, r1 * r1, n))
+        a = rng.uniform(0, 2 * np.pi, n)
+        d = nearest(r * np.cos(a), r * np.sin(a), segs)
+        out[(r0, r1)] = (float(np.mean(d < 0.5)), float(np.mean(d < 1)))
+    return out
+
+
 def load(pq, t_from, t_until):
     parts = []
     edges = list(pd.date_range(t_from, t_until, freq="3h"))
-    if edges[-1] < pd.Timestamp(t_until):
+    if edges and edges[-1] < pd.Timestamp(t_until):
         edges.append(pd.Timestamp(t_until))
     for a, b in zip(edges[:-1], edges[1:]):
         pos, _ = cr.load_tracks(pq, a, b)
@@ -72,6 +99,8 @@ def load(pq, t_from, t_until):
         p["s"] = (p.t.astype("int64") // 10**10)  # 10 s bins
         p = p.sort_values("t").drop_duplicates(["icao", "s"])
         parts.append(p)
+    if not parts:
+        return pd.DataFrame(columns=["icao", "t", "lat", "lon", "alt_ft", "s"])
     return pd.concat(parts, ignore_index=True)
 
 
@@ -109,21 +138,15 @@ def events(d, name, ref):
             if after.any() and r[after].max() > 15:
                 dep.append(pd.DataFrame({"icao": ic, "x": x[after], "y": y[after], "r": r[after],
                                          "alt": g.alt_ft.to_numpy()[after], "ev": f"{ic}_{int(t1)}"}))
-    return (pd.concat(arr, ignore_index=True) if arr else pd.DataFrame(),
-            pd.concat(dep, ignore_index=True) if dep else pd.DataFrame())
+    return (pd.concat(arr, ignore_index=True) if arr else pd.DataFrame(columns=EVENT_COLUMNS),
+            pd.concat(dep, ignore_index=True) if dep else pd.DataFrame(columns=EVENT_COLUMNS))
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("parquet_dir")
-    ap.add_argument("routes")
-    ap.add_argument("--from", dest="t_from", required=True)
-    ap.add_argument("--until", required=True)
-    ap.add_argument("-o", "--out", default=".")
-    a = ap.parse_args()
-    routes = pd.read_csv(a.routes)
+def report(d, routes):
+    """The report's lines, from positions d (icao, t, lat, lon, alt_ft) and routes.csv rows."""
     routes = routes[routes.segment != "missed"]
-    d = load(a.parquet_dir, a.t_from, a.until)
+    if d.empty:
+        return ["no data: no positions near O'Hare or Midway in this window"]
     lines = []
     for name, ref in APTS.items():
         rr = routes[routes.airport == name]
@@ -136,29 +159,38 @@ def main():
         arr, dep = events(d, name, ref)
         lines.append(f"\n## {name}: {arr.ev.nunique()} arrivals, {dep.ev.nunique()} departures "
                      f"({len(S.get('STAR', []))} STAR, {len(S.get('final approach', []))} final-approach segments)")
+        if not allsegs:
+            lines.append("no published routes for this airport in the routes file")
+            continue
+        if arr.empty:
+            lines.append("no arrivals in this window")
+        base = chance(allsegs)
         for label, tr in (("arrivals", arr), ("departures (should NOT follow arrival roads)", dep)):
             if tr.empty:
                 continue
-            px, py = tr.x.to_numpy(), tr.y.to_numpy()
-            dist = {k: seg_dist(px, py, v).min(1) for k, v in S.items()}
-            dist["any published"] = seg_dist(px, py, allsegs).min(1)
+            px, py = tr.x.to_numpy(float), tr.y.to_numpy(float)
+            dist = {k: nearest(px, py, v) for k, v in S.items()}
+            dist["any published"] = nearest(px, py, allsegs)
             tr = tr.assign(**{f"d_{k}": v for k, v in dist.items()},
-                           ring=pd.cut(tr.r, RINGS, right=False))
+                           ring=pd.cut(tr.r.astype(float), RINGS, right=False))
             rows = []
             for ring, g in tr.groupby("ring", observed=True):
                 row = {"distance from airport": str(ring), "points": len(g)}
                 for k in dist:
                     v = g[f"d_{k}"]
                     row[k] = f"{v.median():.2f} | {np.mean(v < 0.5):.0%} | {np.mean(v < 1):.0%}"
+                c5, c1 = base[(int(ring.left), int(ring.right))]
+                row["chance (any published)"] = f"- | {c5:.0%} | {c1:.0%}"
                 rows.append(row)
-            lines.append(f"\n{label}: median NM | share within 0.5 NM | within 1 NM")
+            lines.append(f"\n{label}: median NM | share within 0.5 NM | within 1 NM"
+                         " (chance: points spread evenly over the ring)")
             lines.append(pd.DataFrame(rows).to_string(index=False))
             if label == "arrivals":
                 # per arrival: which STAR, and on which final
                 stars = S.get("STAR", [])
                 outer = tr[(tr.r >= 25) & (tr.r < 60)]
                 if stars and len(outer):
-                    dd = seg_dist(outer.x.to_numpy(), outer.y.to_numpy(), stars)
+                    dd = seg_dist(outer.x.to_numpy(float), outer.y.to_numpy(float), stars)
                     names = np.array([s[4] for s in stars])
                     best = pd.DataFrame({"ev": outer.ev.to_numpy(), "star": names[dd.argmin(1)], "d": dd.min(1)})
                     per = best.groupby("ev").agg(d=("d", "median"), star=("star", lambda s: s.mode().iat[0]))
@@ -171,10 +203,25 @@ def main():
                     per = fin.groupby("ev")["d_final approach"].median()
                     lines.append(f"arrivals seen inside 8 NM: {len(per)}; median within 0.3 NM of a published "
                                  f"final approach: {np.mean(per < 0.3):.0%}, within 0.5 NM: {np.mean(per < 0.5):.0%}")
-    text = "\n".join(lines)
+    return lines
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("parquet_dir")
+    ap.add_argument("routes")
+    ap.add_argument("--from", dest="t_from", required=True)
+    ap.add_argument("--until", required=True)
+    ap.add_argument("-o", "--out", default=".", help="folder for routes_check.txt, or a .txt file")
+    a = ap.parse_args()
+    routes = pd.read_csv(a.routes)
+    d = load(a.parquet_dir, a.t_from, a.until)
+    text = "\n".join(report(d, routes))
     print(text)
-    os.makedirs(a.out, exist_ok=True)
-    open(os.path.join(a.out, "routes_check.txt"), "w").write(text)
+    path = a.out if a.out.endswith(".txt") else os.path.join(a.out, "routes_check.txt")
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text + "\n")
 
 
 if __name__ == "__main__":
