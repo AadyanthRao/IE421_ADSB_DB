@@ -102,7 +102,30 @@ cmake --build external/IE421-G19-ADSB/core/build/release --target adsb-demod -j2
 `recordings.py convert` then finds it by itself (or pass `--demod PATH`). Each
 IQ recording is demodulated to a `.beast` file kept beside its Parquet folder
 (IQ inside a zip is streamed, not extracted), then converted like any other.
-Other rates: `--iq-rate`. IQ inside a tar archive must be extracted first.
+Other rates: `--iq-rate`. Archives are read in place, also when nested: Box's
+zip of the Dec 8 folder holds a `.tar.gz`, and each file inside it gets its own
+row and its own Parquet folder (a `.tar.gz` is a stream, so reaching the second
+file means decompressing past the first).
+
+**Which format?** File names like `20261214T192114.916818175_rx1.dat` don't say.
+The tool reads the first 64 kB of samples:
+
+| Looks like | Means | Example |
+|---|---|---|
+| 16-bit words whose high byte barely moves | `cs16` (the Pluto+ is 12-bit: −2048…2047) | Dec 9 pieces, Dec 14 `rx1`/`rx2` |
+| 8-bit values bunched round 127 | `cu8` (unsigned, RTL-SDR style) | Dec 14 `RX_RTLSDR1` |
+| 8-bit values bunched round 0 | `cs8` | |
+| small finite floats | `cf32` | |
+
+If the samples don't say clearly, the extension decides, then size ÷ length.
+
+**Which rate?** `--iq-rate` (2.4 MS/s by default), checked against an independent
+length when there is one: the name's end time (Dec 9 pieces, to 0.5%), a video
+with the same start time to the nanosecond (Dec 14, to 3%), or the time the tar
+archive stored for the file (Dec 8, to 3%). On Dec 14 the three radio files
+agree with the 287.85 s video to 0.14–0.25%. A file that disagrees is listed
+with the rate its length implies and not converted: set `--iq-rate`, or
+`--ignore-length` if the radio really ran longer than the video.
 The repository is named `IE421-G19-ADSB`, but the tools are **Group 09's**.
 
 ### Before converting a new upload

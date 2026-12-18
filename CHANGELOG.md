@@ -16,6 +16,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   messages, aircraft, errors). Raw IQ (`.sc16` from the professor's Pluto+)
   is demodulated with Group 09's `adsb-demod` first; start times come from the
   name plus the demodulator's counter offset. No ranking, no coordinates.
+  Archives are read in place, nested too (a `.tar.gz` inside Box's zip, Dec 8).
+  The IQ format comes from the samples themselves (16-bit Pluto+, 8-bit RTL-SDR,
+  Dec 14) and the rate is checked against the name's end time, a video with the
+  same start time, or the archive's file time.
 - `tools/airports.py`: airports, heliports and runway directions within 60 NM
   of Chicago from the FAA NASR airport database (`airports.csv`,
   `runways.csv`, committed in `results/` for cycle 2026-11-26), with a CIFP

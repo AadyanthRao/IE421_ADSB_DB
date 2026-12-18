@@ -90,9 +90,10 @@ MAYBE_IQ_SUFFIXES = (".iq", ".raw", ".bin", ".dat", ".sigmf-data")
 VIDEO_SUFFIXES = (".mp4", ".mov", ".m4v", ".mkv", ".avi", ".mts")
 TAR_SUFFIXES = (".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tar.xz")
 NAME_TIME = re.compile(r"(?<!\d)(\d{4})(\d{2})(\d{2})[T_]?(\d{2})(\d{2})(\d{2})(\.\d+)?(?!\d)")
-RECEIVER = re.compile(r"(?i)(?:^|[_\-./ ])((?:rx|receiver|antenna|ant)[_-]?\d+)(?=$|[_\-./ ])")
+RECEIVER = re.compile(r"(?i)(?:^|[_\-./ ])((?:rx|receiver|antenna|ant|rtlsdr|rtl)[_-]?\d+)(?=$|[_\-./ ])")
 BEAST_LEN = {0x31: 2, 0x32: 7, 0x33: 14}
 CLOCK_FROM_ZERO_S = 60.0  # a first counter value below this is taken as "counted from the first sample"
+BYTES_PER_SAMPLE = {"cs16": 4, "cu8": 2, "cs8": 2, "cf32": 8}
 
 
 # ---------------------------------------------------------------------------
@@ -101,11 +102,11 @@ CLOCK_FROM_ZERO_S = 60.0  # a first counter value below this is taken as "counte
 
 @dataclass
 class Recording:
-    source: str                    # path, or "archive.zip!member/path"
+    source: str                    # path, "archive.zip!member/path", or "a.zip!b.tar.gz!member" (nested)
     kind: str                      # adsb-beast, radio-samples, video, other, incomplete
     size_bytes: int
     receiver: str = ""
-    container: str = ""            # zip, tar or "" for a plain file
+    container: str = ""            # "" for a plain file, else the chain: zip, tar or zip/tar
     name_start_utc: str = ""       # start time read from the name
     start_utc: str = ""
     end_utc: str = ""
@@ -121,6 +122,10 @@ class Recording:
     iq_format: str = ""
     notes: list[str] = field(default_factory=list)
     name_ns: int | None = None     # name time as UTC ns (not written)
+    content_fmt: str = ""          # IQ format the samples themselves look like (not written)
+    ref_s: float | None = None     # independent length to check the sample rate against (not written)
+    ref_from: str = ""
+    rate_ok: bool = True
 
     @property
     def member(self) -> str:
@@ -132,7 +137,7 @@ class Recording:
 
     @property
     def basename(self) -> str:
-        return os.path.basename(self.member or self.path)
+        return os.path.basename(self.source.split("!")[-1])
 
 
 def name_times(name: str, utc_offset_h: float) -> list[int]:
@@ -235,6 +240,36 @@ def looks_like_beast(head: bytes, need: int = 20) -> bool:
 
 def first_counter(head: bytes) -> int | None:
     return next((c for c, _ in beast_frames(head)), None)
+
+
+def iq_content(head: bytes) -> str:
+    """The IQ format the samples look like, or "" if they don't say clearly.
+
+    cs16: 16-bit words well inside full scale whose high bytes vary far less than their
+          low bytes (the Pluto+ ADC is 12-bit: -2048..2047). 8-bit samples read as 16-bit
+          fail this: their high byte is a sample too, as busy as the low one.
+    cf32: finite floats of modest size.
+    cu8 / cs8: 8-bit samples crowd round 127 (unsigned) or round 0 (signed);
+    read the wrong way they pile up at both ends instead."""
+    import numpy as np
+
+    b = head[4096:] if len(head) >= 16384 else head
+    if len(b) < 4096:
+        return ""
+    v = np.frombuffer(b[: len(b) // 2 * 2], "<i2").astype(np.int32)
+    lo = np.frombuffer(b[0: len(b) // 2 * 2: 2], "i1").astype(float).std()
+    hi = np.frombuffer(b[1: len(b) // 2 * 2: 2], "i1").astype(float).std()
+    if np.mean(np.abs(v) <= 16384) > 0.999 and v.std() > 1 and hi < 0.5 * lo:
+        return "cs16"
+    with np.errstate(all="ignore"):
+        f = np.frombuffer(b[: len(b) // 4 * 4], "<f4")
+        if np.all(np.isfinite(f)) and np.mean(np.abs(f) < 4) > 0.999 and f.std() > 1e-6:
+            return "cf32"
+    su = np.frombuffer(b, "u1").astype(float).std()
+    si = np.frombuffer(b, "i1").astype(float).std()
+    if min(su, si) < 40 and abs(su - si) > 20:
+        return "cu8" if su < si else "cs8"
+    return ""
 
 
 def iq_format(name: str) -> tuple[str, int] | None:
@@ -343,10 +378,20 @@ def scan(data_dir: str, a) -> list[Recording]:
             if low.endswith(".zip"):
                 out += scan_zip(p, a)
             elif low.endswith(TAR_SUFFIXES):
-                out.append(scan_tar(p, a))
+                with open(p, "rb") as f:
+                    out += scan_tar(f, p, "tar", st.st_size, a, [fn])
             else:
                 out.append(scan_file(p, st.st_size, a))
+    link_videos(out)
+    for r in out:
+        if r.kind == "radio-samples":
+            settle_iq(r, a)
     return out
+
+
+def is_tar(name: str, head: bytes) -> bool:
+    return (name.lower().endswith(TAR_SUFFIXES) or head[:2] == b"\x1f\x8b" or head[:3] == b"BZh"
+            or head[:6] == b"\xfd7zXZ\x00" or head[257:262] == b"ustar")
 
 
 def describe(r: Recording, head: bytes, a, *names: str) -> Recording:
@@ -363,29 +408,63 @@ def describe(r: Recording, head: bytes, a, *names: str) -> Recording:
         if c is not None and c < CLOCK_FROM_ZERO_S * 12e6:
             r.notes.append(f"counter starts at {c / 12e6:.6f} s: counted from the first sample")
     if r.kind == "radio-samples":
-        f = iq_format(r.basename)
-        span_s = (end_ns - r.name_ns) / 1e9 if end_ns is not None else None
-        if span_s:
-            per = r.size_bytes / (span_s * a.iq_rate)  # bytes per sample, if the name's span is right
-            if f and abs(per / f[1] - 1) > 0.005:
-                r.notes.append(f"size and the name's start and end give {per:.2f} bytes per sample, "
-                               f"not {f[1]}: check --iq-rate")
-            elif not f:
-                f = next((x for x in (("cs16", 4), ("cf32", 8)) if abs(per / x[1] - 1) <= 0.005), None)
-                if f:
-                    r.notes.append(f"format from size and the name's {span_s:.3f} s span: {per:.3f} bytes per sample")
-        if f:
-            r.iq_format = f[0]
-            dur = r.size_bytes / f[1] / a.iq_rate
-            r.duration_s = round(dur, 3)
-            if r.name_ns is not None:
-                r.start_utc = r.name_start_utc
-                r.end_utc = iso_of_ns(r.name_ns + int(dur * 1e9))
-            r.notes.append(f"{r.iq_format} at {a.iq_rate / 1e6:g} MS/s assumed: {r.size_bytes // f[1]:,} samples")
-        else:
-            r.notes.append("raw samples of unknown format (no recognised extension, and the name gives no "
-                           "start and end that match the size)")
+        r.content_fmt = iq_content(head)
+        if end_ns is not None:
+            r.ref_s, r.ref_from = (end_ns - r.name_ns) / 1e9, "the name's end time"
     return r
+
+
+def settle_iq(r: Recording, a) -> None:
+    """Format and length of raw samples, once every reference length is known.
+
+    Format: from the samples themselves when they say clearly, else from the
+    extension, else from size / reference length. Sample rate: --iq-rate, checked
+    against the reference length (the name's end time, a video with the same start
+    time, or the archive's file time) when there is one."""
+    ext = iq_format(r.basename)
+    fmt = r.content_fmt or (ext[0] if ext else "")
+    if r.content_fmt and ext and ext[0] != r.content_fmt:
+        r.notes.append(f"extension says {ext[0]} but the samples look like {r.content_fmt}: using {r.content_fmt}")
+    elif r.content_fmt:
+        r.notes.append(f"samples look like {r.content_fmt}")
+    if not fmt and r.ref_s:
+        per = r.size_bytes / (r.ref_s * a.iq_rate)
+        fmt = next((f for f, n in (("cs16", 4), ("cf32", 8)) if abs(per / n - 1) <= 0.005), "")
+        if fmt:
+            r.notes.append(f"format from size and {r.ref_from} ({r.ref_s:.3f} s): {per:.3f} bytes per sample")
+    if not fmt:
+        r.notes.append("raw samples of unknown format (the samples, the extension and the size don't say)")
+        return
+    r.iq_format = fmt
+    n = r.size_bytes // BYTES_PER_SAMPLE[fmt]
+    dur = n / a.iq_rate
+    r.duration_s = round(dur, 3)
+    if r.name_ns is not None:
+        r.start_utc = r.name_start_utc
+        r.end_utc = iso_of_ns(r.name_ns + int(dur * 1e9))
+    r.notes.append(f"{fmt} at {a.iq_rate / 1e6:g} MS/s: {n:,} samples, {dur:.2f} s")
+    if r.ref_s:
+        tol = 0.005 if r.ref_from == "the name's end time" else 0.03
+        off = dur / r.ref_s - 1
+        if abs(off) <= tol:
+            r.notes.append(f"length agrees with {r.ref_from} ({r.ref_s:.2f} s) to {abs(off):.2%}")
+        else:
+            r.rate_ok = a.ignore_length
+            r.notes.append(f"length disagrees with {r.ref_from} ({r.ref_s:.2f} s) by {off:+.1%}: the rate may be "
+                           f"{n / r.ref_s / 1e6:.4g} MS/s, not {a.iq_rate / 1e6:g} (--iq-rate), or the two "
+                           "lengths differ (--ignore-length)")
+    else:
+        r.notes.append("no end time, video or archive time to check the sample rate against")
+
+
+def link_videos(rows: list[Recording]) -> None:
+    """Raw samples with no end time in their name take the length of a video that
+    starts at the same time (same name time, to the nanosecond), as on Dec 14."""
+    vids = {v.name_ns: v for v in rows if v.kind == "video" and v.name_ns is not None and v.duration_s}
+    for r in rows:
+        if r.kind == "radio-samples" and r.ref_s is None and r.name_ns in vids:
+            v = vids[r.name_ns]
+            r.ref_s, r.ref_from = v.duration_s, f"the video {v.basename}"
 
 
 def scan_file(p: str, size: int, a) -> Recording:
@@ -415,13 +494,18 @@ def scan_zip(p: str, a) -> list[Recording]:
                 continue
             with zf.open(info) as f:
                 head = f.read(65536)
+            if is_tar(info.filename, head):  # e.g. Box's zip of a folder holding a .tar.gz (Dec 8)
+                with zf.open(info) as f:
+                    out += scan_tar(f, f"{p}!{info.filename}", "zip/tar", info.file_size, a,
+                                    [os.path.basename(info.filename), os.path.basename(p)])
+                continue
             r = Recording(f"{p}!{info.filename}", sniff(head, info.filename), info.file_size, container="zip")
             describe(r, head, a, os.path.basename(info.filename), os.path.basename(p))
             r.receiver = receiver_label(info.filename, os.path.basename(p))
             if r.kind == "video" and head[4:8] == b"ftyp":
-                if info.compress_type != zipfile.ZIP_STORED:
-                    r.notes.append("video is compressed inside the zip: reading its header means "
-                                   "decompressing it, so its times are left out; unzip it to get them")
+                if info.compress_type != zipfile.ZIP_STORED and info.file_size > 4e9:
+                    r.notes.append("video is compressed inside the zip and over 4 GB: its times are left "
+                                   "out (reading its header means decompressing it); unzip it to get them")
                 else:
                     with zf.open(info) as f:
                         video_times(r, *mp4_times(f, info.file_size))
@@ -429,27 +513,31 @@ def scan_zip(p: str, a) -> list[Recording]:
     return out
 
 
-def scan_tar(p: str, a) -> Recording:
-    """A tar archive is taken as one recording: its first file (as with the
-    professor's 20261119093600_beast_binary.tar.bz2). Listing further members
-    would mean decompressing the whole archive."""
-    size = os.path.getsize(p)
+def scan_tar(fileobj, src: str, container: str, size: int, a, outer: list[str]) -> list[Recording]:
+    """One row per file in a tar archive (plain, gzip, bzip2 or xz), read as a stream:
+    listing it means decompressing it once. A member's file time, if the archive kept
+    it, is when the recording stopped: a check on the sample rate."""
+    out = []
     try:
-        with tarfile.open(p, mode="r|*") as tf:
+        with tarfile.open(fileobj=fileobj, mode="r|*") as tf:
             for m in tf:
-                if m.isfile():
-                    f = tf.extractfile(m)
-                    head = f.read(65536) if f else b""
-                    r = Recording(p, sniff(head, m.name), size, container="tar")
-                    describe(r, head, a, os.path.basename(p), os.path.basename(m.name))
-                    r.receiver = receiver_label(m.name, os.path.basename(p))
-                    r.notes.append(f"first member {m.name}")
-                    if r.kind == "radio-samples":
-                        r.notes.append("raw samples inside a tar: extract it to convert")
-                    return r
-    except (tarfile.TarError, OSError, EOFError) as e:
-        return Recording(p, "other", size, container="tar", status=f"unreadable tar: {e}")
-    return Recording(p, "other", size, container="tar", status="empty tar")
+                if not m.isfile():
+                    continue
+                f = tf.extractfile(m)
+                head = f.read(65536) if f else b""
+                r = Recording(f"{src}!{m.name}", sniff(head, m.name), m.size, container=container)
+                describe(r, head, a, os.path.basename(m.name), *outer)
+                r.receiver = receiver_label(m.name, *outer)
+                if r.kind == "radio-samples" and r.ref_s is None and r.name_ns is not None and m.mtime:
+                    span = m.mtime - r.name_ns / 1e9
+                    if 0 < span < 2 * 86400:
+                        r.ref_s, r.ref_from = span, "the archive's file time"
+                out.append(r)
+    except (tarfile.TarError, OSError, EOFError, zipfile.BadZipFile) as e:
+        out.append(Recording(src, "other", size, container=container, status=f"unreadable tar: {e}"))
+    if not out:
+        out.append(Recording(src, "other", size, container=container, status="empty tar"))
+    return out
 
 
 def video_times(r: Recording, created, dur) -> None:
@@ -479,8 +567,8 @@ def out_name(r: Recording, taken: set) -> str:
     """A folder name for the recording's Parquet, unique within the run (two
     of the professor's archives share a basename)."""
     stem = re.sub(r"(\.tar)?\.[A-Za-z0-9-]+$", "", r.basename)
-    if r.container == "zip":
-        z = os.path.splitext(os.path.basename(r.path))[0]
+    if r.container:
+        z = re.sub(r"(\.tar)?\.[A-Za-z0-9]+$", "", os.path.basename(r.path))
         stem = stem if NAME_TIME.search(stem) else f"{z}__{stem}"
     stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem)
     if stem in taken:
@@ -489,19 +577,48 @@ def out_name(r: Recording, taken: set) -> str:
     return stem
 
 
-def open_source(r: Recording):
-    """A readable binary stream of the recording, wherever it sits."""
-    if r.container == "zip":
-        zf = zipfile.ZipFile(r.path)
-        f = zf.open(r.member)
-        f_close = f.close
+class _Chain:
+    """A stream inside nested archives; closing it closes every layer."""
 
-        def close():
-            f_close()
-            zf.close()
-        f.close = close
-        return f
-    return open(r.path, "rb")
+    def __init__(self, layers):
+        self.layers, self.f = layers, layers[-1]
+
+    def read(self, n=-1):
+        return self.f.read(n)
+
+    def close(self):
+        for x in reversed(self.layers):
+            try:
+                x.close()
+            except Exception:
+                pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def open_source(r: Recording):
+    """A readable binary stream of the recording, wherever it sits (zip, tar, tar in zip)."""
+    parts = r.source.split("!")
+    layers = [open(parts[0], "rb")]
+    for kind, name in zip(r.container.split("/") if r.container else [], parts[1:]):
+        if kind == "zip":
+            zf = zipfile.ZipFile(layers[-1])
+            layers += [zf, zf.open(name)]
+        else:
+            tf = tarfile.open(fileobj=layers[-1], mode="r|*")
+            layers.append(tf)
+            for m in tf:
+                if m.name == name:
+                    layers.append(tf.extractfile(m))
+                    break
+            else:
+                _Chain(layers).close()
+                raise FileNotFoundError(f"{name} not in {parts[0]}")
+    return _Chain(layers)
 
 
 def feed_fifo(r: Recording, fifo: str, err: list) -> None:
@@ -525,7 +642,7 @@ def demodulate(r: Recording, beast_path: str, log, demod: str, a) -> str | None:
     """Raw samples -> Beast with Group 09's adsb-demod, streamed. Returns an error or None."""
     err: list = []
     th = None
-    if r.container == "zip":
+    if r.container:
         tmp = tempfile.mkdtemp(prefix="iq_")
         src = os.path.join(tmp, "samples")
         os.mkfifo(src)
@@ -563,7 +680,7 @@ def convert_one(r: Recording, work: str, taken: set, demod: str | None, a) -> No
             src = beast
             with open(beast, "rb") as f:
                 head = f.read(65536)
-        elif r.container == "zip":
+        elif r.container:
             tmp = tempfile.mkdtemp(prefix="rec_")
             src = os.path.join(tmp, "capture.beast")
             os.mkfifo(src)
@@ -677,6 +794,8 @@ def main() -> int:
                        help="skip files changed more recently than this (still downloading)")
         s.add_argument("--gap-s", type=float, default=60.0)
         s.add_argument("--iq-rate", type=float, default=2.4e6, help="sample rate of raw IQ recordings (default 2.4e6)")
+        s.add_argument("--ignore-length", action="store_true",
+                       help="convert raw samples even when their length disagrees with the video or archive time")
     s = sub.choices["scan"]
     s.add_argument("-o", "--csv", default=None)
     s = sub.choices["convert"]
@@ -722,8 +841,8 @@ def main() -> int:
             r.status = f"skipped: starts before {a.after}"
         elif r.kind == "radio-samples" and not r.iq_format:
             r.status = "not converted: raw samples of unknown format"
-        elif r.kind == "radio-samples" and r.container == "tar":
-            r.status = "not converted: raw samples inside a tar (extract it first)"
+        elif r.kind == "radio-samples" and not r.rate_ok:
+            r.status = "not converted: length disagrees with the reference (see notes)"
         elif r.kind == "radio-samples" and not demod:
             r.status = "not converted: needs Group 09's adsb-demod (see docs/new-recordings.md, or --demod)"
         else:

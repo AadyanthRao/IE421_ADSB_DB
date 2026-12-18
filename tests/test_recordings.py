@@ -124,11 +124,15 @@ def test_convert_writes_recordings_csv(data_dir, tmp_path):
     assert rx2["gaps_over_limit"].startswith("01:24:3")  # 200 s after 01:21:14.9
 
     noise = rows["20261214T192114.916818175_3rx_4kvideo.zip!raw/rx3_samples.cu8"]
-    if recordings.find_demod(None):  # demodulated: random bytes hold no messages
+    if "video/sky.mp4" in " ".join(rows):  # the 3 s video shares its start time: 0.01 s of samples don't fit it
+        assert noise["status"].startswith("not converted: length disagrees")
+        assert "the video sky.mp4" in noise["notes"]
+    elif recordings.find_demod(None):  # demodulated: random bytes hold no messages
         assert noise["status"] == "converted" and int(noise["n_messages"] or 0) == 0
     else:
         assert noise["status"].startswith("not converted: needs Group 09")
-    assert rows["20261119093600_beast_binary.tar.bz2"]["status"].startswith("skipped: starts before")
+    old = rows["20261119093600_beast_binary.tar.bz2!20261119093600_beast_binary.dat"]
+    assert old["status"].startswith("skipped: starts before") and old["container"] == "tar"
     assert rows["sub/20261209T120000_rx1.dat"]["status"] == "converted"
     assert rows["Unconfirmed 1.crdownload"]["kind"] == "incomplete"
     if "20261214T192114.916818175_3rx_4kvideo.zip!video/sky.mp4" in rows:
@@ -279,3 +283,114 @@ def test_split_recording_names(tmp_path):
     assert rows["rx2"]["kind"] == "radio-samples" and rows["rx2"]["iq_format"] == "cs16"
     assert rows["rx2"]["start_utc"] == "2026-12-09T16:28:59.000Z" and float(rows["rx2"]["duration_s"]) == 0.5
     assert rows["rx1"]["iq_format"] == "" and "unknown format" in rows["rx1"]["notes"]
+
+
+# ---------------------------------------------------------------- Dec 8 and Dec 14 shapes
+
+def _cs16(seconds, rate=2.4e6, seed=0):
+    import numpy as np
+    n = int(seconds * rate) * 2
+    return np.random.default_rng(seed).normal(0, 300, n).clip(-2048, 2047).astype("<i2").tobytes()
+
+
+def _cu8(seconds, rate=2.4e6, seed=1):
+    import numpy as np
+    n = int(seconds * rate) * 2
+    return (127.5 + np.random.default_rng(seed).normal(0, 15, n)).clip(0, 255).astype("u1").tobytes()
+
+
+def _tar_gz(members, mtime):
+    import io
+    import tarfile
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for name, data in members:
+            ti = tarfile.TarInfo(name)
+            ti.size, ti.mtime = len(data), mtime
+            tf.addfile(ti, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def _scan(d, tmp_path, *extra):
+    for p in d.rglob("*"):
+        os.utime(p, (1, 1))
+    subprocess.run(TOOL + ["scan", str(d), "-o", str(tmp_path / "s.csv")] + list(extra), check=True,
+                   capture_output=True)
+    return list(csv.DictReader(open(tmp_path / "s.csv")))
+
+
+def test_tar_inside_zip(tmp_path):
+    """Dec 8: Box's zip of a folder holding 20261208T211731.461248969_rx1_and_rx2.tar.gz.
+    Every member is listed; the format comes from the samples, the length is checked
+    against the time the archive stored for each file."""
+    start = recordings.name_ns("20261208T211731", -6) / 1e9
+    tgz = _tar_gz([("rx1.dat", _cs16(1.0)), ("rx2.dat", _cs16(1.0, seed=2))], int(start + 1))  # tar keeps whole s
+    d = tmp_path / "up"
+    d.mkdir()
+    with zipfile.ZipFile(d / "20261208T211731_two_channel.zip", "w") as z:
+        z.writestr("20261208T211731_two_channel/20261208T211731_rx1_and_rx2.tar.gz", tgz)
+    rows = {r["receiver"]: r for r in _scan(d, tmp_path)}
+    assert set(rows) == {"rx1", "rx2"}
+    for r in rows.values():
+        assert r["container"] == "zip/tar" and r["kind"] == "radio-samples" and r["iq_format"] == "cs16"
+        assert r["source"].endswith("_rx1_and_rx2.tar.gz!" + r["receiver"] + ".dat")
+        assert r["start_utc"] == "2026-12-09T03:17:31.000Z" and float(r["duration_s"]) == 1.0
+        assert "agrees with the archive's file time" in r["notes"]
+
+
+def test_format_from_samples_and_video_length(tmp_path):
+    """Dec 14: rx1.dat, rx2.dat (16-bit) and RX_RTLSDR1.dat (8-bit), no format in the
+    names; the video with the same start time gives the length to check against."""
+    if not shutil.which("ffmpeg"):
+        pytest.skip("needs ffmpeg to make a test video")
+    d = tmp_path / "up"
+    d.mkdir()
+    pre = "20261214T192114.916818175"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=10", "-t", "0.5",
+                    "-y", str(tmp_path / "v.mp4")], check=True)
+    with zipfile.ZipFile(d / f"{pre}_3rx.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(f"{pre}_3rx/{pre}_rx1.dat", _cs16(0.5))
+        z.writestr(f"{pre}_3rx/{pre}_RX_RTLSDR1.dat", _cu8(0.5))
+        z.write(tmp_path / "v.mp4", f"{pre}_3rx/{pre}_android.mp4")
+    # same layout, but the radio is twice as long as the video: rate or lengths are off
+    with zipfile.ZipFile(d / "20261214T200000_odd.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("20261214T200000_rx1.dat", _cs16(1.0))
+        z.write(tmp_path / "v.mp4", "20261214T200000_android.mp4")
+    rows = {(r["source"].split("!")[0][:15], r["receiver"]): r for r in _scan(d, tmp_path)
+            if r["kind"] == "radio-samples"}
+    rx1, rtl = rows[("20261214T192114", "rx1")], rows[("20261214T192114", "rtlsdr1")]
+    assert rx1["iq_format"] == "cs16" and rtl["iq_format"] == "cu8"
+    for r in (rx1, rtl):
+        assert "agrees with the video 20261214T192114.916818175_android.mp4" in r["notes"]
+        assert r["start_utc"] == "2026-12-15T01:21:14.916Z"
+    odd = rows[("20261214T200000", "rx1")]
+    assert "disagrees with the video" in odd["notes"] and "4.8 MS/s" in odd["notes"]
+    out = subprocess.run(TOOL + ["convert", str(d), "--out", str(tmp_path / "w"), "--dry-run", "--demod",
+                                 sys.executable], capture_output=True, text=True)
+    st = {r["source"]: r["status"] for r in csv.DictReader(open(tmp_path / "w" / "recordings.csv"))}
+    assert st["20261214T200000_odd.zip!20261214T200000_rx1.dat"].startswith("not converted: length disagrees")
+    assert st[f"{pre}_3rx.zip!{pre}_3rx/{pre}_RX_RTLSDR1.dat"].startswith("would convert"), out.stdout
+
+
+def test_iq_in_tar_in_zip_converted(tmp_path):
+    demod, synth = _demod_tools()
+    gen = tmp_path / "gen"
+    gen.mkdir()
+    subprocess.run([synth, "-o", str(gen / "scene"), "--format", "cs16", "--aircraft", "12", "--duration", "4",
+                    "--seed", "11"], check=True, capture_output=True)
+    data = (gen / "scene.sigmf-data").read_bytes()
+    start = recordings.name_ns("20261208T211731", -6) / 1e9
+    d = tmp_path / "up"
+    d.mkdir()
+    with zipfile.ZipFile(d / "20261208T211731_two_channel.zip", "w") as z:
+        z.writestr("20261208T211731_rx1_and_rx2.tar.gz",
+                   _tar_gz([("rx1.dat", data), ("rx2.dat", data)], int(start + 4)))
+    for p in d.rglob("*"):
+        os.utime(p, (1, 1))
+    r = subprocess.run(TOOL + ["convert", str(d), "--out", str(tmp_path / "w"), "--demod", demod],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    rows = list(csv.DictReader(open(tmp_path / "w" / "recordings.csv")))
+    assert [x["status"] for x in rows] == ["converted", "converted"]
+    assert rows[0]["n_messages"] == rows[1]["n_messages"] and int(rows[0]["n_messages"]) > 100
+    assert len({x["out_dir"] for x in rows}) == 2
