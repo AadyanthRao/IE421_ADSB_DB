@@ -20,6 +20,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   The IQ format comes from the samples themselves (16-bit Pluto+, 8-bit RTL-SDR,
   Dec 14) and the rate is checked against the name's end time, a video with the
   same start time, or the archive's file time.
+- `tools/routes.py`: published arrival routes (STARs), departure routes and
+  approaches at the airports within 60 NM, and nearby airways, from the FAA
+  CIFP (`routes.csv`, `airways.csv`, `routes.geojson` in `results/`).
+  `tools/routes_check.py` measures how closely recorded traffic follows them:
+  on Nov 19–20, 92% of O'Hare arrivals seen 25–60 NM out stay within 1 NM of
+  one arrival route (`docs/routes.md`).
 - `tools/airports.py`: airports, heliports and runway directions within 60 NM
   of Chicago from the FAA NASR airport database (`airports.csv`,
   `runways.csv`, committed in `results/` for cycle 2026-11-26), with a CIFP
