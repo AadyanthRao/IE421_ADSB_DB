@@ -61,8 +61,9 @@ python3 tools/merge_receivers.py ~/dec_work/joined/20261209_rx1 ~/dec_work/joine
 python3 tools/merge_receivers.py ~/dec_work/joined/20261209_rx1 ~/dec_work/joined/20261209_rx2 --out ~/dec_work/merged/20261209
 #    the same for 20261208 and 20261214 (Pluto+ rx1/rx2 only)
 
-# 2. aircraft sizes, from all three days' aircraft (description table only)
-python3 tools/aircraft_types.py ~/dec_work/merged/20261209/aircraft.parquet aircraft.csv.gz -o ~/dec_work/types.csv
+# 2. aircraft sizes, from all three days' aircraft (description table only; several days: PR #35)
+python3 tools/aircraft_types.py ~/dec_work/merged/20261208/aircraft.parquet ~/dec_work/merged/20261209/aircraft.parquet \
+    ~/dec_work/merged/20261214/aircraft.parquet aircraft.csv.gz -o ~/dec_work/types.csv
 
 # 3. FREEZE. Commit the plan file or send it to the team before step 4.
 python3 verify/fresh_test.py choose ~/dec_work/plan_dec.json \
@@ -75,7 +76,7 @@ python3 verify/fresh_test.py choose ~/dec_work/plan_dec.json \
 python3 verify/fresh_test.py score ~/dec_work/plan_dec.json
 ```
 
-`aircraft_types.py` reads one `aircraft.parquet`. For three days, either run it per day and concatenate the CSVs, or extend it before the freeze.
+`aircraft_types.py` takes several days at once since PR #35.
 
 ## What to expect, written down before the run
 
@@ -90,5 +91,7 @@ python3 verify/fresh_test.py score ~/dec_work/plan_dec.json
 - [ ] Team agrees the 4th slot is empty, or names the rule and how it will be tested.
 - [ ] Team agrees on the changes to `verify/fresh_test.py` in this PR, and they are merged. Any later change to `verify/` or `risk/` breaks the fingerprint.
 - [ ] Merged vs rx1-only decided.
-- [ ] Dec 8 converted and joined; Dec 9 rejoined with the fixed join tool.
+- [ ] Dec 8 converted and joined.
+- [x] Dec 9 rejoined with the fixed join tool and merged (Dec 18: 11,868,093 messages, 1,928 aircraft, clock offset 0).
+- [ ] Dec 14 rx1 + rx2 merged (RTL-SDR left out).
 - [ ] Nobody has ranked, scored or plotted December.
