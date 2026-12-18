@@ -36,10 +36,10 @@ sections below when things change; keep this file short and current.
 | Night video aircraft detector (Aryan) | PR #28: 6 of 6 tracks matched radio on Dec 14; only tested on that one video |
 | Published FAA routes table (Aadyanth) | merged (#29): for labels/context only, see `docs/routes.md` |
 | Join Dec 9 pieces into one folder per day (Aadyanth) | merged (#30). **Dec 9 rejoined and rx1 + rx2 merged** on Aadyanth's laptop (Dec 18): 11,868,093 messages, 1,928 aircraft, clock offset 0 (one radio). Counts only |
-| **Step 0** of the fair-test plan (Aadyanth) | merged (#31); review fixes in PR #36. Nov 19: 139 false-alarm clusters, mostly GA (91 GA-GA); finals 1 (heading for the runway). Gate (i) fails, swept-volume S fails check 1 under every tie-break → **4th question slot stays empty** unless the team overrules |
+| **Step 0** of the fair-test plan (Aadyanth) | merged (#31, review fixes #36; wording "adjusted after review" in PR #37). Nov 19: 139 false-alarm clusters, mostly GA (91 GA-GA); finals 1 (heading for the runway). Gate (i) fails, swept-volume S fails check 1 under every tie-break → **4th question slot stays empty** unless the team overrules |
 | Merge rx1 + rx2 without duplicates (Aadyanth) | merged (#32): `tools/merge_receivers.py`; `--check-only` is allowed on December |
-| Isotonic calibration (Aadyanth) | PR #33: autopilot's numbers run low on Nov 19, about 2.4× for scores 0.05-0.5 (0.10-0.20 → 34% entered), more below. ~160 entries from 119 pairs. Nov 20 still to add |
-| Types table for several days (Aadyanth) | PR #35: `aircraft_types.py` takes all the fair test's days at once |
+| Isotonic calibration (Aadyanth) | merged (#33, reviewed by Sahil). Autopilot's numbers run low, about 2.3× for scores 0.05-0.5 (0.10-0.20 → 34% entered); the Nov 19 chart carries over to Nov 20 below 0.2. Fitted on Nov 19 + Nov 20 14-18Z (local data): **refit with all of Nov 20** (`docs/calibration.md`). For display only; settings-specific |
+| Types table for several days (Aadyanth) | merged (#35): `aircraft_types.py` takes all the fair test's days at once |
 | Fair-test safeguards + draft plan (Aadyanth) | PR #34, **team OK needed**: entry-level catch and tie counts in `fresh_test` answers; `docs/FAIR_TEST_PLAN_DRAFT.md` with the exact `choose` command |
 | Dependabot #27 / #15 (Group 09 decoder bump) | **hold until after the fair test** |
 | Course VM | not here yet (professor: "soon") |
@@ -103,7 +103,8 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 
 **Aadyanth**
 - Merge Dec 14's rx1 + rx2 (leave out the RTL-SDR).
-- Get PRs #33, #35 and #36 reviewed and merged; #34 waits for the team.
+- No new feature PRs until the fair test is run (team, Dec 18). #37 (Step 0 wording) needs a review; #34 waits for the team.
+- more1090 (the professor's suggestion): compare it with adsb-demod on the Dec 8 raw file (decoding only).
 - Share Dec 14 radio Parquet with Aryan via Box (it has positions, so not git).
 - Convert Dec 8, or ask Sahil.
 
