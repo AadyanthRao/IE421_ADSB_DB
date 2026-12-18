@@ -8,7 +8,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from PIL import Image
+import pytest
+
+pytest.importorskip("PIL", reason="the review video needs Pillow (requirements-dev.txt)")
+from PIL import Image  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import annotate_video as video  # noqa: E402
