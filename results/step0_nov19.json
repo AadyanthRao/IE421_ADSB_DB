@@ -1,0 +1,9 @@
+{
+ "clusters": 139,
+ "gate_i": false,
+ "branch": "empty",
+ "S_check1": false,
+ "S_check2": true,
+ "S_check3": true,
+ "S_evaluable": true
+}
