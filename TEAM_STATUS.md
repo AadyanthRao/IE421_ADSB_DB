@@ -105,6 +105,7 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 - Merge Dec 14's rx1 + rx2 (leave out the RTL-SDR).
 - No new feature PRs until the fair test is run (team, Dec 18). #37 (Step 0 wording) and #38 (calibration refit, results only) need a review; #34 waits for the team.
 - Report: draft of the data section is in a shared doc (link in the group chat).
+- Beamforming (the professor's question), tried on the same Dec 9 slices, decoding and counting only: rx1 and rx2 are phase-coherent (one radio), and an 8-beam bank decodes +42% to +52% more ADS-B messages than rx1 alone, against +23% to +29% for merging decoded messages. An incoherent control (rx2 shifted 1 s) gives only +27%, so the gain is real; 76% of the beam-only messages match more1090's independent decodes. Future work, not in the fair-test pipeline.
 - more1090 (the professor's suggestion), **done on real Dec 9 raw slices** (3 x 33 s, rx1 and rx2; decoding and counting only): it decodes about 30% more ADS-B messages than adsb-demod at 1-bit correction, with 89-96% of the extras from aircraft adsb-demod also heard. Aircraft only more1090 sees are mostly single-message and rarely confirmed by the other antenna, so some are false; about 1% of its messages come from aircraft nothing else heard. It decodes only DF17/18 and its stream output has no timestamps, so it could be a second source, not a replacement. On simulated weak signals: 72% vs 45%.
 - Share Dec 14 radio Parquet with Aryan via Box (it has positions, so not git).
 - Convert Dec 8, or ask Sahil.
