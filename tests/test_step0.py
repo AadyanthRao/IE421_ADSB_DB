@@ -34,3 +34,15 @@ def test_on_final_needs_the_line_and_the_airport():
     lat = np.array([41.0, 41.01, 41.0])
     lon = np.array([-87.95, -87.95, -88.3])
     assert list(pcl.on_final(lat, lon, seg)) == [True, False, False]   # on it; 0.6 NM off; beyond the end
+
+
+def test_on_final_needs_to_head_for_the_runway():
+    seg = np.array([[41.0, -88.0, 41.0, -87.9, 41.0, -87.9]])   # inbound course due east (090)
+    lat, lon = np.array([41.0, 41.0, 41.0]), np.array([-87.95] * 3)
+    assert list(pcl.on_final(lat, lon, seg, np.array([95.0, 270.0, 180.0]))) == [True, False, False]
+
+
+def test_business_jets_are_not_airlines():
+    ac = pd.DataFrame({"icao_hex": ["A", "B", "C"], "callsign": ["UAL123", "EJA456", "N12345"], "category": ["A3", "A2", "A1"]})
+    ga, airline = pcl.ga_or_airline(np.array(["A", "B", "C"]), ac)
+    assert list(airline) == [True, False, False] and list(ga) == [False, False, True]

@@ -3,7 +3,9 @@
 
 Nov 19 is a tuning day (TEAM_STATUS.md). Nothing here reads December.
 
-    python3 tools/step0_breakdown.py WORK_DIR PARQUET_DIR CIFP_FILE [--out results/step0_nov19.txt]
+    python3 tools/step0_breakdown.py PARQUET_DIR WORK_DIR CIFP_FILE [--out results/step0_nov19.txt]
+
+(the same argument order as tools/step0_score.py)
 
 WORK_DIR holds what verify/kalman_compare.py makes for the day "nov19"
 (2026-11-19T15:36Z to 2026-11-20T02:00Z, 850 ft, CIFP airports): nov19.pkl,
@@ -13,7 +15,8 @@ rows of load_day, in order, in chunks; see docs/step0.md).
 Rules, fixed before counting (debate verdict, Dec 18):
 
   1. Operating point: autopilot >= 0.10, the threshold fresh_test uses for it.
-     A false alarm is an alarm row whose pair did not enter.
+     A false alarm is an alarm row whose own outcome is "did not enter within 300 s"
+     (the same pair may enter at another time; such clusters are counted separately).
   2. Clusters: a pair's false-alarm rows less than 300 s apart are one episode;
      episodes that share an aircraft and overlap in time (within 300 s) are one
      cluster. Each cluster is labelled at its highest-risk row.
@@ -26,8 +29,13 @@ Rules, fixed before counting (debate verdict, Dec 18):
        steps with far < 60 only, float64; S = -expm1(-L), mixed over the two
        futures with autopilot's own weights.
      Check 1: terciles of predicted lingering (5-s steps with predicted distance
-     < 1.5 NM) among rows with any risk; slope of entered on autopilot per tercile;
-     the 500-resample (seed 5, whole pairs) interval of top minus bottom excludes 0.
+     < 1.5 NM, in the future with the larger weight: "follow the settings" when
+     w >= 0.5, else "go on as now") among rows with autopilot > 0.002; slope of
+     entered on autopilot per tercile; the 500-resample (seed 5, whole pairs)
+     interval of top minus bottom excludes 0.
+     Ties: the debate did not say what happens when a tercile cut is tied. Decided
+     after seeing the data, so stated openly: undefined terciles count as FAIL, and
+     the report shows every reasonable tie-break beside it so the team can judge.
      Check 2: rank correlation of S with autopilot over the top 1% of either < 0.95.
      Check 3: S's false-alarm share at autopilot's catch is not worse (effect >= 0).
      Ties of S at its cut over 1% of alarms: S is not evaluable.
@@ -42,7 +50,6 @@ import argparse
 import glob
 import json
 import os
-import pickle
 import sys
 import time
 
@@ -62,21 +69,18 @@ GATE_SHARE, GATE_N = 0.25, 30
 def load(work):
     import kalman_compare as kc
     P, V, T, d = kc.load_day(os.path.join(work, "nov19.pkl"), os.path.join(work, "nov19.targets"))
-    with open(os.path.join(work, "nov19.pkl"), "rb") as f:
-        ev = pickle.load(f)[2]
-    ev = ev[ev.group.isin(["entered", "stayed out"])].reset_index(drop=True)
     parts = sorted(glob.glob(os.path.join(work, "parts", "*.pkl")))
     u = pd.concat([pd.read_pickle(p) for p in parts], ignore_index=True)
     if len(u) != len(d) or not (u.t_s.to_numpy() == d.t_s.to_numpy()).all() or not (u.icao1.to_numpy() == d.icao1.to_numpy()).all():
         raise SystemExit(f"scored parts ({len(u)} rows) do not line up with the day ({len(d)} rows)")
-    u["min_range_nm"], u["dz_at_min_ft"] = ev.min_range_nm.to_numpy(), ev.dz_at_min_ft.to_numpy()
+    u["min_range_nm"], u["dz_at_min_ft"] = d.min_range_nm.to_numpy(), d.dz_at_min_ft.to_numpy()
     return P, V, T, d, u
 
 
 def clusters(fa: pd.DataFrame) -> np.ndarray:
     """Cluster number of each false-alarm row (rule 2)."""
     fa = fa.sort_values(["icao1", "icao2", "t_s"])
-    new = (fa.t_s.diff() > MERGE_S) | (fa.icao1 != fa.icao1.shift()) | (fa.icao2 != fa.icao2.shift())
+    new = (fa.t_s.diff() >= MERGE_S) | (fa.icao1 != fa.icao1.shift()) | (fa.icao2 != fa.icao2.shift())
     ep = new.cumsum().to_numpy() - 1
     span = pd.DataFrame({"ep": ep, "a": fa.icao1.to_numpy(), "b": fa.icao2.to_numpy(), "t": fa.t_s.to_numpy()}) \
         .groupby("ep").agg(a=("a", "first"), b=("b", "first"), t0=("t", "min"), t1=("t", "max"))
@@ -151,8 +155,8 @@ def slope(x, y, wt):
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("work")
     ap.add_argument("parquet")
+    ap.add_argument("work")
     ap.add_argument("cifp")
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "step0_nov19.txt"))
     a = ap.parse_args()
@@ -178,6 +182,15 @@ def main() -> int:
     rep = fa.loc[fa.groupby("cluster").autopilot.idxmax()].sort_values("cluster").reset_index(drop=True)
     n = len(rep)
     say(f"false-alarm clusters: {n} (pair episodes {MERGE_S} s apart, joined when they share an aircraft and overlap)")
+    ent = u[u.entered.to_numpy()]
+    enter_at = (ent.t_s + ent.t_enter_s).groupby([ent.icao1, ent.icao2]).apply(lambda x: np.sort(x.to_numpy()))
+    def early(row):
+        t = enter_at.get((row.icao1, row.icao2))
+        return t is not None and bool(((t > row.t_s) & (t <= row.t_s + 900)).any())
+    fa_early = fa.groupby("cluster").apply(lambda g: any(early(r) for r in g.itertuples()))
+    entered_some_time = fa.groupby("cluster").apply(lambda g: any((r.icao1, r.icao2) in enter_at.index for r in g.itertuples()))
+    say(f"  of these, {int(entered_some_time.sum())} hold a pair that entered at another time on Nov 19; "
+        f"{int(fa_early.sum())} enter within 900 s after the alarm (early warnings rather than nuisance alarms)")
     ac = pq.read_table(os.path.join(a.parquet, "aircraft.parquet"), columns=["icao_hex", "callsign", "category"]).to_pandas()
     routes = pd.read_csv(os.path.join(ROOT, "results", "routes.csv"))
     airports = pd.read_csv(os.path.join(ROOT, "results", "airports.csv"))
@@ -193,12 +206,15 @@ def main() -> int:
     say("alt order:  " + " > ".join(pcl.PRIORITY_ALT))
 
     top = {k: v.value_counts() for k, v in first.items()}
-    win = {k: v[v.index != "other"].idxmax() if (v.index != "other").any() else None for k, v in top.items()}
+    def largest(v):
+        v = v[v.index != "other"]
+        return sorted(v.index[v == v.max()]) if len(v) else []
+    win = {k: largest(v) for k, v in top.items()}
     share = (first["main"] == "final").mean()
-    passed = win["main"] == "final" and win["alt"] == "final" and share >= GATE_SHARE and (first["main"] == "final").sum() >= GATE_N \
+    passed = win["main"] == ["final"] and win["alt"] == ["final"] and share >= GATE_SHARE and (first["main"] == "final").sum() >= GATE_N \
         and (first["alt"] == "final").mean() >= GATE_SHARE and (first["alt"] == "final").sum() >= GATE_N
     say("")
-    say(f"largest class: {win['main']} (main order), {win['alt']} (alt order)")
+    say(f"largest class: {' = '.join(win['main'])} (main order), {' = '.join(win['alt'])} (alt order)")
     say(f"GATE (i), geometry rule: final must be largest under both orders, >= {GATE_SHARE:.0%} and >= {GATE_N} clusters: "
         f"{'PASS' if passed else 'FAIL'} (final {(first['main'] == 'final').sum()} / {(first['alt'] == 'final').sum()} of {n})")
     result = {"clusters": n, "gate_i": bool(passed), "branch": "geometry" if passed else None}
@@ -209,15 +225,19 @@ def main() -> int:
         cand = np.flatnonzero((risk > 1e-12) | u.entered.to_numpy())
         t0 = time.time()
         cache = os.path.join(a.work, f"swept_rho{RHO}.npz")
+        stamp = json.dumps([len(cand), int(cand.sum()), RHO, LINGER_NM, settings], sort_keys=True)
+        fresh = True
         if os.path.exists(cache):
             z = np.load(cache)
-            S_c, lin_c = z["S"], z["linger"]
-        else:
+            if "stamp" in z and str(z["stamp"]) == stamp:
+                S_c, lin_c, fresh = z["S"], z["linger"], False
+        if fresh:
             S_c, lin_c = swept(P, V, T, u.iloc[cand], settings)
-            np.savez(cache, S=S_c, linger=lin_c)
+            np.savez(cache, S=S_c, linger=lin_c, stamp=stamp)
         S, linger = np.zeros(len(u)), np.zeros(len(u), np.int64)
         S[cand], linger[cand] = S_c, lin_c
-        say(f"  computed on {len(cand):,} rows with any risk or an entry ({time.time() - t0:.0f} s); the rest have S = 0")
+        how = f"computed in {time.time() - t0:.0f} s" if fresh else "from the cache, made with the same rows and settings"
+        say(f"  S on {len(cand):,} rows with any risk or an entry ({how}); the rest have S = 0")
         u["S"] = S
         y = u.entered.to_numpy().astype(float)
         code = pair_codes(u)
@@ -226,13 +246,21 @@ def main() -> int:
         vals, cnt = np.unique(linger[m], return_counts=True)
         say("  predicted lingering (steps < 1.5 NM) among rows with risk > 0.002: "
             + ", ".join(f"{v}: {c:,}" for v, c in list(zip(vals, cnt))[:8]) + (" ..." if len(vals) > 8 else ""))
-        def tercile_test(sub, label):
-            q = np.quantile(linger[sub], [1 / 3, 2 / 3])
-            if q[0] == q[1]:
-                say(f"  check 1{label}: tercile cuts tie at {q[0]:.0f} steps (over a third of rows share one value); "
-                    "terciles are not defined: FAIL")
-                return False
-            lo, hi = sub & (linger <= q[0]), sub & (linger > q[1])
+        def tercile_test(sub, label, split_tie=False, by_rank=False):
+            if by_rank:  # ties broken by row order
+                idx = np.flatnonzero(sub)
+                rank = np.empty(len(idx))
+                rank[np.argsort(linger[idx], kind="stable")] = np.arange(len(idx))
+                lo, hi = np.zeros(len(u), bool), np.zeros(len(u), bool)
+                lo[idx[rank < len(idx) / 3]], hi[idx[rank >= 2 * len(idx) / 3]] = True, True
+                q = (np.nan, np.nan)
+            else:
+                q = np.quantile(linger[sub], [1 / 3, 2 / 3])
+                if q[0] == q[1] and not split_tie:
+                    say(f"  check 1{label}: tercile cuts tie at {q[0]:.0f} steps (over a third of rows share one value); "
+                        "terciles are not defined: FAIL")
+                    return False
+                lo, hi = sub & (linger <= q[0]), sub & (linger > q[1])
             diff0 = slope(risk[hi], y[hi], np.ones(hi.sum())) - slope(risk[lo], y[lo], np.ones(lo.sum()))
             rng = np.random.default_rng(5)
             boot = []
@@ -245,7 +273,11 @@ def main() -> int:
                 f"on autopilot, top - bottom {diff0:+.3f} [{blo:+.3f}, {bhi:+.3f}]: {'PASS' if ok else 'FAIL'}")
             return ok
         c1 = tercile_test(m, ", as frozen")
-        tercile_test(m & (linger > 0), " (NOT frozen, shown only so the team can judge: rows with lingering > 0)")
+        say("  check 1 tie-breaks (NOT frozen; shown so the FAIL above is not a technicality):")
+        tercile_test(m, "  a. split at the tied value (0 vs > 0), risk > 0.002", split_tie=True)
+        tercile_test(risk > 0, "  b. split at the tied value, any risk", split_tie=True)
+        tercile_test(m, "  c. rank terciles, ties broken by row order", by_rank=True)
+        tercile_test(m & (linger > 0), "  d. rows with lingering > 0 only")
         n_top = max(int(0.01 * len(u)), 1)
         top_rows = np.union1d(np.argsort(-S)[:n_top], np.argsort(-risk)[:n_top])
         rho_s = pd.Series(S[top_rows]).rank().corr(pd.Series(risk[top_rows]).rank())

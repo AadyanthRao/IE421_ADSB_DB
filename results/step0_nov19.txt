@@ -3,29 +3,34 @@ volume 1 NM / 850 ft, low pairs left out by risk/ground.py; operating point auto
 rows 1,864,464; entered 3,971 in 133 entries; alarms 3,289; false 1,560 (47.4%)
 rows tied exactly at the threshold: 0
 false-alarm clusters: 139 (pair episodes 300 s apart, joined when they share an aircraft and overlap)
+  of these, 23 hold a pair that entered at another time on Nov 19; 5 enter within 900 s after the alarm (early warnings rather than nuisance alarms)
 
 class             any    first (main order)    first (alt order)
-final              12            12 ( 8.6%)            1 ( 0.7%)
+final               1             1 ( 0.7%)            1 ( 0.7%)
 dep_arr             0             0 ( 0.0%)            0 ( 0.0%)
-in_trail           12             9 ( 6.5%)            5 ( 3.6%)
-level_off          26            20 (14.4%)            8 ( 5.8%)
+in_trail           12            12 ( 8.6%)            5 ( 3.6%)
+level_off          26            22 (15.8%)            8 ( 5.8%)
 update_gap          7             7 ( 5.0%)            5 ( 3.6%)
-eligibility        35            15 (10.8%)           15 (10.8%)
+eligibility        35            21 (15.1%)           15 (10.8%)
 near_boundary      49            20 (14.4%)           49 (35.3%)
 ga                112            49 (35.3%)           49 (35.3%)
 other               7             7 ( 5.0%)            7 ( 5.0%)
-strata: airline in pair 48, GA-GA 91, no label at all 7
+strata: airline in pair 45, GA-GA 91, no label at all 7
 main order: final > dep_arr > in_trail > level_off > update_gap > eligibility > near_boundary > ga
 alt order:  near_boundary > eligibility > update_gap > final > dep_arr > in_trail > level_off > ga
 
-largest class: ga (main order), near_boundary (alt order)
-GATE (i), geometry rule: final must be largest under both orders, >= 25% and >= 30 clusters: FAIL (final 12 / 1 of 139)
+largest class: ga (main order), ga = near_boundary (alt order)
+GATE (i), geometry rule: final must be largest under both orders, >= 25% and >= 30 clusters: FAIL (final 1 / 1 of 139)
 
 swept-volume S (rho = 0.1) on Nov 19
-  computed on 661,485 rows with any risk or an entry (0 s); the rest have S = 0
+  S on 661,485 rows with any risk or an entry (computed in 357 s); the rest have S = 0
   predicted lingering (steps < 1.5 NM) among rows with risk > 0.002: 0: 31,616, 1: 415, 2: 636, 3: 682, 4: 759, 5: 746, 6: 746, 7: 694 ...
   check 1, as frozen: tercile cuts tie at 0 steps (over a third of rows share one value); terciles are not defined: FAIL
-  check 1 (NOT frozen, shown only so the team can judge: rows with lingering > 0): cuts 5, 10 steps (3,238 / 2,888 rows); slope of entered on autopilot, top - bottom +0.292 [-0.216, +0.854]: FAIL
+  check 1 tie-breaks (NOT frozen; shown so the FAIL above is not a technicality):
+  check 1  a. split at the tied value (0 vs > 0), risk > 0.002: cuts 0, 0 steps (31,616 / 9,396 rows); slope of entered on autopilot, top - bottom +0.096 [-0.643, +0.698]: FAIL
+  check 1  b. split at the tied value, any risk: cuts 0, 0 steps (836,566 / 17,231 rows); slope of entered on autopilot, top - bottom -0.147 [-0.834, +0.417]: FAIL
+  check 1  c. rank terciles, ties broken by row order: cuts nan, nan steps (13,671 / 13,670 rows); slope of entered on autopilot, top - bottom -0.223 [-1.140, +0.799]: FAIL
+  check 1  d. rows with lingering > 0 only: cuts 5, 10 steps (3,238 / 2,888 rows); slope of entered on autopilot, top - bottom +0.292 [-0.216, +0.854]: FAIL
   check 2, top-1% rank correlation with autopilot: 0.793 (< 0.95: PASS)
   check 3, effect at autopilot's catch: false share 47.4% -> 41.1% (cut +6.3 points, interval of S - autopilot [-10.9, +0.0]): PASS
   ties of S at its cut: 1 of 2935 alarms (evaluable)

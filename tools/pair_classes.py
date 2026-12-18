@@ -10,9 +10,11 @@ Every rule is fixed here, before anything is counted (TEAM_STATUS.md, debate ver
 in the project notes):
 
   final          both aircraft on a published final approach: within FINAL_NM of a
-                 final segment of results/routes.csv and within FINAL_RANGE_NM of
-                 that procedure's airport ("parallel/same final"; the "adjacent
-                 finals" stratum).
+                 final segment of results/routes.csv, within FINAL_RANGE_NM of
+                 that procedure's airport, and tracking within FINAL_DEG of the
+                 segment's course towards the runway (so departures climbing out
+                 the other way and aircraft crossing the line don't count)
+                 ("parallel/same final"; the "adjacent finals" stratum).
   dep_arr        one climbing, one descending (|vertical rate| > CLIMB_FPM), both
                  within HUB_NM of O'Hare or Midway and below HUB_CEILING_FT.
   in_trail       tracks within TRAIL_DEG of each other.
@@ -28,7 +30,10 @@ in the project notes):
                  < vertical + 300 ft).
   ga             either aircraft general aviation: an N-number callsign, or no
                  airline callsign and emitter category A1 (light).
-  airline        either aircraft has an airline callsign (three letters, then a digit).
+  airline        either aircraft has an airline callsign (three letters, then a digit),
+                 not counting business-jet operators (BIZJET: NetJets, Flexjet ...).
+                 Canadian and military callsigns are neither airline nor GA unless
+                 they send category A1.
   ga_ga          both general aviation.
 
 PRIORITY and PRIORITY_ALT give the two frozen orders for "first class that fits".
@@ -51,7 +56,7 @@ import ground  # noqa: E402
 
 NS = 1_000_000_000
 NM_PER_DEG = 60.0
-FINAL_NM, FINAL_RANGE_NM = 0.3, 8.0
+FINAL_NM, FINAL_RANGE_NM, FINAL_DEG = 0.3, 8.0, 30.0
 CLIMB_FPM, HUB_NM, HUB_CEILING_FT = 500.0, 10.0, 10_000.0
 TRAIL_DEG, LEVEL_FT, GAP_S = 20.0, 1_000.0, 10.0
 EDGE_FT, EDGE_NM, GROUND_EDGE_FT = 300.0, 0.5, 100.0
@@ -63,6 +68,8 @@ PRIORITY_ALT = ["near_boundary", "eligibility", "update_gap", "final", "dep_arr"
 FIXABLE = {"final", "dep_arr", "in_trail", "level_off"}  # geometry a rule could predict
 
 AIRLINE = re.compile(r"^[A-Z]{3}[0-9]")
+# fractional and charter business-jet operators: three-letter codes, but not airlines
+BIZJET = {"EJA", "EJM", "LXJ", "JRE", "XOJ", "VJT", "TWY", "JTL"}
 N_NUMBER = re.compile(r"^N[0-9][0-9A-Z]{0,4}$")
 
 
@@ -120,8 +127,9 @@ def _flat(lat0, lat, lon):
     return np.column_stack([(lon) * NM_PER_DEG * np.cos(np.radians(lat0)), lat * NM_PER_DEG])
 
 
-def on_final(lat, lon, seg):
-    """True where a point is within FINAL_NM of a final piece and FINAL_RANGE_NM of its airport."""
+def on_final(lat, lon, seg, track=None):
+    """True where a point is within FINAL_NM of a final piece and FINAL_RANGE_NM of its airport,
+    and (when `track` is given) heading along it towards the runway within FINAL_DEG."""
     out = np.zeros(len(lat), bool)
     if not len(seg):
         return out
@@ -134,7 +142,12 @@ def on_final(lat, lon, seg):
         u = np.clip(((q - a) * ab).sum(-1) / np.maximum((ab * ab).sum(-1), 1e-12), 0, 1)
         d = np.hypot(*(q - (a + u[..., None] * ab)).transpose(2, 0, 1))
         r = np.hypot(*(q - ap).transpose(2, 0, 1))
-        out[c:c + 2000] = ((d < FINAL_NM) & (r < FINAL_RANGE_NM)).any(axis=1)
+        ok = (d < FINAL_NM) & (r < FINAL_RANGE_NM)
+        if track is not None:
+            course = np.degrees(np.arctan2(ab[:, 0], ab[:, 1])) % 360          # east, north -> bearing
+            off = np.abs((track[c:c + 2000, None] - course[None, :] + 180) % 360 - 180)
+            ok &= off < FINAL_DEG
+        out[c:c + 2000] = ok.any(axis=1)
     return out
 
 
@@ -142,7 +155,7 @@ def ga_or_airline(icao, aircraft: pd.DataFrame):
     a = aircraft.set_index("icao_hex")
     cs = a.callsign.reindex(icao).fillna("").str.strip().str.upper().to_numpy()
     cat = a.category.reindex(icao).fillna("").astype(str).to_numpy()
-    airline = np.array([bool(AIRLINE.match(c)) and not N_NUMBER.match(c) for c in cs])
+    airline = np.array([bool(AIRLINE.match(c)) and not N_NUMBER.match(c) and c[:3] not in BIZJET for c in cs])
     ga = np.array([bool(N_NUMBER.match(c)) for c in cs]) | (~airline & (cat == "A1"))
     return ga, airline
 
@@ -163,7 +176,8 @@ def label(rows: pd.DataFrame, pos, vel, targets, aircraft, routes, airports_csv,
         return np.hypot(dn, de).min(axis=1)
 
     out = pd.DataFrame(index=rows.index)
-    out["final"] = on_final(A.lat.to_numpy(), A.lon.to_numpy(), seg) & on_final(B.lat.to_numpy(), B.lon.to_numpy(), seg)
+    out["final"] = (on_final(A.lat.to_numpy(), A.lon.to_numpy(), seg, A.track.to_numpy())
+                    & on_final(B.lat.to_numpy(), B.lon.to_numpy(), seg, B.track.to_numpy()))
     up = lambda s: s.vrate.to_numpy() > CLIMB_FPM  # noqa: E731
     down = lambda s: s.vrate.to_numpy() < -CLIMB_FPM  # noqa: E731
     near_hub = (hub_nm(A) < HUB_NM) & (hub_nm(B) < HUB_NM) & (A.alt.to_numpy() < HUB_CEILING_FT) & (B.alt.to_numpy() < HUB_CEILING_FT)
