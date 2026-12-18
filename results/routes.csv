@@ -106,7 +106,7 @@ airport,kind,procedure,runway,route_type,transition,segment,seq,fix,fix_kind,lat
 3CK,APPROACH,R08,08,A,NUELG,transition,20,TONIC,terminal waypoint,42.1760306,-88.5491361,1,TF,straight to fix,,,+,2500,,at or above 2500,,44.73
 3CK,APPROACH,R08,08,R,,final,10,TONIC,terminal waypoint,42.1760306,-88.5491361,1,IF,start at fix,,,+,2500,,at or above 2500,,44.73
 3CK,APPROACH,R08,08,R,,final,20,CRYSL,terminal waypoint,42.1910694,-88.4391778,1,TF,straight to fix,,,+,2500,,at or above 2500,,40.69
-3CK,APPROACH,R08,08,R,,final,21,ZINUG,terminal waypoint,42.2004694,-88.3699139,1,TF,straight to fix,,,V,1500,1500,at or above (step-down) 1500,,38.26
+3CK,APPROACH,R08,08,R,,final,21,ZINUG,terminal waypoint,42.2004694,-88.3699139,1,TF,straight to fix,,,V,1500,1500,"at or above 1500 (step-down, on the descent path 1500)",,38.26
 3CK,APPROACH,R08,08,R,,final,30,RW08,runway,42.2059194,-88.3295917,1,TF,straight to fix,,,,918,,at 918,,36.89
 3CK,APPROACH,R08,08,R,,missed,40,,,,,0,CA,course to altitude,,81.6,+,1287,,at or above 1287,,
 3CK,APPROACH,R08,08,R,,missed,50,EHUHY,terminal waypoint,42.2371278,-88.0967278,1,DF,direct to fix,,,+,2500,,at or above 2500,,29.97
@@ -185,7 +185,7 @@ C09,APPROACH,R18,18,A,PLANO,transition,10,PLANO,waypoint,41.6125194,-88.6147556,
 C09,APPROACH,R18,18,A,PLANO,transition,20,HAMKO,terminal waypoint,41.5978778,-88.422775,1,TF,straight to fix,,,+,2300,,at or above 2300,,39.31
 C09,APPROACH,R18,18,R,,final,10,HAMKO,terminal waypoint,41.5978778,-88.422775,1,IF,start at fix,,,+,2300,,at or above 2300,,39.31
 C09,APPROACH,R18,18,R,,final,20,BEMSE,terminal waypoint,41.51985,-88.4209111,1,TF,straight to fix,,,+,2300,,at or above 2300,,41.48
-C09,APPROACH,R18,18,R,,final,21,PIDGE,terminal waypoint,41.4606333,-88.4195194,1,TF,straight to fix,,,V,1160,1169,at or above (step-down) 1160,,43.39
+C09,APPROACH,R18,18,R,,final,21,PIDGE,terminal waypoint,41.4606333,-88.4195194,1,TF,straight to fix,,,V,1160,1169,"at or above 1160 (step-down, on the descent path 1169)",,43.39
 C09,APPROACH,R18,18,R,,final,30,RW18,runway,41.4322917,-88.4188472,1,TF,straight to fix,,,,628,,at 628,,44.38
 C09,APPROACH,R18,18,R,,missed,40,,,,,0,CA,course to altitude,,182.0,+,960,,at or above 960,,
 C09,APPROACH,R18,18,R,,missed,50,DIBBL,terminal waypoint,41.2503,-88.4145528,1,DF,direct to fix,,,+,2200,,at or above 2200,,51.61
@@ -208,7 +208,7 @@ C20,APPROACH,R13,13,A,TOYED,transition,10,TOYED,terminal waypoint,41.9877111,-86
 C20,APPROACH,R13,13,A,TOYED,transition,20,STNGG,terminal waypoint,42.0664167,-86.546475,1,TF,straight to fix,,52.3,+,3000,,at or above 3000,,49.66
 C20,APPROACH,R13,13,R,,final,10,STNGG,terminal waypoint,42.0664167,-86.546475,1,IF,start at fix,,,+,3000,,at or above 3000,,49.66
 C20,APPROACH,R13,13,R,,final,20,ALLII,terminal waypoint,42.011625,-86.4621861,1,TF,straight to fix,,134.1,+,2400,,at or above 2400,,52.75
-C20,APPROACH,R13,13,R,,final,21,SLOGS,terminal waypoint,41.984075,-86.4198944,1,TF,straight to fix,,134.1,V,1600,1600,at or above (step-down) 1600,,54.42
+C20,APPROACH,R13,13,R,,final,21,SLOGS,terminal waypoint,41.984075,-86.4198944,1,TF,straight to fix,,134.1,V,1600,1600,"at or above 1600 (step-down, on the descent path 1600)",,54.42
 C20,APPROACH,R13,13,R,,final,30,RW13,runway,41.9533639,-86.372825,1,TF,straight to fix,,134.1,,709,,at 709,,56.34
 C20,APPROACH,R13,13,R,,missed,40,,,,,0,CA,course to altitude,,134.1,+,1074,,at or above 1074,,
 C20,APPROACH,R13,13,R,,missed,50,AUSTJ,terminal waypoint,41.834425,-86.1912417,1,DF,direct to fix,,,+,3000,,at or above 3000,,64.38
@@ -218,7 +218,7 @@ C20,APPROACH,R31,31,A,LINGS,transition,10,LINGS,waypoint,41.85295,-85.8851361,1,
 C20,APPROACH,R31,31,A,LINGS,transition,20,AUSTJ,terminal waypoint,41.834425,-86.1912417,1,TF,straight to fix,,268.5,+,3000,,at or above 3000,,64.38
 C20,APPROACH,R31,31,R,,final,10,AUSTJ,terminal waypoint,41.834425,-86.1912417,1,IF,start at fix,,,+,3000,,at or above 3000,,64.38
 C20,APPROACH,R31,31,R,,final,20,ADDDY,terminal waypoint,41.8894194,-86.2750611,1,TF,straight to fix,,314.3,+,2400,,at or above 2400,,60.56
-C20,APPROACH,R31,31,R,,final,21,HITOM,terminal waypoint,41.9171583,-86.3174306,1,TF,straight to fix,,314.2,V,1600,1600,at or above (step-down) 1600,,58.7
+C20,APPROACH,R31,31,R,,final,21,HITOM,terminal waypoint,41.9171583,-86.3174306,1,TF,straight to fix,,314.2,V,1600,1600,"at or above 1600 (step-down, on the descent path 1600)",,58.7
 C20,APPROACH,R31,31,R,,final,30,RW31,runway,41.9479111,-86.3644722,1,TF,straight to fix,,314.2,,705,,at 705,,56.69
 C20,APPROACH,R31,31,R,,missed,40,,,,,0,CA,course to altitude,,314.2,+,1074,,at or above 1074,,
 C20,APPROACH,R31,31,R,,missed,50,STNGG,terminal waypoint,42.0664167,-86.546475,1,DF,direct to fix,,,+,3000,,at or above 3000,,49.66
@@ -231,7 +231,7 @@ C56,APPROACH,R09,09,A,OCEDO,transition,10,OCEDO,waypoint,41.2928222,-87.9501861,
 C56,APPROACH,R09,09,A,OCEDO,transition,20,HOSIX,terminal waypoint,41.3761833,-87.9248528,1,TF,straight to fix,,,+,2300,,at or above 2300,,32.92
 C56,APPROACH,R09,09,R,,final,10,HOSIX,terminal waypoint,41.3761833,-87.9248528,1,IF,start at fix,,,+,2300,,at or above 2300,,32.92
 C56,APPROACH,R09,09,R,,final,20,AGREE,terminal waypoint,41.3769306,-87.7897667,1,TF,straight to fix,,,+,2300,,at or above 2300,,30.93
-C56,APPROACH,R09,09,R,,final,21,SEFOB,terminal waypoint,41.3771472,-87.7442056,1,TF,straight to fix,,,V,1620,1637,at or above (step-down) 1620,,30.51
+C56,APPROACH,R09,09,R,,final,21,SEFOB,terminal waypoint,41.3771472,-87.7442056,1,TF,straight to fix,,,V,1620,1637,"at or above 1620 (step-down, on the descent path 1637)",,30.51
 C56,APPROACH,R09,09,R,,final,30,RW09,runway,41.3773861,-87.6888556,1,TF,straight to fix,,,,830,,at 830,,30.18
 C56,APPROACH,R09,09,R,,missed,40,,,,,0,CA,course to altitude,,92.6,+,1190,,at or above 1190,,
 C56,APPROACH,R09,09,R,,missed,50,EON,VOR/DME,41.2696333,-87.7910528,1,DF,direct to fix,R,,+,2600,,at or above 2600,,37.24
@@ -263,8 +263,8 @@ C81,APPROACH,RNV-B,,R,,final,30,DUMRE,terminal waypoint,42.3262194,-88.0786556,1
 C81,APPROACH,RNV-B,,R,,missed,40,,,,,0,CA,course to altitude,,117.6,+,2000,,at or above 2000,,
 C81,APPROACH,RNV-B,,R,,missed,50,EDAKE,terminal waypoint,42.3909028,-88.2612139,1,DF,direct to fix,L,,+,2500,,at or above 2500,,41.69
 C81,APPROACH,RNV-B,,R,,missed,60,EDAKE,terminal waypoint,42.3909028,-88.2612139,1,HM,hold until told,R,117.5,+,2500,,at or above 2500,,41.69
-KARR,APPROACH,I09,09,I,,final,10,TOBBY,terminal waypoint,41.7668028,-88.7552028,1,IF,start at fix,,,J,2700,2700,at or above (glideslope intercept) 2700,,50.8
-KARR,APPROACH,I09,09,I,,final,20,WOLFF,terminal waypoint,41.7685417,-88.6215889,1,CF,course to fix,,90.0,H,2700,2700,at or above (glideslope) 2700,,44.86
+KARR,APPROACH,I09,09,I,,final,10,TOBBY,terminal waypoint,41.7668028,-88.7552028,1,IF,start at fix,,,J,2700,2700,at or above 2700 (glide slope intercept 2700),,50.8
+KARR,APPROACH,I09,09,I,,final,20,WOLFF,terminal waypoint,41.7685417,-88.6215889,1,CF,course to fix,,90.0,H,2700,2700,at or above 2700 (glide slope 2700),,44.86
 KARR,APPROACH,I09,09,I,,final,30,RW09,runway,41.7701528,-88.4853639,1,CF,course to fix,,90.0,,752,,at 752,,38.82
 KARR,APPROACH,I09,09,I,,missed,40,,,,,0,CA,course to altitude,,90.1,+,1200,,at or above 1200,,
 KARR,APPROACH,I09,09,I,,missed,50,,,,,0,VI,heading to intercept,,90.0,,,,,,
@@ -318,7 +318,7 @@ KARR,APPROACH,R27,27,A,JOT,transition,20,CIMKO,terminal waypoint,41.6563417,-88.
 KARR,APPROACH,R27,27,A,JOT,transition,30,HOGIE,terminal waypoint,41.7730556,-88.19735,1,TF,straight to fix,,,+,2500,,at or above 2500,,26.16
 KARR,APPROACH,R27,27,R,,final,10,HOGIE,terminal waypoint,41.7730556,-88.19735,1,IF,start at fix,,,+,2500,,at or above 2500,,26.16
 KARR,APPROACH,R27,27,R,,final,20,KAREY,terminal waypoint,41.7715722,-88.3532583,1,TF,straight to fix,,,+,2300,,at or above 2300,,32.99
-KARR,APPROACH,R27,27,R,,final,21,NECLY,terminal waypoint,41.7708083,-88.4259,1,TF,straight to fix,,,V,1260,1261,at or above (step-down) 1260,,36.2
+KARR,APPROACH,R27,27,R,,final,21,NECLY,terminal waypoint,41.7708083,-88.4259,1,TF,straight to fix,,,V,1260,1261,"at or above 1260 (step-down, on the descent path 1261)",,36.2
 KARR,APPROACH,R27,27,R,,final,30,RW27,runway,41.7704194,-88.4615333,1,TF,straight to fix,,,,752,,at 752,,37.77
 KARR,APPROACH,R27,27,R,,missed,40,,,,,0,CA,course to altitude,,270.2,+,907,,at or above 907,,
 KARR,APPROACH,R27,27,R,,missed,50,TOBBY,terminal waypoint,41.7668028,-88.7552028,1,DF,direct to fix,,,+,2700,,at or above 2700,,50.8
@@ -477,8 +477,8 @@ KARR,SID,OBENE3,,6,SMIDD,transition,10,OBENE,waypoint,41.8501139,-89.7201583,1,I
 KARR,SID,OBENE3,,6,SMIDD,transition,20,MONNY,waypoint,42.0789472,-91.2810556,1,TF,straight to fix,,,,,,,,163.4
 KARR,SID,OBENE3,,6,SMIDD,transition,30,SMIDD,waypoint,42.7508361,-92.621125,1,TF,straight to fix,,,,,,,,227.68
 KBEH,APPROACH,I28,28,A,WOVKA,transition,10,WOVKA,terminal waypoint,42.1262333,-86.1877278,1,HF,"hold, one circuit",R,274.5,+,3000,,at or above 3000,,66.04
-KBEH,APPROACH,I28,28,I,,final,10,WOVKA,terminal waypoint,42.1262333,-86.1877278,1,IF,start at fix,,,J,3000,2200,at or above (glideslope intercept) 3000,,66.04
-KBEH,APPROACH,I28,28,I,,final,20,MALLY,terminal waypoint,42.1271083,-86.3057639,1,CF,course to fix,,274.0,H,2200,2200,at or above (glideslope) 2200,,60.94
+KBEH,APPROACH,I28,28,I,,final,10,WOVKA,terminal waypoint,42.1262333,-86.1877278,1,IF,start at fix,,,J,3000,2200,at or above 3000 (glide slope intercept 2200),,66.04
+KBEH,APPROACH,I28,28,I,,final,20,MALLY,terminal waypoint,42.1271083,-86.3057639,1,CF,course to fix,,274.0,H,2200,2200,at or above 2200 (glide slope 2200),,60.94
 KBEH,APPROACH,I28,28,I,,final,30,RW28,runway,42.1277917,-86.4116972,1,CF,course to fix,,274.0,,694,,at 694,,56.38
 KBEH,APPROACH,I28,28,I,,missed,40,,,,,0,CA,course to altitude,,274.5,+,1300,,at or above 1300,,
 KBEH,APPROACH,I28,28,I,,missed,50,WOVKA,terminal waypoint,42.1262333,-86.1877278,1,DF,direct to fix,R,,+,3000,,at or above 3000,,66.04
@@ -508,7 +508,7 @@ KBEH,APPROACH,R28,28,A,WIPEP,transition,10,WIPEP,terminal waypoint,42.2053667,-8
 KBEH,APPROACH,R28,28,A,WIPEP,transition,20,GIDPE,terminal waypoint,42.1260111,-86.1597444,1,TF,straight to fix,,244.1,+,2500,,at or above 2500,,67.26
 KBEH,APPROACH,R28,28,R,,final,10,GIDPE,terminal waypoint,42.1260111,-86.1597444,1,IF,start at fix,,,+,2500,,at or above 2500,,67.26
 KBEH,APPROACH,R28,28,R,,final,20,MALLY,terminal waypoint,42.1271083,-86.3057639,1,TF,straight to fix,,274.6,+,2200,,at or above 2200,,60.94
-KBEH,APPROACH,R28,28,R,,final,21,WESUG,terminal waypoint,42.1275583,-86.3736222,1,TF,straight to fix,,274.5,V,1220,1235,at or above (step-down) 1220,,58.01
+KBEH,APPROACH,R28,28,R,,final,21,WESUG,terminal waypoint,42.1275583,-86.3736222,1,TF,straight to fix,,274.5,V,1220,1235,"at or above 1220 (step-down, on the descent path 1235)",,58.01
 KBEH,APPROACH,R28,28,R,,final,30,RW28,runway,42.1277917,-86.4116972,1,TF,straight to fix,,274.5,,694,,at 694,,56.38
 KBEH,APPROACH,R28,28,R,,missed,40,,,,,0,CA,course to altitude,,274.5,+,849,,at or above 849,,
 KBEH,APPROACH,R28,28,R,,missed,50,ZUYDU,terminal waypoint,42.1291472,-86.6936528,1,DF,direct to fix,,,+,2500,,at or above 2500,,44.4
@@ -580,8 +580,8 @@ KBUU,STAR,GOPAC3,,4,OGECA,transition,80,GOPAC,waypoint,42.8167389,-88.4158528,1,
 KBUU,STAR,GOPAC3,,5,ALL,route,10,GOPAC,waypoint,42.8167389,-88.4158528,1,IF,start at fix,,,,,,,,66.28
 KBUU,STAR,GOPAC3,,5,ALL,route,20,TAAIL,waypoint,42.8512167,-88.2798278,1,TF,straight to fix,,,,,,,,65.15
 KBUU,STAR,GOPAC3,,5,ALL,route,30,TAAIL,waypoint,42.8512167,-88.2798278,0,FM,"from fix, expect vectors",,75.0,,,,,,65.15
-KDKB,APPROACH,I02,02,I,,final,10,TUGBY,terminal waypoint,41.7468889,-88.7922389,1,IF,start at fix,,,J,2700,2700,at or above (glideslope intercept) 2700,,52.61
-KDKB,APPROACH,I02,02,I,,final,20,JINYO,terminal waypoint,41.8433778,-88.7466833,1,CF,course to fix,,22.0,H,2700,2700,at or above (glideslope) 2700,,49.99
+KDKB,APPROACH,I02,02,I,,final,10,TUGBY,terminal waypoint,41.7468889,-88.7922389,1,IF,start at fix,,,J,2700,2700,at or above 2700 (glide slope intercept 2700),,52.61
+KDKB,APPROACH,I02,02,I,,final,20,JINYO,terminal waypoint,41.8433778,-88.7466833,1,CF,course to fix,,22.0,H,2700,2700,at or above 2700 (glide slope 2700),,49.99
 KDKB,APPROACH,I02,02,I,,final,30,RW02,runway,41.9276333,-88.7067861,1,CF,course to fix,,22.0,,968,,at 968,,48.22
 KDKB,APPROACH,I02,02,I,,missed,40,,,,,0,VI,heading to intercept,,22.0,,,,,,
 KDKB,APPROACH,I02,02,I,,missed,50,YEARN,terminal waypoint,42.0755361,-88.5574583,1,CF,course to fix,,74.3,+,3000,,at or above 3000,,43.07
@@ -603,7 +603,7 @@ KDKB,APPROACH,R02,02,A,SWETT,transition,20,JITUV,terminal waypoint,41.7190917,-8
 KDKB,APPROACH,R02,02,A,SWETT,transition,30,TUGBY,terminal waypoint,41.7468889,-88.7922389,1,TF,straight to fix,,,+,2700,,at or above 2700,,52.61
 KDKB,APPROACH,R02,02,R,,final,10,TUGBY,terminal waypoint,41.7468889,-88.7922389,1,IF,start at fix,,,+,2700,,at or above 2700,,52.61
 KDKB,APPROACH,R02,02,R,,final,20,JINYO,terminal waypoint,41.8433778,-88.7466833,1,TF,straight to fix,,,+,2700,,at or above 2700,,49.99
-KDKB,APPROACH,R02,02,R,,final,21,VIYUD,terminal waypoint,41.8867667,-88.7261528,1,TF,straight to fix,,,V,1800,1802,at or above (step-down) 1800,,49.01
+KDKB,APPROACH,R02,02,R,,final,21,VIYUD,terminal waypoint,41.8867667,-88.7261528,1,TF,straight to fix,,,V,1800,1802,"at or above 1800 (step-down, on the descent path 1802)",,49.01
 KDKB,APPROACH,R02,02,R,,final,30,RW02,runway,41.9276333,-88.7067861,1,TF,straight to fix,,,,968,,at 968,,48.22
 KDKB,APPROACH,R02,02,R,,missed,40,,,,,0,CA,course to altitude,,21.5,+,1207,,at or above 1207,,
 KDKB,APPROACH,R02,02,R,,missed,50,JUDVI,terminal waypoint,42.0213528,-88.6622639,1,DF,direct to fix,,,,,,,,46.9
@@ -629,7 +629,7 @@ KDKB,APPROACH,R20,20,A,SWETT,transition,20,RUYOB,terminal waypoint,42.0907,-88.5
 KDKB,APPROACH,R20,20,A,SWETT,transition,30,POYIV,terminal waypoint,42.1186583,-88.6158917,1,TF,straight to fix,,,+,3000,,at or above 3000,,46.31
 KDKB,APPROACH,R20,20,R,,final,10,POYIV,terminal waypoint,42.1186583,-88.6158917,1,IF,start at fix,,,+,3000,,at or above 3000,,46.31
 KDKB,APPROACH,R20,20,R,,final,20,JUDVI,terminal waypoint,42.0213528,-88.6622639,1,TF,straight to fix,,,+,2500,,at or above 2500,,46.9
-KDKB,APPROACH,R20,20,R,,final,21,OCIRU,terminal waypoint,41.9772389,-88.6832389,1,TF,straight to fix,,,V,1580,1590,at or above (step-down) 1580,,47.43
+KDKB,APPROACH,R20,20,R,,final,21,OCIRU,terminal waypoint,41.9772389,-88.6832389,1,TF,straight to fix,,,V,1580,1590,"at or above 1580 (step-down, on the descent path 1590)",,47.43
 KDKB,APPROACH,R20,20,R,,final,30,RW20,runway,41.9458083,-88.6981639,1,TF,straight to fix,,,,949,,at 949,,47.91
 KDKB,APPROACH,R20,20,R,,missed,40,,,,,0,CA,course to altitude,,201.5,+,1155,,at or above 1155,,
 KDKB,APPROACH,R20,20,R,,missed,50,TUGBY,terminal waypoint,41.7468889,-88.7922389,1,DF,direct to fix,,,+,2700,,at or above 2700,,52.61
@@ -649,8 +649,8 @@ KDKB,APPROACH,R27,27,R,,missed,60,SIMMN,terminal waypoint,41.9806861,-88.8784444
 KDKB,APPROACH,R27,27,R,,missed,70,SIMMN,terminal waypoint,41.9806861,-88.8784444,1,HM,hold until told,R,304.7,+,3000,,at or above 3000,,56.11
 KDPA,APPROACH,I02L,02L,A,JOT,transition,10,JOT,VOR/DME,41.5464194,-88.3184111,0,FC,"from fix, course for a distance",,359.1,+,3000,,at or above 3000,,36.73
 KDPA,APPROACH,I02L,02L,A,JOT,transition,20,BOMER,terminal waypoint,41.7116861,-88.3142611,1,CF,course to fix,,359.1,+,3000,,at or above 3000,,32.23
-KDPA,APPROACH,I02L,02L,I,,final,10,BOMER,terminal waypoint,41.7116861,-88.3142611,1,IF,start at fix,,,J,3000,2500,at or above (glideslope intercept) 3000,,32.23
-KDPA,APPROACH,I02L,02L,I,,final,20,SPNCE,terminal waypoint,41.8103833,-88.2814444,1,CF,course to fix,,15.0,H,2500,2472,at or above (glideslope) 2500,,29.43
+KDPA,APPROACH,I02L,02L,I,,final,10,BOMER,terminal waypoint,41.7116861,-88.3142611,1,IF,start at fix,,,J,3000,2500,at or above 3000 (glide slope intercept 2500),,32.23
+KDPA,APPROACH,I02L,02L,I,,final,20,SPNCE,terminal waypoint,41.8103833,-88.2814444,1,CF,course to fix,,15.0,H,2500,2472,at or above 2500 (glide slope 2472),,29.43
 KDPA,APPROACH,I02L,02L,I,,final,30,RW02L,runway,41.8940306,-88.2535472,1,CF,course to fix,,15.0,,801,,at 801,,27.9
 KDPA,APPROACH,I02L,02L,I,,missed,40,,,,,0,CA,course to altitude,,15.0,+,1200,,at or above 1200,,
 KDPA,APPROACH,I02L,02L,I,,missed,50,DPA,VOR/DME,41.8903722,-88.3501778,1,DF,direct to fix,L,,+,3000,,at or above 3000,,32.21
@@ -694,7 +694,7 @@ KDPA,APPROACH,R10,10,A,NUELG,transition,10,NUELG,waypoint,41.9849722,-88.655975,
 KDPA,APPROACH,R10,10,A,NUELG,transition,20,NUMIZ,terminal waypoint,41.9334056,-88.51565,1,TF,straight to fix,,,+,2600,,at or above 2600,,39.72
 KDPA,APPROACH,R10,10,R,,final,10,NUMIZ,terminal waypoint,41.9334056,-88.51565,1,IF,start at fix,,,+,2600,,at or above 2600,,39.72
 KDPA,APPROACH,R10,10,R,,final,20,HOSAV,terminal waypoint,41.9231111,-88.3818333,1,TF,straight to fix,,,+,2600,,at or above 2600,,33.72
-KDPA,APPROACH,R10,10,R,,final,21,KOHYO,terminal waypoint,41.9167861,-88.3006694,1,TF,straight to fix,,,V,1400,1412,at or above (step-down) 1400,,30.07
+KDPA,APPROACH,R10,10,R,,final,21,KOHYO,terminal waypoint,41.9167861,-88.3006694,1,TF,straight to fix,,,V,1400,1412,"at or above 1400 (step-down, on the descent path 1412)",,30.07
 KDPA,APPROACH,R10,10,R,,final,30,RW10,runway,41.9134778,-88.2584861,1,TF,straight to fix,,,,804,,at 804,,28.18
 KDPA,APPROACH,R10,10,R,,missed,40,,,,,0,CA,course to altitude,,96.9,+,956,,at or above 956,,
 KDPA,APPROACH,R10,10,R,,missed,50,PEPRE,terminal waypoint,41.9022778,-88.1171528,1,DF,direct to fix,,,,,,,,21.83
@@ -710,7 +710,7 @@ KDPA,APPROACH,R20L,20L,A,NUELG,transition,20,JOLON,terminal waypoint,42.0971806,
 KDPA,APPROACH,R20L,20L,A,NUELG,transition,30,JOLON,terminal waypoint,42.0971806,-88.1816444,1,HF,"hold, one circuit",R,195.1,+,3000,,at or above 3000,,27.92
 KDPA,APPROACH,R20L,20L,R,,final,10,JOLON,terminal waypoint,42.0971806,-88.1816444,1,IF,start at fix,,,+,3000,,at or above 3000,,27.92
 KDPA,APPROACH,R20L,20L,R,,final,20,ZOGUB,terminal waypoint,41.9969194,-88.2152833,1,TF,straight to fix,,,+,2500,,at or above 2500,,27.1
-KDPA,APPROACH,R20L,20L,R,,final,21,PECBI,terminal waypoint,41.9412472,-88.2339167,1,TF,straight to fix,,,V,1400,1404,at or above (step-down) 1400,,27.26
+KDPA,APPROACH,R20L,20L,R,,final,21,PECBI,terminal waypoint,41.9412472,-88.2339167,1,TF,straight to fix,,,V,1400,1404,"at or above 1400 (step-down, on the descent path 1404)",,27.26
 KDPA,APPROACH,R20L,20L,R,,final,30,RW20L,runway,41.9105278,-88.2441833,1,TF,straight to fix,,,,799,,at 799,,27.53
 KDPA,APPROACH,R20L,20L,R,,missed,40,,,,,0,CA,course to altitude,,195.0,+,1159,,at or above 1159,,
 KDPA,APPROACH,R20L,20L,R,,missed,50,GIDVE,terminal waypoint,41.6947472,-88.3160306,1,DF,direct to fix,,,,,,,,32.63
@@ -723,7 +723,7 @@ KDPA,APPROACH,R20R,20R,A,SMLLY,transition,10,SMLLY,terminal waypoint,42.1292722,
 KDPA,APPROACH,R20R,20R,A,SMLLY,transition,20,DUKBE,terminal waypoint,42.1010167,-88.1841639,1,TF,straight to fix,,,+,3000,,at or above 3000,,28.13
 KDPA,APPROACH,R20R,20R,R,,final,10,DUKBE,terminal waypoint,42.1010167,-88.1841639,1,IF,start at fix,,,+,3000,,at or above 3000,,28.13
 KDPA,APPROACH,R20R,20R,R,,final,20,FRTZZ,terminal waypoint,42.0007694,-88.2178333,1,TF,straight to fix,,,+,2500,,at or above 2500,,27.28
-KDPA,APPROACH,R20R,20R,R,,final,21,SUCOP,terminal waypoint,41.9428639,-88.2372222,1,TF,straight to fix,,,V,1360,1360,at or above (step-down) 1360,,27.42
+KDPA,APPROACH,R20R,20R,R,,final,21,SUCOP,terminal waypoint,41.9428639,-88.2372222,1,TF,straight to fix,,,V,1360,1360,"at or above 1360 (step-down, on the descent path 1360)",,27.42
 KDPA,APPROACH,R20R,20R,R,,final,30,RW20R,runway,41.9141889,-88.2468111,1,TF,straight to fix,,,,796,,at 796,,27.66
 KDPA,APPROACH,R20R,20R,R,,missed,40,,,,,0,CA,course to altitude,,195.0,+,1043,,at or above 1043,,
 KDPA,APPROACH,R20R,20R,R,,missed,50,FABUG,terminal waypoint,41.8171167,-88.2792139,1,DF,direct to fix,,,,,,,,29.28
@@ -881,8 +881,8 @@ KENW,APPROACH,I07L,07L,A,TALOR,transition,20,DIKHU,terminal waypoint,42.5118194,
 KENW,APPROACH,I07L,07L,A,TALOR,transition,30,DIKHU,terminal waypoint,42.5118194,-88.1636333,1,HF,"hold, one circuit",R,67.8,+,3000,,at or above 3000,,44.85
 KENW,APPROACH,I07L,07L,A,VEENA,transition,10,VEENA,waypoint,42.7048778,-88.3038694,1,IF,start at fix,,,,,,,,57.97
 KENW,APPROACH,I07L,07L,A,VEENA,transition,20,DIKHU,terminal waypoint,42.5118194,-88.1636333,1,TF,straight to fix,,,+,3000,,at or above 3000,,44.85
-KENW,APPROACH,I07L,07L,I,,final,10,DIKHU,terminal waypoint,42.5118194,-88.1636333,1,IF,start at fix,,,J,3000,2400,at or above (glideslope intercept) 3000,,44.85
-KENW,APPROACH,I07L,07L,I,,final,20,AHYOB,terminal waypoint,42.5558583,-88.0434722,1,CF,course to fix,,68.0,H,2400,2400,at or above (glideslope) 2400,,44.66
+KENW,APPROACH,I07L,07L,I,,final,10,DIKHU,terminal waypoint,42.5118194,-88.1636333,1,IF,start at fix,,,J,3000,2400,at or above 3000 (glide slope intercept 2400),,44.85
+KENW,APPROACH,I07L,07L,I,,final,20,AHYOB,terminal waypoint,42.5558583,-88.0434722,1,CF,course to fix,,68.0,H,2400,2400,at or above 2400 (glide slope 2400),,44.66
 KENW,APPROACH,I07L,07L,I,,final,30,RW07L,runway,42.593,-87.9417167,1,CF,course to fix,,68.0,,798,,at 798,,45.11
 KENW,APPROACH,I07L,07L,I,,missed,40,,,,,0,CA,course to altitude,,67.8,+,2500,,at or above 2500,,
 KENW,APPROACH,I07L,07L,I,,missed,50,DIKHU,terminal waypoint,42.5118194,-88.1636333,1,DF,direct to fix,L,,+,3000,,at or above 3000,,44.85
@@ -909,7 +909,7 @@ KENW,APPROACH,R07L,07L,A,VEENA,transition,10,VEENA,waypoint,42.7048778,-88.30386
 KENW,APPROACH,R07L,07L,A,VEENA,transition,20,DIKHU,terminal waypoint,42.5118194,-88.1636333,1,TF,straight to fix,,,+,3000,,at or above 3000,,44.85
 KENW,APPROACH,R07L,07L,R,,final,10,DIKHU,terminal waypoint,42.5118194,-88.1636333,1,IF,start at fix,,,+,3000,,at or above 3000,,44.85
 KENW,APPROACH,R07L,07L,R,,final,20,AHYOB,terminal waypoint,42.5558583,-88.0434722,1,TF,straight to fix,,,+,2400,,at or above 2400,,44.66
-KENW,APPROACH,R07L,07L,R,,final,21,TABTE,terminal waypoint,42.5818306,-87.9723556,1,TF,straight to fix,,,V,1280,1280,at or above (step-down) 1280,,44.91
+KENW,APPROACH,R07L,07L,R,,final,21,TABTE,terminal waypoint,42.5818306,-87.9723556,1,TF,straight to fix,,,V,1280,1280,"at or above 1280 (step-down, on the descent path 1280)",,44.91
 KENW,APPROACH,R07L,07L,R,,final,30,RW07L,runway,42.593,-87.9417167,1,TF,straight to fix,,,,798,,at 798,,45.11
 KENW,APPROACH,R07L,07L,R,,missed,40,,,,,0,CA,course to altitude,,65.7,+,2500,,at or above 2500,,
 KENW,APPROACH,R07L,07L,R,,missed,50,DIKHU,terminal waypoint,42.5118194,-88.1636333,1,DF,direct to fix,L,,+,3000,,at or above 3000,,44.85
@@ -931,7 +931,7 @@ KENW,APPROACH,R25R,25R,A,TALOR,transition,10,TALOR,waypoint,42.5906,-87.6225972,
 KENW,APPROACH,R25R,25R,A,TALOR,transition,20,GAVSE,terminal waypoint,42.6813444,-87.6982278,1,TF,straight to fix,,,+,3000,,at or above 3000,,48.32
 KENW,APPROACH,R25R,25R,R,,final,10,GAVSE,terminal waypoint,42.6813444,-87.6982278,1,IF,start at fix,,,+,3000,,at or above 3000,,48.32
 KENW,APPROACH,R25R,25R,R,,final,20,BOCIJ,terminal waypoint,42.6390972,-87.8149222,1,TF,straight to fix,,,+,2400,,at or above 2400,,46.43
-KENW,APPROACH,R25R,25R,R,,final,21,TALGE,terminal waypoint,42.6118333,-87.8899861,1,TF,straight to fix,,,V,1220,1220,at or above (step-down) 1220,,45.55
+KENW,APPROACH,R25R,25R,R,,final,21,TALGE,terminal waypoint,42.6118333,-87.8899861,1,TF,straight to fix,,,V,1220,1220,"at or above 1220 (step-down, on the descent path 1220)",,45.55
 KENW,APPROACH,R25R,25R,R,,final,30,RW25R,runway,42.6010083,-87.9197333,1,TF,straight to fix,,,,752,,at 752,,45.28
 KENW,APPROACH,R25R,25R,R,,missed,40,,,,,0,CA,course to altitude,,245.8,+,923,,at or above 923,,
 KENW,APPROACH,R25R,25R,R,,missed,50,AHYOB,terminal waypoint,42.5558583,-88.0434722,1,DF,direct to fix,,,,,,,,44.66
@@ -946,7 +946,7 @@ KENW,APPROACH,R33,33,A,WARPI,transition,10,WARPI,terminal waypoint,42.24485,-87.
 KENW,APPROACH,R33,33,A,WARPI,transition,20,INSAW,terminal waypoint,42.4414139,-87.7718139,1,TF,straight to fix,,,+,3000,,at or above 3000,,34.41
 KENW,APPROACH,R33,33,R,,final,10,INSAW,terminal waypoint,42.4414139,-87.7718139,1,IF,start at fix,,,+,3000,,at or above 3000,,34.41
 KENW,APPROACH,R33,33,R,,final,20,KOKNE,terminal waypoint,42.5236556,-87.8530944,1,TF,straight to fix,,,+,2400,,at or above 2400,,40.01
-KENW,APPROACH,R33,33,R,,final,21,APPLR,terminal waypoint,42.5625,-87.891575,1,TF,straight to fix,,,V,1440,1462,at or above (step-down) 1440,,42.71
+KENW,APPROACH,R33,33,R,,final,21,APPLR,terminal waypoint,42.5625,-87.891575,1,TF,straight to fix,,,V,1440,1462,"at or above 1440 (step-down, on the descent path 1462)",,42.71
 KENW,APPROACH,R33,33,R,,final,30,RW33,runway,42.5920778,-87.9209222,1,TF,straight to fix,,,,757,,at 757,,44.78
 KENW,APPROACH,R33,33,R,,missed,40,,,,,0,CA,course to altitude,,325.8,+,1160,,at or above 1160,,
 KENW,APPROACH,R33,33,R,,missed,50,KENUF,terminal waypoint,42.6700889,-87.9984972,1,DF,direct to fix,,,,,,,,50.29
@@ -1032,8 +1032,8 @@ KGYY,APPROACH,I30,30,A,CGT,transition,20,WASTU,terminal waypoint,41.5720972,-87.
 KGYY,APPROACH,I30,30,A,CGT,transition,30,WASTU,terminal waypoint,41.5720972,-87.325125,0,PI,procedure turn,R,81.2,+,2400,,at or above 2400,,22.89
 KGYY,APPROACH,I30,30,A,HTDOG,transition,10,HTDOG,terminal waypoint,41.3935556,-87.2914444,1,IF,start at fix,,,,4000,,at 4000,,32.82
 KGYY,APPROACH,I30,30,A,HTDOG,transition,20,KIKVE,terminal waypoint,41.5039083,-87.1918167,1,TF,straight to fix,,,+,2400,,at or above 2400,,29.84
-KGYY,APPROACH,I30,30,I,,final,10,KIKVE,terminal waypoint,41.5039083,-87.1918167,1,IF,start at fix,,,J,2400,2000,at or above (glideslope intercept) 2400,,29.84
-KGYY,APPROACH,I30,30,I,,final,20,WASTU,terminal waypoint,41.5720972,-87.325125,1,CF,course to fix,,306.0,H,2000,2000,at or above (glideslope) 2000,,22.89
+KGYY,APPROACH,I30,30,I,,final,10,KIKVE,terminal waypoint,41.5039083,-87.1918167,1,IF,start at fix,,,J,2400,2000,at or above 2400 (glide slope intercept 2000),,29.84
+KGYY,APPROACH,I30,30,I,,final,20,WASTU,terminal waypoint,41.5720972,-87.325125,1,CF,course to fix,,306.0,H,2000,2000,at or above 2000 (glide slope 2000),,22.89
 KGYY,APPROACH,I30,30,I,,final,30,RW30,runway,41.6119389,-87.4032389,1,CF,course to fix,,306.0,,646,,at 646,,18.93
 KGYY,APPROACH,I30,30,I,,missed,40,,,,,0,CA,course to altitude,,306.2,+,1500,,at or above 1500,,
 KGYY,APPROACH,I30,30,I,,missed,50,CGT,VOR/DME,41.5100056,-87.5715472,1,DF,direct to fix,L,,+,2400,,at or above 2400,,22.25
@@ -1057,7 +1057,7 @@ KGYY,APPROACH,R02,02,A,TREYY,transition,10,TREYY,terminal waypoint,41.4549667,-8
 KGYY,APPROACH,R02,02,A,TREYY,transition,20,KILPY,terminal waypoint,41.4073028,-87.5238889,1,TF,straight to fix,,,+,2800,,at or above 2800,,28.66
 KGYY,APPROACH,R02,02,R,,final,10,KILPY,terminal waypoint,41.4073028,-87.5238889,1,IF,start at fix,,,+,2800,,at or above 2800,,28.66
 KGYY,APPROACH,R02,02,R,,final,20,CORPI,terminal waypoint,41.5316694,-87.4599806,1,TF,straight to fix,,,+,2300,,at or above 2300,,22.15
-KGYY,APPROACH,R02,02,R,,final,21,DEASH,terminal waypoint,41.5811833,-87.4344639,1,TF,straight to fix,,,V,1280,1286,at or above (step-down) 1280,,19.86
+KGYY,APPROACH,R02,02,R,,final,21,DEASH,terminal waypoint,41.5811833,-87.4344639,1,TF,straight to fix,,,V,1280,1286,"at or above 1280 (step-down, on the descent path 1286)",,19.86
 KGYY,APPROACH,R02,02,R,,final,30,RW02,runway,41.6122833,-87.4184167,1,TF,straight to fix,,,,649,,at 649,,18.56
 KGYY,APPROACH,R02,02,R,,missed,40,,,,,0,CA,course to altitude,,23.2,+,2000,,at or above 2000,,
 KGYY,APPROACH,R02,02,R,,missed,50,KILPY,terminal waypoint,41.4073028,-87.5238889,1,DF,direct to fix,R,,+,2800,,at or above 2800,,28.66
@@ -1070,7 +1070,7 @@ KGYY,APPROACH,R12-Y,12,A,ZANIN,transition,10,ZANIN,terminal waypoint,41.8429028,
 KGYY,APPROACH,R12-Y,12,A,ZANIN,transition,20,EVEPY,terminal waypoint,41.7323583,-87.6406083,1,TF,straight to fix,,,+,2200,,at or above 2200,,8.76
 KGYY,APPROACH,R12-Y,12,R,,final,10,EVEPY,terminal waypoint,41.7323583,-87.6406083,1,IF,start at fix,,,+,2200,,at or above 2200,,8.76
 KGYY,APPROACH,R12-Y,12,R,,final,20,GAGME,terminal waypoint,41.6698389,-87.5171111,1,TF,straight to fix,,,+,2200,,at or above 2200,,13.48
-KGYY,APPROACH,R12-Y,12,R,,final,21,CUSUB,terminal waypoint,41.6463361,-87.4708361,1,TF,straight to fix,,,V,1400,1400,at or above (step-down) 1400,,15.63
+KGYY,APPROACH,R12-Y,12,R,,final,21,CUSUB,terminal waypoint,41.6463361,-87.4708361,1,TF,straight to fix,,,V,1400,1400,"at or above 1400 (step-down, on the descent path 1400)",,15.63
 KGYY,APPROACH,R12-Y,12,R,,final,30,RW12,runway,41.6242056,-87.4273222,1,TF,straight to fix,,,,647,,at 647,,17.74
 KGYY,APPROACH,R12-Y,12,R,,missed,40,,,,,0,CA,course to altitude,,126.1,+,797,,at or above 797,,
 KGYY,APPROACH,R12-Y,12,R,,missed,50,KIKVE,terminal waypoint,41.5039083,-87.1918167,1,DF,direct to fix,,,+,2400,,at or above 2400,,29.84
@@ -1099,7 +1099,7 @@ KGYY,APPROACH,R30-Y,30,A,STYLE,transition,10,STYLE,waypoint,41.7739722,-86.80838
 KGYY,APPROACH,R30-Y,30,A,STYLE,transition,20,KIKVE,terminal waypoint,41.5039083,-87.1918167,1,TF,straight to fix,,,+,2400,,at or above 2400,,29.84
 KGYY,APPROACH,R30-Y,30,R,,final,10,KIKVE,terminal waypoint,41.5039083,-87.1918167,1,IF,start at fix,,,+,2400,,at or above 2400,,29.84
 KGYY,APPROACH,R30-Y,30,R,,final,20,WASTU,terminal waypoint,41.5720972,-87.325125,1,TF,straight to fix,,,+,2000,,at or above 2000,,22.89
-KGYY,APPROACH,R30-Y,30,R,,final,21,HROLD,terminal waypoint,41.5979972,-87.3758806,1,TF,straight to fix,,,V,1120,1120,at or above (step-down) 1120,,20.3
+KGYY,APPROACH,R30-Y,30,R,,final,21,HROLD,terminal waypoint,41.5979972,-87.3758806,1,TF,straight to fix,,,V,1120,1120,"at or above 1120 (step-down, on the descent path 1120)",,20.3
 KGYY,APPROACH,R30-Y,30,R,,final,30,RW30,runway,41.6119389,-87.4032389,1,TF,straight to fix,,,,646,,at 646,,18.93
 KGYY,APPROACH,R30-Y,30,R,,missed,40,,,,,0,CA,course to altitude,,306.2,+,1100,,at or above 1100,,
 KGYY,APPROACH,R30-Y,30,R,,missed,50,KIKVE,terminal waypoint,41.5039083,-87.1918167,1,DF,direct to fix,L,,+,2400,,at or above 2400,,29.84
@@ -1257,7 +1257,7 @@ KIGQ,APPROACH,R09,09,A,JOT,transition,20,UYELO,terminal waypoint,41.5401778,-87.
 KIGQ,APPROACH,R09,09,A,UYELO,transition,10,UYELO,terminal waypoint,41.5401778,-87.7640611,1,HF,"hold, one circuit",R,92.0,+,2400,,at or above 2400,,21.16
 KIGQ,APPROACH,R09,09,R,,final,10,UYELO,terminal waypoint,41.5401778,-87.7640611,1,IF,start at fix,,,+,2400,,at or above 2400,,21.16
 KIGQ,APPROACH,R09,09,R,,final,20,HEFER,terminal waypoint,41.5400944,-87.6508944,1,TF,straight to fix,,,+,2300,,at or above 2300,,20.32
-KIGQ,APPROACH,R09,09,R,,final,21,KOGEC,terminal waypoint,41.5399917,-87.5845083,1,TF,straight to fix,,,V,1320,1332,at or above (step-down) 1320,,20.4
+KIGQ,APPROACH,R09,09,R,,final,21,KOGEC,terminal waypoint,41.5399917,-87.5845083,1,TF,straight to fix,,,V,1320,1332,"at or above 1320 (step-down, on the descent path 1332)",,20.4
 KIGQ,APPROACH,R09,09,R,,final,30,RW09,runway,41.5398972,-87.5379,1,TF,straight to fix,,,,655,,at 655,,20.72
 KIGQ,APPROACH,R09,09,R,,missed,40,,,,,0,CA,course to altitude,,92.1,+,1020,,at or above 1020,,
 KIGQ,APPROACH,R09,09,R,,missed,50,UYELO,terminal waypoint,41.5401778,-87.7640611,1,DF,direct to fix,R,,+,2400,,at or above 2400,,21.16
@@ -1353,8 +1353,8 @@ KIGQ,STAR,PANGG7,,5,ALL,route,50,HALIE,waypoint,41.5160694,-87.158875,1,TF,strai
 KIGQ,STAR,PANGG7,,5,ALL,route,60,JOSSH,waypoint,41.5099528,-87.2249306,1,TF,straight to fix,,,,6000,,at 6000,,28.6
 KIGQ,STAR,PANGG7,,5,ALL,route,70,JOSSH,waypoint,41.5099528,-87.2249306,0,FM,"from fix, expect vectors",,267.0,,,,,,28.6
 KIKK,APPROACH,I04,04,A,SEWAY,transition,10,SEWAY,terminal waypoint,40.850175,-88.0790667,1,HF,"hold, one circuit",R,42.3,+,2500,,at or above 2500,,64.95
-KIKK,APPROACH,I04,04,I,,final,10,SEWAY,terminal waypoint,40.850175,-88.0790667,1,IF,start at fix,,,J,2500,1900,at or above (glideslope intercept) 2500,,64.95
-KIKK,APPROACH,I04,04,I,,final,20,HIRIL,terminal waypoint,41.0154611,-87.9073833,1,CF,course to fix,,42.0,H,1900,1900,at or above (glideslope) 1900,,53.28
+KIKK,APPROACH,I04,04,I,,final,10,SEWAY,terminal waypoint,40.850175,-88.0790667,1,IF,start at fix,,,J,2500,1900,at or above 2500 (glide slope intercept 1900),,64.95
+KIKK,APPROACH,I04,04,I,,final,20,HIRIL,terminal waypoint,41.0154611,-87.9073833,1,CF,course to fix,,42.0,H,1900,1900,at or above 1900 (glide slope 1900),,53.28
 KIKK,APPROACH,I04,04,I,,final,30,RW04,runway,41.0657889,-87.8548806,1,CF,course to fix,,42.0,,675,,at 675,,49.81
 KIKK,APPROACH,I04,04,I,,missed,40,,,,,0,CA,course to altitude,,42.3,+,2300,,at or above 2300,,
 KIKK,APPROACH,I04,04,I,,missed,50,IK,terminal NDB,41.017825,-87.9037694,1,DF,direct to fix,R,,+,2300,,at or above 2300,,53.1
@@ -1370,7 +1370,7 @@ KIKK,APPROACH,L04,04,L,,missed,60,IK,terminal NDB,41.017825,-87.9037694,1,HM,hol
 KIKK,APPROACH,R04,04,A,SEWAY,transition,10,SEWAY,terminal waypoint,40.850175,-88.0790667,1,HF,"hold, one circuit",R,42.2,+,2300,,at or above 2300,,64.95
 KIKK,APPROACH,R04,04,R,,final,10,SEWAY,terminal waypoint,40.850175,-88.0790667,1,IF,start at fix,,,+,2300,,at or above 2300,,64.95
 KIKK,APPROACH,R04,04,R,,final,20,HIRIL,terminal waypoint,41.0154611,-87.9073833,1,TF,straight to fix,,,+,1900,,at or above 1900,,53.28
-KIKK,APPROACH,R04,04,R,,final,21,XIYHI,terminal waypoint,41.0396194,-87.8821944,1,TF,straight to fix,,,V,1300,1312,at or above (step-down) 1300,,51.61
+KIKK,APPROACH,R04,04,R,,final,21,XIYHI,terminal waypoint,41.0396194,-87.8821944,1,TF,straight to fix,,,V,1300,1312,"at or above 1300 (step-down, on the descent path 1312)",,51.61
 KIKK,APPROACH,R04,04,R,,final,30,RW04,runway,41.0657889,-87.8548806,1,TF,straight to fix,,,,675,,at 675,,49.81
 KIKK,APPROACH,R04,04,R,,missed,40,,,,,0,CA,course to altitude,,42.3,+,824,,at or above 824,,
 KIKK,APPROACH,R04,04,R,,missed,50,COYAP,waypoint,41.2241472,-87.6889722,1,DF,direct to fix,,,+,2300,,at or above 2300,,39.35
@@ -1385,7 +1385,7 @@ KIKK,APPROACH,R16,16,A,NEWTT,transition,20,KEGDE,terminal waypoint,41.2518,-87.9
 KIKK,APPROACH,R16,16,A,NEWTT,transition,30,KEGDE,terminal waypoint,41.2518,-87.9261833,1,HF,"hold, one circuit",R,165.0,+,2300,,at or above 2300,,39.89
 KIKK,APPROACH,R16,16,R,,final,10,KEGDE,terminal waypoint,41.2518,-87.9261833,1,IF,start at fix,,,+,2300,,at or above 2300,,39.89
 KIKK,APPROACH,R16,16,R,,final,20,HIMLI,terminal waypoint,41.157175,-87.8831306,1,TF,straight to fix,,,+,2300,,at or above 2300,,44.76
-KIKK,APPROACH,R16,16,R,,final,21,WEKIT,terminal waypoint,41.1138417,-87.8634528,1,TF,straight to fix,,,V,1420,1425,at or above (step-down) 1420,,47.07
+KIKK,APPROACH,R16,16,R,,final,21,WEKIT,terminal waypoint,41.1138417,-87.8634528,1,TF,straight to fix,,,V,1420,1425,"at or above 1420 (step-down, on the descent path 1425)",,47.07
 KIKK,APPROACH,R16,16,R,,final,30,RW16,runway,41.0759833,-87.8462861,1,TF,straight to fix,,,,661,,at 661,,49.13
 KIKK,APPROACH,R16,16,R,,missed,40,,,,,0,CA,course to altitude,,165.1,+,1030,,at or above 1030,,
 KIKK,APPROACH,R16,16,R,,missed,50,JETIB,terminal waypoint,40.8883194,-87.7614639,1,DF,direct to fix,,,+,2300,,at or above 2300,,59.72
@@ -1397,7 +1397,7 @@ KIKK,APPROACH,R22,22,A,LUCIT,transition,10,LUCIT,waypoint,41.2323417,-87.4237222
 KIKK,APPROACH,R22,22,A,LUCIT,transition,20,COYAP,waypoint,41.2241472,-87.6889722,1,TF,straight to fix,,,+,2300,,at or above 2300,,39.35
 KIKK,APPROACH,R22,22,R,,final,10,COYAP,waypoint,41.2241472,-87.6889722,1,IF,start at fix,,,+,2300,,at or above 2300,,39.35
 KIKK,APPROACH,R22,22,R,,final,20,OBGOE,terminal waypoint,41.1457417,-87.7712528,1,TF,straight to fix,,,+,2300,,at or above 2300,,44.43
-KIKK,APPROACH,R22,22,R,,final,21,ESYIJ,terminal waypoint,41.1048278,-87.8140806,1,TF,straight to fix,,,V,1300,1304,at or above (step-down) 1300,,47.16
+KIKK,APPROACH,R22,22,R,,final,21,ESYIJ,terminal waypoint,41.1048278,-87.8140806,1,TF,straight to fix,,,V,1300,1304,"at or above 1300 (step-down, on the descent path 1304)",,47.16
 KIKK,APPROACH,R22,22,R,,final,30,RW22,runway,41.0786667,-87.8414278,1,TF,straight to fix,,,,667,,at 667,,48.93
 KIKK,APPROACH,R22,22,R,,missed,40,,,,,0,CA,course to altitude,,222.4,+,880,,at or above 880,,
 KIKK,APPROACH,R22,22,R,,missed,50,SEWAY,terminal waypoint,40.850175,-88.0790667,1,DF,direct to fix,,,+,2300,,at or above 2300,,64.95
@@ -1466,7 +1466,7 @@ KLOT,APPROACH,R27,27,A,DUFFL,transition,20,QAJER,terminal waypoint,41.6156306,-8
 KLOT,APPROACH,R27,27,A,QAJER,transition,10,QAJER,terminal waypoint,41.6156306,-87.8392278,1,HF,"hold, one circuit",L,269.9,+,2400,,at or above 2400,,18.34
 KLOT,APPROACH,R27,27,R,,final,10,QAJER,terminal waypoint,41.6156306,-87.8392278,1,IF,start at fix,,,+,2400,,at or above 2400,,18.34
 KLOT,APPROACH,R27,27,R,,final,20,NOKIZ,terminal waypoint,41.6118861,-87.9728583,1,TF,straight to fix,,,+,2300,,at or above 2300,,22.17
-KLOT,APPROACH,R27,27,R,,final,21,BAYAK,terminal waypoint,41.6100694,-88.0356028,1,TF,straight to fix,,,V,1400,1400,at or above (step-down) 1400,,24.28
+KLOT,APPROACH,R27,27,R,,final,21,BAYAK,terminal waypoint,41.6100694,-88.0356028,1,TF,straight to fix,,,V,1400,1400,"at or above 1400 (step-down, on the descent path 1400)",,24.28
 KLOT,APPROACH,R27,27,R,,final,30,RW27,runway,41.6086333,-88.0843472,1,TF,straight to fix,,,,701,,at 701,,26.01
 KLOT,APPROACH,R27,27,R,,missed,40,,,,,0,CA,course to altitude,,269.8,+,918,,at or above 918,,
 KLOT,APPROACH,R27,27,R,,missed,50,GATLY,terminal waypoint,41.6015083,-88.3171,1,DF,direct to fix,,,+,2500,,at or above 2500,,34.98
@@ -1660,8 +1660,8 @@ KMDW,APPROACH,H31RY,31R,H,,missed,60,EON,VOR/DME,41.2696333,-87.7910528,1,HM,hol
 KMDW,APPROACH,I04R,04R,A,ALQUE,transition,10,ALQUE,terminal waypoint,41.5694222,-88.0239361,1,IF,start at fix,,,,6000,,at 6000,,25.6
 KMDW,APPROACH,I04R,04R,A,ALQUE,transition,20,BANER,terminal waypoint,41.6106056,-87.9720528,1,TF,straight to fix,,,+,5000,,at or above 5000,,22.2
 KMDW,APPROACH,I04R,04R,A,ALQUE,transition,30,CADON,terminal waypoint,41.6518278,-87.920175,1,CF,course to fix,,47.5,+,4000,,at or above 4000,,18.81
-KMDW,APPROACH,I04R,04R,I,,final,10,CADON,terminal waypoint,41.6518278,-87.920175,1,IF,start at fix,,,J,4000,2400,at or above (glideslope intercept) 4000,,18.81
-KMDW,APPROACH,I04R,04R,I,,final,20,CITGO,terminal waypoint,41.7143944,-87.8412556,1,CF,course to fix,,47.0,H,2400,2400,at or above (glideslope) 2400,,13.65
+KMDW,APPROACH,I04R,04R,I,,final,10,CADON,terminal waypoint,41.6518278,-87.920175,1,IF,start at fix,,,J,4000,2400,at or above 4000 (glide slope intercept 2400),,18.81
+KMDW,APPROACH,I04R,04R,I,,final,20,CITGO,terminal waypoint,41.7143944,-87.8412556,1,CF,course to fix,,47.0,H,2400,2400,at or above 2400 (glide slope 2400),,13.65
 KMDW,APPROACH,I04R,04R,I,,final,30,RW04R,runway,41.7801944,-87.7580139,1,CF,course to fix,,47.0,,669,,at 669,,8.21
 KMDW,APPROACH,I04R,04R,I,,missed,40,,,,,0,CA,course to altitude,,47.5,+,1100,,at or above 1100,,
 KMDW,APPROACH,I04R,04R,I,,missed,50,,,,,0,VI,heading to intercept,R,230.0,,,,,,
@@ -1670,8 +1670,8 @@ KMDW,APPROACH,I04R,04R,I,,missed,70,EON,VOR/DME,41.2696333,-87.7910528,1,TF,stra
 KMDW,APPROACH,I04R,04R,I,,missed,80,EON,VOR/DME,41.2696333,-87.7910528,1,HM,hold until told,R,181.0,+,2600,,at or above 2600,,37.24
 KMDW,APPROACH,I13L,13L,A,DPA,transition,10,DPA,VOR/DME,41.8903722,-88.3501778,0,FC,"from fix, course for a distance",,84.8,+,2600,,at or above 2600,,32.21
 KMDW,APPROACH,I13L,13L,A,DPA,transition,20,HEBKU,terminal waypoint,41.9074889,-87.9244611,1,CF,course to fix,,84.8,+,2600,,at or above 2600,,13.29
-KMDW,APPROACH,I13L,13L,I,,final,10,HEBKU,terminal waypoint,41.9074889,-87.9244611,1,IF,start at fix,,,J,2600,2000,at or above (glideslope intercept) 2600,,13.29
-KMDW,APPROACH,I13L,13L,I,,final,20,HITOB,terminal waypoint,41.8392361,-87.8281444,1,CF,course to fix,,138.0,H,2000,2000,at or above (glideslope) 2000,,9.17
+KMDW,APPROACH,I13L,13L,I,,final,10,HEBKU,terminal waypoint,41.9074889,-87.9244611,1,IF,start at fix,,,J,2600,2000,at or above 2600 (glide slope intercept 2000),,13.29
+KMDW,APPROACH,I13L,13L,I,,final,20,HITOB,terminal waypoint,41.8392361,-87.8281444,1,CF,course to fix,,138.0,H,2000,2000,at or above 2000 (glide slope 2000),,9.17
 KMDW,APPROACH,I13L,13L,I,,final,30,RW13L,runway,41.7906972,-87.7598389,1,CF,course to fix,,138.0,,654,,at 654,,7.83
 KMDW,APPROACH,I13L,13L,I,,missed,40,,,,,0,CA,course to altitude,,137.6,+,1100,,at or above 1100,,
 KMDW,APPROACH,I13L,13L,I,,missed,50,,,,,0,VI,heading to intercept,R,220.0,,,,,,
@@ -1680,9 +1680,9 @@ KMDW,APPROACH,I13L,13L,I,,missed,70,EON,VOR/DME,41.2696333,-87.7910528,1,TF,stra
 KMDW,APPROACH,I13L,13L,I,,missed,80,EON,VOR/DME,41.2696333,-87.7910528,1,HM,hold until told,R,181.0,+,2600,,at or above 2600,,37.24
 KMDW,APPROACH,I31R,31R,A,HILLS,transition,10,HILLS,terminal waypoint,41.6237222,-87.5261611,1,IF,start at fix,,,,5000,,at 5000,240,15.96
 KMDW,APPROACH,I31R,31R,A,HILLS,transition,20,GLEAM,terminal waypoint,41.6598917,-87.5766194,1,CF,course to fix,,317.6,+,4000,,at or above 4000,,13.32
-KMDW,APPROACH,I31R,31R,I,,final,10,GLEAM,terminal waypoint,41.6598917,-87.5766194,1,IF,start at fix,,,J,4000,1700,at or above (glideslope intercept) 4000,,13.32
+KMDW,APPROACH,I31R,31R,I,,final,10,GLEAM,terminal waypoint,41.6598917,-87.5766194,1,IF,start at fix,,,J,4000,1700,at or above 4000 (glide slope intercept 1700),,13.32
 KMDW,APPROACH,I31R,31R,I,,final,11,RUNTS,terminal waypoint,41.7141083,-87.6524194,1,CF,course to fix,,318.0,+,2500,,at or above 2500,,9.9
-KMDW,APPROACH,I31R,31R,I,,final,20,HOBEL,terminal waypoint,41.7430028,-87.6928972,1,CF,course to fix,,318.0,H,1700,1700,at or above (glideslope) 1700,,8.59
+KMDW,APPROACH,I31R,31R,I,,final,20,HOBEL,terminal waypoint,41.7430028,-87.6928972,1,CF,course to fix,,318.0,H,1700,1700,at or above 1700 (glide slope 1700),,8.59
 KMDW,APPROACH,I31R,31R,I,,final,30,RW31R,runway,41.7805556,-87.7455889,1,CF,course to fix,,318.0,,660,,at 660,,7.82
 KMDW,APPROACH,I31R,31R,I,,missed,40,,,,,0,CA,course to altitude,,317.6,+,1100,,at or above 1100,,
 KMDW,APPROACH,I31R,31R,I,,missed,50,,,,,0,VI,heading to intercept,L,150.0,,,,,,
@@ -1731,7 +1731,7 @@ KMDW,APPROACH,R04RZ,04R,R,,final,10,ALQUE,terminal waypoint,41.5694222,-88.02393
 KMDW,APPROACH,R04RZ,04R,R,,final,11,BANER,terminal waypoint,41.6106056,-87.9720528,1,TF,straight to fix,,,+,5000,,at or above 5000,,22.2
 KMDW,APPROACH,R04RZ,04R,R,,final,12,CADON,terminal waypoint,41.6518278,-87.920175,1,TF,straight to fix,,,+,4000,,at or above 4000,,18.81
 KMDW,APPROACH,R04RZ,04R,R,,final,20,CITGO,terminal waypoint,41.7143944,-87.8412556,1,TF,straight to fix,,,+,2400,,at or above 2400,,13.65
-KMDW,APPROACH,R04RZ,04R,R,,final,21,OLOXE,terminal waypoint,41.7499389,-87.7963167,1,TF,straight to fix,,,V,1460,1465,at or above (step-down) 1460,,10.71
+KMDW,APPROACH,R04RZ,04R,R,,final,21,OLOXE,terminal waypoint,41.7499389,-87.7963167,1,TF,straight to fix,,,V,1460,1465,"at or above 1460 (step-down, on the descent path 1465)",,10.71
 KMDW,APPROACH,R04RZ,04R,R,,final,30,RW04R,runway,41.7801944,-87.7580139,1,TF,straight to fix,,,,669,,at 669,,8.21
 KMDW,APPROACH,R04RZ,04R,R,,missed,40,,,,,0,CA,course to altitude,,47.4,+,1100,,at or above 1100,,
 KMDW,APPROACH,R04RZ,04R,R,,missed,50,EON,VOR/DME,41.2696333,-87.7910528,1,DF,direct to fix,R,,+,2600,,at or above 2600,,37.24
@@ -1742,7 +1742,7 @@ KMDW,APPROACH,R13LZ,13L,A,TOYUL,transition,30,AAMEE,terminal waypoint,41.8198944
 KMDW,APPROACH,R13LZ,13L,R,,final,10,AAMEE,terminal waypoint,41.8198944,-87.8957778,1,IF,start at fix,,,,2300,,at 2300,180,12.4
 KMDW,APPROACH,R13LZ,13L,R,,final,11,RUDDY,terminal waypoint,41.8401806,-87.8379361,1,TF,straight to fix,,,,2000,,at 2000,,9.58
 KMDW,APPROACH,R13LZ,13L,R,,final,20,NAANN,terminal waypoint,41.8248139,-87.8078306,1,TF,straight to fix,,,+,1600,,at or above 1600,,8.58
-KMDW,APPROACH,R13LZ,13L,R,,final,21,HHALL,terminal waypoint,41.8133306,-87.7916667,1,TF,straight to fix,,,V,1280,1282,at or above (step-down) 1280,,8.22
+KMDW,APPROACH,R13LZ,13L,R,,final,21,HHALL,terminal waypoint,41.8133306,-87.7916667,1,TF,straight to fix,,,V,1280,1282,"at or above 1280 (step-down, on the descent path 1282)",,8.22
 KMDW,APPROACH,R13LZ,13L,R,,final,30,RW13L,runway,41.7906972,-87.7598389,1,TF,straight to fix,,,,654,,at 654,,7.83
 KMDW,APPROACH,R13LZ,13L,R,,missed,40,,,,,0,CA,course to altitude,,137.5,+,1100,,at or above 1100,,
 KMDW,APPROACH,R13LZ,13L,R,,missed,50,EON,VOR/DME,41.2696333,-87.7910528,1,DF,direct to fix,R,,+,2600,,at or above 2600,,37.24
@@ -1755,7 +1755,7 @@ KMDW,APPROACH,R22LZ,22L,A,TACTT,transition,20,SAILZ,terminal waypoint,41.8501361
 KMDW,APPROACH,R22LZ,22L,R,,final,10,SAILZ,terminal waypoint,41.8501361,-87.5494972,1,IF,start at fix,,,,3000,,at 3000,210,3.96
 KMDW,APPROACH,R22LZ,22L,R,,final,11,DXXON,terminal waypoint,41.8475833,-87.6071167,1,TF,straight to fix,,,,3000,,at 3000,,2.09
 KMDW,APPROACH,R22LZ,22L,R,,final,20,MNDOE,terminal waypoint,41.8456083,-87.6470861,1,TF,straight to fix,,,+,2500,,at or above 2500,170,2.1
-KMDW,APPROACH,R22LZ,22L,R,,final,21,ZUDVI,terminal waypoint,41.8094639,-87.71245,1,TF,straight to fix,,,V,1260,1273,at or above (step-down) 1260,,5.54
+KMDW,APPROACH,R22LZ,22L,R,,final,21,ZUDVI,terminal waypoint,41.8094639,-87.71245,1,TF,straight to fix,,,V,1260,1273,"at or above 1260 (step-down, on the descent path 1273)",,5.54
 KMDW,APPROACH,R22LZ,22L,R,,final,30,HINSN,terminal waypoint,41.7937222,-87.740875,1,TF,straight to fix,,,,740,,at 740,,7.1
 KMDW,APPROACH,R22LZ,22L,R,,missed,40,,,,,0,CA,course to altitude,,237.6,+,1300,,at or above 1300,,
 KMDW,APPROACH,R22LZ,22L,R,,missed,50,EON,VOR/DME,41.2696333,-87.7910528,1,DF,direct to fix,L,,+,2600,,at or above 2600,,37.24
@@ -1768,7 +1768,7 @@ KMDW,APPROACH,R22R,22R,A,EON,transition,20,SAVEE,terminal waypoint,41.8575194,-8
 KMDW,APPROACH,R22R,22R,A,EON,transition,30,HAXOM,terminal waypoint,41.9380667,-87.5620806,1,TF,straight to fix,,,+,3000,,at or above 3000,,4.7
 KMDW,APPROACH,R22R,22R,R,,final,10,HAXOM,terminal waypoint,41.9380667,-87.5620806,1,IF,start at fix,,,+,3000,,at or above 3000,,4.7
 KMDW,APPROACH,R22R,22R,R,,final,20,RUGGO,terminal waypoint,41.8791306,-87.6371389,1,TF,straight to fix,,,+,3000,,at or above 3000,,0.33
-KMDW,APPROACH,R22R,22R,R,,final,21,CIDIG,terminal waypoint,41.8196222,-87.7127111,1,TF,straight to fix,,,V,1420,1427,at or above (step-down) 1420,,5.11
+KMDW,APPROACH,R22R,22R,R,,final,21,CIDIG,terminal waypoint,41.8196222,-87.7127111,1,TF,straight to fix,,,V,1420,1427,"at or above 1420 (step-down, on the descent path 1427)",,5.11
 KMDW,APPROACH,R22R,22R,R,,final,30,RW22R,runway,41.7905889,-87.7495194,1,TF,straight to fix,,,,661,,at 661,,7.5
 KMDW,APPROACH,R22R,22R,R,,missed,40,,,,,0,CA,course to altitude,,227.5,+,1100,,at or above 1100,,
 KMDW,APPROACH,R22R,22R,R,,missed,50,IGECY,terminal waypoint,41.6019083,-87.7678444,1,DF,direct to fix,L,,,,,,,17.7
@@ -1994,9 +1994,9 @@ KORD,APPROACH,H27LY,27L,H,,missed,50,WASCO,terminal waypoint,41.9828944,-88.3717
 KORD,APPROACH,I04R,04R,A,RAHNN,transition,10,RAHNN,terminal waypoint,41.5801833,-88.3381167,1,IF,start at fix,,,+,11000,,at or above 11000,,36.43
 KORD,APPROACH,I04R,04R,A,RAHNN,transition,20,DEGAN,terminal waypoint,41.683475,-88.2173861,1,TF,straight to fix,,,+,8000,,at or above 8000,,28.79
 KORD,APPROACH,I04R,04R,A,RAHNN,transition,30,HARRL,terminal waypoint,41.7848639,-88.0983417,1,CF,course to fix,,44.5,+,5000,,at or above 5000,,21.7
-KORD,APPROACH,I04R,04R,I,,final,10,HARRL,terminal waypoint,41.7848639,-88.0983417,1,IF,start at fix,,,J,5000,2200,at or above (glideslope intercept) 5000,,21.7
+KORD,APPROACH,I04R,04R,I,,final,10,HARRL,terminal waypoint,41.7848639,-88.0983417,1,IF,start at fix,,,J,5000,2200,at or above 5000 (glide slope intercept 2200),,21.7
 KORD,APPROACH,I04R,04R,I,,final,11,NAPER,terminal waypoint,41.8242194,-88.0520278,1,CF,course to fix,,45.0,+,4000,,at or above 4000,,19.16
-KORD,APPROACH,I04R,04R,I,,final,20,REKKS,terminal waypoint,41.8985056,-87.9643167,1,CF,course to fix,,45.0,H,2200,2128,at or above (glideslope) 2200,,15.0
+KORD,APPROACH,I04R,04R,I,,final,20,REKKS,terminal waypoint,41.8985056,-87.9643167,1,CF,course to fix,,45.0,H,2200,2128,at or above 2200 (glide slope 2128),,15.0
 KORD,APPROACH,I04R,04R,I,,final,30,RW04R,runway,41.9533278,-87.8994194,1,CF,course to fix,,45.0,,713,,at 713,,12.86
 KORD,APPROACH,I04R,04R,I,,missed,40,,,,,0,CA,course to altitude,,44.5,+,1200,,at or above 1200,,
 KORD,APPROACH,I04R,04R,I,,missed,50,,,,,0,VI,heading to intercept,,60.0,,,,,,
@@ -2008,9 +2008,9 @@ KORD,APPROACH,I09C,09C,A,GIBNS,transition,30,KOOSS,terminal waypoint,41.9869694,
 KORD,APPROACH,I09C,09C,A,GIBNS,transition,40,SIKLR,terminal waypoint,41.9872861,-88.3717333,1,TF,straight to fix,,,+,7000,,at or above 7000,,33.78
 KORD,APPROACH,I09C,09C,A,GIBNS,transition,50,MUELL,terminal waypoint,41.9875611,-88.3015583,1,TF,straight to fix,,,+,6000,,at or above 6000,,30.72
 KORD,APPROACH,I09C,09C,A,GIBNS,transition,60,FFRAN,terminal waypoint,41.9877944,-88.2313806,1,CF,course to fix,,93.0,+,5000,,at or above 5000,,27.67
-KORD,APPROACH,I09C,09C,I,,final,10,FFRAN,terminal waypoint,41.9877944,-88.2313806,1,IF,start at fix,,,J,5000,2300,at or above (glideslope intercept) 5000,,27.67
+KORD,APPROACH,I09C,09C,I,,final,10,FFRAN,terminal waypoint,41.9877944,-88.2313806,1,IF,start at fix,,,J,5000,2300,at or above 5000 (glide slope intercept 2300),,27.67
 KORD,APPROACH,I09C,09C,I,,final,11,MIETH,terminal waypoint,41.9879833,-88.1612056,1,CF,course to fix,,93.0,+,4000,,at or above 4000,,24.64
-KORD,APPROACH,I09C,09C,I,,final,20,EZELL,terminal waypoint,41.9882139,-88.0418806,1,CF,course to fix,,93.0,H,2300,2300,at or above (glideslope) 2300,,19.56
+KORD,APPROACH,I09C,09C,I,,final,20,EZELL,terminal waypoint,41.9882139,-88.0418806,1,CF,course to fix,,93.0,H,2300,2300,at or above 2300 (glide slope 2300),,19.56
 KORD,APPROACH,I09C,09C,I,,final,30,RW09C,runway,41.9883028,-87.9315722,1,CF,course to fix,,93.0,,728,,at 728,,15.02
 KORD,APPROACH,I09C,09C,I,,missed,40,,,,,0,CA,course to altitude,,93.0,+,1200,,at or above 1200,,
 KORD,APPROACH,I09C,09C,I,,missed,50,,,,,0,VI,heading to intercept,,37.0,,,,,,
@@ -2022,9 +2022,9 @@ KORD,APPROACH,I09L,09L,A,GIBNS,transition,30,ESSSS,terminal waypoint,42.0016,-88
 KORD,APPROACH,I09L,09L,A,GIBNS,transition,40,VNDER,terminal waypoint,42.0019028,-88.3717556,1,TF,straight to fix,,,+,7000,,at or above 7000,,33.96
 KORD,APPROACH,I09L,09L,A,GIBNS,transition,50,ILIUM,terminal waypoint,42.0021611,-88.3015778,1,TF,straight to fix,,,+,6000,,at or above 6000,,30.91
 KORD,APPROACH,I09L,09L,A,GIBNS,transition,60,TRYXI,terminal waypoint,42.0024306,-88.2315694,1,CF,course to fix,,93.0,+,5000,,at or above 5000,,27.89
-KORD,APPROACH,I09L,09L,I,,final,10,TRYXI,terminal waypoint,42.0024306,-88.2315694,1,IF,start at fix,,,J,5000,2300,at or above (glideslope intercept) 5000,,27.89
+KORD,APPROACH,I09L,09L,I,,final,10,TRYXI,terminal waypoint,42.0024306,-88.2315694,1,IF,start at fix,,,J,5000,2300,at or above 5000 (glide slope intercept 2300),,27.89
 KORD,APPROACH,I09L,09L,I,,final,11,DOOGY,terminal waypoint,42.0025944,-88.1612694,1,CF,course to fix,,93.0,+,4000,,at or above 4000,,24.88
-KORD,APPROACH,I09L,09L,I,,final,20,ZENAH,terminal waypoint,42.0027778,-88.037375,1,CF,course to fix,,93.0,H,2300,2300,at or above (glideslope) 2300,,19.68
+KORD,APPROACH,I09L,09L,I,,final,20,ZENAH,terminal waypoint,42.0027778,-88.037375,1,CF,course to fix,,93.0,H,2300,2300,at or above 2300 (glide slope 2300),,19.68
 KORD,APPROACH,I09L,09L,I,,final,30,RW09L,runway,42.0028333,-87.926675,1,CF,course to fix,,93.0,,723,,at 723,,15.23
 KORD,APPROACH,I09L,09L,I,,missed,40,,,,,0,CA,course to altitude,,93.0,+,1100,,at or above 1100,,
 KORD,APPROACH,I09L,09L,I,,missed,50,OBK,VOR/DME,42.2213778,-87.9516694,1,DF,direct to fix,L,,+,4000,,at or above 4000,,25.11
@@ -2035,9 +2035,9 @@ KORD,APPROACH,I09R,09R,A,GIBNS,transition,30,FOTTR,terminal waypoint,41.9825806,
 KORD,APPROACH,I09R,09R,A,GIBNS,transition,40,WASCO,terminal waypoint,41.9828944,-88.3717222,1,TF,straight to fix,,,+,7000,,at or above 7000,,33.73
 KORD,APPROACH,I09R,09R,A,GIBNS,transition,50,GEMMS,terminal waypoint,41.9831667,-88.3015472,1,TF,straight to fix,,,+,6000,,at or above 6000,,30.66
 KORD,APPROACH,I09R,09R,A,GIBNS,transition,60,CHILR,terminal waypoint,41.9833972,-88.2313694,1,CF,course to fix,,93.0,+,5000,,at or above 5000,,27.6
-KORD,APPROACH,I09R,09R,I,,final,10,CHILR,terminal waypoint,41.9833972,-88.2313694,1,IF,start at fix,,,J,5000,2300,at or above (glideslope intercept) 5000,,27.6
+KORD,APPROACH,I09R,09R,I,,final,10,CHILR,terminal waypoint,41.9833972,-88.2313694,1,IF,start at fix,,,J,5000,2300,at or above 5000 (glide slope intercept 2300),,27.6
 KORD,APPROACH,I09R,09R,I,,final,11,DEVON,terminal waypoint,41.9835833,-88.1612139,1,CF,course to fix,,93.0,+,4000,,at or above 4000,,24.57
-KORD,APPROACH,I09R,09R,I,,final,20,MEOWW,terminal waypoint,41.9838028,-88.0420389,1,CF,course to fix,,93.0,H,2300,2300,at or above (glideslope) 2300,,19.48
+KORD,APPROACH,I09R,09R,I,,final,20,MEOWW,terminal waypoint,41.9838028,-88.0420389,1,CF,course to fix,,93.0,H,2300,2300,at or above 2300 (glide slope 2300),,19.48
 KORD,APPROACH,I09R,09R,I,,final,30,RW09R,runway,41.9838944,-87.9315694,1,CF,course to fix,,93.0,,726,,at 726,,14.9
 KORD,APPROACH,I09R,09R,I,,missed,40,,,,,0,CA,course to altitude,,93.0,+,1200,,at or above 1200,,
 KORD,APPROACH,I09R,09R,I,,missed,50,,,,,0,VI,heading to intercept,,85.0,,,,,,
@@ -2049,9 +2049,9 @@ KORD,APPROACH,I10C,10C,A,GIBNS,transition,30,COUPR,terminal waypoint,41.9636417,
 KORD,APPROACH,I10C,10C,A,GIBNS,transition,40,KYLAA,terminal waypoint,41.9640583,-88.3714944,1,TF,straight to fix,,,+,7000,,at or above 7000,,33.53
 KORD,APPROACH,I10C,10C,A,GIBNS,transition,50,PEPAW,terminal waypoint,41.9644333,-88.3013556,1,TF,straight to fix,,,+,6000,,at or above 6000,,30.45
 KORD,APPROACH,I10C,10C,A,GIBNS,transition,60,SHARN,terminal waypoint,41.9647639,-88.2314472,1,CF,course to fix,,92.9,+,5000,,at or above 5000,,27.38
-KORD,APPROACH,I10C,10C,I,,final,10,SHARN,terminal waypoint,41.9647639,-88.2314472,1,IF,start at fix,,,J,5000,2300,at or above (glideslope intercept) 5000,,27.38
+KORD,APPROACH,I10C,10C,I,,final,10,SHARN,terminal waypoint,41.9647639,-88.2314472,1,IF,start at fix,,,J,5000,2300,at or above 5000 (glide slope intercept 2300),,27.38
 KORD,APPROACH,I10C,10C,I,,final,11,RRUDA,terminal waypoint,41.9650528,-88.1613056,1,CF,course to fix,,93.0,+,4000,,at or above 4000,,24.31
-KORD,APPROACH,I10C,10C,I,,final,20,RAYYY,terminal waypoint,41.9654472,-88.0420528,1,CF,course to fix,,93.0,H,2300,2300,at or above (glideslope) 2300,,19.15
+KORD,APPROACH,I10C,10C,I,,final,20,RAYYY,terminal waypoint,41.9654472,-88.0420528,1,CF,course to fix,,93.0,H,2300,2300,at or above 2300 (glide slope 2300),,19.15
 KORD,APPROACH,I10C,10C,I,,final,30,RW10C,runway,41.9657028,-87.9315222,1,CF,course to fix,,93.0,,725,,at 725,,14.47
 KORD,APPROACH,I10C,10C,I,,missed,40,,,,,0,VI,heading to intercept,,92.9,,,,,,
 KORD,APPROACH,I10C,10C,I,,missed,50,CGT,VOR/DME,41.5100056,-87.5715472,1,CF,course to fix,,156.0,+,4000,,at or above 4000,,22.25
@@ -2062,9 +2062,9 @@ KORD,APPROACH,I10L,10L,A,GIBNS,transition,30,KALZO,terminal waypoint,41.9669306,
 KORD,APPROACH,I10L,10L,A,GIBNS,transition,40,BURKE,terminal waypoint,41.96735,-88.3715056,1,TF,straight to fix,,,+,7000,,at or above 7000,,33.56
 KORD,APPROACH,I10L,10L,A,GIBNS,transition,50,SYSCO,terminal waypoint,41.967725,-88.3013667,1,TF,straight to fix,,,+,6000,,at or above 6000,,30.48
 KORD,APPROACH,I10L,10L,A,GIBNS,transition,60,PRATT,terminal waypoint,41.9680583,-88.2314583,1,CF,course to fix,,92.9,+,5000,,at or above 5000,,27.41
-KORD,APPROACH,I10L,10L,I,,final,10,PRATT,terminal waypoint,41.9680583,-88.2314583,1,IF,start at fix,,,J,5000,2300,at or above (glideslope intercept) 5000,,27.41
+KORD,APPROACH,I10L,10L,I,,final,10,PRATT,terminal waypoint,41.9680583,-88.2314583,1,IF,start at fix,,,J,5000,2300,at or above 5000 (glide slope intercept 2300),,27.41
 KORD,APPROACH,I10L,10L,I,,final,11,CARLE,terminal waypoint,41.9683472,-88.1613167,1,CF,course to fix,,93.0,+,4000,,at or above 4000,,24.35
-KORD,APPROACH,I10L,10L,I,,final,20,BUGSE,terminal waypoint,41.9687417,-88.041825,1,CF,course to fix,,93.0,H,2300,2300,at or above (glideslope) 2300,,19.19
+KORD,APPROACH,I10L,10L,I,,final,20,BUGSE,terminal waypoint,41.9687417,-88.041825,1,CF,course to fix,,93.0,H,2300,2300,at or above 2300 (glide slope 2300),,19.19
 KORD,APPROACH,I10L,10L,I,,final,30,RW10L,runway,41.9689944,-87.9315306,1,CF,course to fix,,93.0,,728,,at 728,,14.54
 KORD,APPROACH,I10L,10L,I,,missed,40,,,,,0,VI,heading to intercept,,92.9,,,,,,
 KORD,APPROACH,I10L,10L,I,,missed,50,CGT,VOR/DME,41.5100056,-87.5715472,1,CF,course to fix,,156.0,+,4000,,at or above 4000,,22.25
@@ -2075,9 +2075,9 @@ KORD,APPROACH,I10RY,10R,A,GIBNS,transition,30,MLSEN,terminal waypoint,41.9386583
 KORD,APPROACH,I10RY,10R,A,GIBNS,transition,40,OLLGA,terminal waypoint,41.9413667,-88.3714944,1,TF,straight to fix,,,+,7000,,at or above 7000,,33.36
 KORD,APPROACH,I10RY,10R,A,GIBNS,transition,50,LEATH,terminal waypoint,41.9440306,-88.3013556,1,TF,straight to fix,,,+,6000,,at or above 6000,,30.27
 KORD,APPROACH,I10RY,10R,A,GIBNS,transition,60,GOOZY,terminal waypoint,41.9466444,-88.2314472,1,CF,course to fix,,91.4,+,5000,,at or above 5000,,27.19
-KORD,APPROACH,I10RY,10R,I,,final,10,GOOZY,terminal waypoint,41.9466444,-88.2314472,1,IF,start at fix,,,J,5000,2300,at or above (glideslope intercept) 5000,,27.19
+KORD,APPROACH,I10RY,10R,I,,final,10,GOOZY,terminal waypoint,41.9466444,-88.2314472,1,IF,start at fix,,,J,5000,2300,at or above 5000 (glide slope intercept 2300),,27.19
 KORD,APPROACH,I10RY,10R,I,,final,11,KVENN,terminal waypoint,41.949225,-88.1613056,1,CF,course to fix,,91.0,+,4000,,at or above 4000,,24.13
-KORD,APPROACH,I10RY,10R,I,,final,20,FLLYN,terminal waypoint,41.9536667,-88.0375361,1,CF,course to fix,,91.0,H,2300,2300,at or above (glideslope) 2300,,18.77
+KORD,APPROACH,I10RY,10R,I,,final,20,FLLYN,terminal waypoint,41.9536667,-88.0375361,1,CF,course to fix,,91.0,H,2300,2300,at or above 2300 (glide slope 2300),,18.77
 KORD,APPROACH,I10RY,10R,I,,final,30,CFLCC,terminal waypoint,41.9574944,-87.9278806,1,CF,course to fix,,91.0,,735,,at 735,,14.14
 KORD,APPROACH,I10RY,10R,I,,missed,40,,,,,0,CA,course to altitude,,91.4,+,1200,,at or above 1200,,
 KORD,APPROACH,I10RY,10R,I,,missed,50,DPA,VOR/DME,41.8903722,-88.3501778,1,DF,direct to fix,R,,+,4000,,at or above 4000,,32.21
@@ -2088,23 +2088,23 @@ KORD,APPROACH,I10RZ,10R,A,GIBNS,transition,30,POPOF,terminal waypoint,41.9551472
 KORD,APPROACH,I10RZ,10R,A,GIBNS,transition,40,DAYZE,terminal waypoint,41.9555639,-88.3716139,1,TF,straight to fix,,,+,7000,,at or above 7000,,33.47
 KORD,APPROACH,I10RZ,10R,A,GIBNS,transition,50,BNITO,terminal waypoint,41.9559361,-88.3014417,1,TF,straight to fix,,,+,6000,,at or above 6000,,30.37
 KORD,APPROACH,I10RZ,10R,A,GIBNS,transition,60,BOOTR,terminal waypoint,41.9562667,-88.2311917,1,CF,course to fix,,93.9,+,5000,,at or above 5000,,27.27
-KORD,APPROACH,I10RZ,10R,I,,final,10,BOOTR,terminal waypoint,41.9562667,-88.2311917,1,IF,start at fix,,,J,5000,2300,at or above (glideslope intercept) 5000,,27.27
+KORD,APPROACH,I10RZ,10R,I,,final,10,BOOTR,terminal waypoint,41.9562667,-88.2311917,1,IF,start at fix,,,J,5000,2300,at or above 5000 (glide slope intercept 2300),,27.27
 KORD,APPROACH,I10RZ,10R,I,,final,11,NIRRA,terminal waypoint,41.9565556,-88.1609389,1,CF,course to fix,,94.0,+,4000,,at or above 4000,,24.19
-KORD,APPROACH,I10RZ,10R,I,,final,20,KUULA,terminal waypoint,41.9569556,-88.0376444,1,CF,course to fix,,94.0,H,2300,2300,at or above (glideslope) 2300,,18.83
+KORD,APPROACH,I10RZ,10R,I,,final,20,KUULA,terminal waypoint,41.9569556,-88.0376444,1,CF,course to fix,,94.0,H,2300,2300,at or above 2300 (glide slope 2300),,18.83
 KORD,APPROACH,I10RZ,10R,I,,final,30,RW10R,runway,41.9572,-87.9278611,1,CF,course to fix,,94.0,,735,,at 735,,14.14
 KORD,APPROACH,I10RZ,10R,I,,missed,40,,,,,0,CA,course to altitude,,93.9,+,1200,,at or above 1200,,
 KORD,APPROACH,I10RZ,10R,I,,missed,50,DPA,VOR/DME,41.8903722,-88.3501778,1,DF,direct to fix,R,,+,4000,,at or above 4000,,32.21
 KORD,APPROACH,I10RZ,10R,I,,missed,60,DPA,VOR/DME,41.8903722,-88.3501778,1,HM,hold until told,R,68.0,+,4000,,at or above 4000,,32.21
-KORD,APPROACH,I22L,22L,I,,final,10,KENIL,terminal waypoint,42.1144833,-87.7077583,1,IF,start at fix,,,J,4000,2500,at or above (glideslope intercept) 4000,,14.61
-KORD,APPROACH,I22L,22L,I,,final,20,LAIKE,terminal waypoint,42.0400889,-87.7964028,1,CF,course to fix,,225.0,H,2500,2500,at or above (glideslope) 2500,,12.24
+KORD,APPROACH,I22L,22L,I,,final,10,KENIL,terminal waypoint,42.1144833,-87.7077583,1,IF,start at fix,,,J,4000,2500,at or above 4000 (glide slope intercept 2500),,14.61
+KORD,APPROACH,I22L,22L,I,,final,20,LAIKE,terminal waypoint,42.0400889,-87.7964028,1,CF,course to fix,,225.0,H,2500,2500,at or above 2500 (glide slope 2500),,12.24
 KORD,APPROACH,I22L,22L,I,,final,30,RW22L,runway,41.9699222,-87.8797444,1,CF,course to fix,,225.0,,710,,at 710,,12.45
 KORD,APPROACH,I22L,22L,I,,missed,40,,,,,0,CA,course to altitude,,224.5,+,1100,,at or above 1100,,
 KORD,APPROACH,I22L,22L,I,,missed,50,CGT,VOR/DME,41.5100056,-87.5715472,1,DF,direct to fix,L,,+,4000,,at or above 4000,,22.25
 KORD,APPROACH,I22L,22L,I,,missed,60,CGT,VOR/DME,41.5100056,-87.5715472,1,HM,hold until told,R,336.0,+,4000,,at or above 4000,,22.25
 KORD,APPROACH,I22R,22R,A,FNUCH,transition,10,FNUCH,terminal waypoint,42.2799472,-87.5822972,1,IF,start at fix,,,+,7000,,at or above 7000,,24.22
 KORD,APPROACH,I22R,22R,A,FNUCH,transition,20,NOLEN,terminal waypoint,42.1913306,-87.6812528,1,CF,course to fix,,222.5,+,5000,,at or above 5000,,18.95
-KORD,APPROACH,I22R,22R,I,,final,10,NOLEN,terminal waypoint,42.1913306,-87.6812528,1,IF,start at fix,,,J,5000,2200,at or above (glideslope intercept) 5000,,18.95
-KORD,APPROACH,I22R,22R,I,,final,20,RIDGE,terminal waypoint,42.0582389,-87.8292056,1,CF,course to fix,,223.0,H,2200,2200,at or above (glideslope) 2200,,14.01
+KORD,APPROACH,I22R,22R,I,,final,10,NOLEN,terminal waypoint,42.1913306,-87.6812528,1,IF,start at fix,,,J,5000,2200,at or above 5000 (glide slope intercept 2200),,18.95
+KORD,APPROACH,I22R,22R,I,,final,20,RIDGE,terminal waypoint,42.0582389,-87.8292056,1,CF,course to fix,,223.0,H,2200,2200,at or above 2200 (glide slope 2200),,14.01
 KORD,APPROACH,I22R,22R,I,,final,30,RW22R,runway,41.9975361,-87.8963722,1,CF,course to fix,,223.0,,697,,at 697,,13.9
 KORD,APPROACH,I22R,22R,I,,missed,40,,,,,0,CA,course to altitude,,222.5,+,1300,,at or above 1300,,
 KORD,APPROACH,I22R,22R,I,,missed,50,DPA,VOR/DME,41.8903722,-88.3501778,1,DF,direct to fix,R,,+,4000,,at or above 4000,,32.21
@@ -2115,9 +2115,9 @@ KORD,APPROACH,I27C,27C,A,VOGLR,transition,30,CRICO,terminal waypoint,41.9871333,
 KORD,APPROACH,I27C,27C,A,VOGLR,transition,40,CERMI,terminal waypoint,41.9874278,-87.4419528,1,TF,straight to fix,,,+,7000,,at or above 7000,,10.65
 KORD,APPROACH,I27C,27C,A,VOGLR,transition,50,BOOWW,terminal waypoint,41.9876833,-87.5121278,1,TF,straight to fix,,,+,6000,,at or above 6000,,8.42
 KORD,APPROACH,I27C,27C,A,VOGLR,transition,60,MRRFF,terminal waypoint,41.9878944,-87.5823028,1,CF,course to fix,,273.0,+,5000,,at or above 5000,,6.93
-KORD,APPROACH,I27C,27C,I,,final,10,MRRFF,terminal waypoint,41.9878944,-87.5823028,1,IF,start at fix,,,J,5000,2200,at or above (glideslope intercept) 5000,,6.93
+KORD,APPROACH,I27C,27C,I,,final,10,MRRFF,terminal waypoint,41.9878944,-87.5823028,1,IF,start at fix,,,J,5000,2200,at or above 5000 (glide slope intercept 2200),,6.93
 KORD,APPROACH,I27C,27C,I,,final,11,JMBBO,terminal waypoint,41.9880611,-87.6524806,1,CF,course to fix,,273.0,+,4000,,at or above 4000,,6.68
-KORD,APPROACH,I27C,27C,I,,final,20,DRSCL,terminal waypoint,41.9882611,-87.7855306,1,CF,course to fix,,273.0,H,2200,2200,at or above (glideslope) 2200,,9.6
+KORD,APPROACH,I27C,27C,I,,final,20,DRSCL,terminal waypoint,41.9882611,-87.7855306,1,CF,course to fix,,273.0,H,2200,2200,at or above 2200 (glide slope 2200),,9.6
 KORD,APPROACH,I27C,27C,I,,final,30,RW27C,runway,41.9883111,-87.8902111,1,CF,course to fix,,273.0,,708,,at 708,,13.38
 KORD,APPROACH,I27C,27C,I,,missed,40,,,,,0,CA,course to altitude,,273.0,+,1100,,at or above 1100,,
 KORD,APPROACH,I27C,27C,I,,missed,50,,,,,0,VI,heading to intercept,,290.0,,,,,,
@@ -2129,9 +2129,9 @@ KORD,APPROACH,I27L,27L,A,VOGLR,transition,30,JOEBO,terminal waypoint,41.9827222,
 KORD,APPROACH,I27L,27L,A,VOGLR,transition,40,GRABL,terminal waypoint,41.9830194,-87.4419917,1,TF,straight to fix,,,+,7000,,at or above 7000,,10.49
 KORD,APPROACH,I27L,27L,A,VOGLR,transition,50,RIPPR,terminal waypoint,41.9832722,-87.5121639,1,TF,straight to fix,,,+,6000,,at or above 6000,,8.21
 KORD,APPROACH,I27L,27L,A,VOGLR,transition,60,BASHH,terminal waypoint,41.9834833,-87.5823333,1,CF,course to fix,,273.0,+,5000,,at or above 5000,,6.67
-KORD,APPROACH,I27L,27L,I,,final,10,BASHH,terminal waypoint,41.9834833,-87.5823333,1,IF,start at fix,,,J,5000,2200,at or above (glideslope intercept) 5000,,6.67
+KORD,APPROACH,I27L,27L,I,,final,10,BASHH,terminal waypoint,41.9834833,-87.5823333,1,IF,start at fix,,,J,5000,2200,at or above 5000 (glide slope intercept 2200),,6.67
 KORD,APPROACH,I27L,27L,I,,final,11,EBENS,terminal waypoint,41.9836528,-87.6525056,1,CF,course to fix,,273.0,+,4000,,at or above 4000,,6.42
-KORD,APPROACH,I27L,27L,I,,final,20,JLOWW,terminal waypoint,41.9838528,-87.785375,1,CF,course to fix,,273.0,H,2200,2200,at or above (glideslope) 2200,,9.41
+KORD,APPROACH,I27L,27L,I,,final,20,JLOWW,terminal waypoint,41.9838528,-87.785375,1,CF,course to fix,,273.0,H,2200,2200,at or above 2200 (glide slope 2200),,9.41
 KORD,APPROACH,I27L,27L,I,,final,30,RW27L,runway,41.9839,-87.8901556,1,CF,course to fix,,273.0,,707,,at 707,,13.25
 KORD,APPROACH,I27L,27L,I,,missed,40,,,,,0,CA,course to altitude,,273.0,+,1200,,at or above 1200,,
 KORD,APPROACH,I27L,27L,I,,missed,50,,,,,0,VI,heading to intercept,,265.0,,,,,,
@@ -2143,9 +2143,9 @@ KORD,APPROACH,I27R,27R,A,VOGLR,transition,30,JOKKR,terminal waypoint,42.0016194,
 KORD,APPROACH,I27R,27R,A,VOGLR,transition,40,IYLEK,terminal waypoint,42.0019194,-87.4416889,1,TF,straight to fix,,,+,7000,,at or above 7000,,11.22
 KORD,APPROACH,I27R,27R,A,VOGLR,transition,50,WELEV,terminal waypoint,42.0021778,-87.5118667,1,TF,straight to fix,,,+,6000,,at or above 6000,,9.12
 KORD,APPROACH,I27R,27R,A,VOGLR,transition,60,HAREE,terminal waypoint,42.0023833,-87.5820472,1,CF,course to fix,,273.0,+,5000,,at or above 5000,,7.76
-KORD,APPROACH,I27R,27R,I,,final,10,HAREE,terminal waypoint,42.0023833,-87.5820472,1,IF,start at fix,,,J,5000,2200,at or above (glideslope intercept) 5000,,7.76
+KORD,APPROACH,I27R,27R,I,,final,10,HAREE,terminal waypoint,42.0023833,-87.5820472,1,IF,start at fix,,,J,5000,2200,at or above 5000 (glide slope intercept 2200),,7.76
 KORD,APPROACH,I27R,27R,I,,final,11,BONZO,terminal waypoint,42.0025,-87.6523444,1,CF,course to fix,,273.0,+,4000,,at or above 4000,,7.54
-KORD,APPROACH,I27R,27R,I,,final,20,SIBLY,terminal waypoint,42.0027556,-87.7950806,1,CF,course to fix,,273.0,H,2200,2200,at or above (glideslope) 2200,,10.51
+KORD,APPROACH,I27R,27R,I,,final,20,SIBLY,terminal waypoint,42.0027556,-87.7950806,1,CF,course to fix,,273.0,H,2200,2200,at or above 2200 (glide slope 2200),,10.51
 KORD,APPROACH,I27R,27R,I,,final,30,RW27R,runway,42.0028306,-87.8990833,1,CF,course to fix,,273.0,,719,,at 719,,14.17
 KORD,APPROACH,I27R,27R,I,,missed,40,,,,,0,CA,course to altitude,,273.0,+,1100,,at or above 1100,,
 KORD,APPROACH,I27R,27R,I,,missed,50,OBK,VOR/DME,42.2213778,-87.9516694,1,DF,direct to fix,R,,+,4000,,at or above 4000,,25.11
@@ -2156,9 +2156,9 @@ KORD,APPROACH,I28C,28C,A,VOGLR,transition,30,SNTOE,terminal waypoint,41.9653361,
 KORD,APPROACH,I28C,28C,A,VOGLR,transition,40,KOENN,terminal waypoint,41.9655306,-87.4419167,1,TF,straight to fix,,,+,7000,,at or above 7000,,9.9
 KORD,APPROACH,I28C,28C,A,VOGLR,transition,50,MEMAW,terminal waypoint,41.9656833,-87.5120583,1,TF,straight to fix,,,+,6000,,at or above 6000,,7.44
 KORD,APPROACH,I28C,28C,A,VOGLR,transition,60,RZUKO,terminal waypoint,41.9657944,-87.5822028,1,CF,course to fix,,272.9,+,5000,,at or above 5000,,5.68
-KORD,APPROACH,I28C,28C,I,,final,10,RZUKO,terminal waypoint,41.9657944,-87.5822028,1,IF,start at fix,,,J,5000,2300,at or above (glideslope intercept) 5000,,5.68
+KORD,APPROACH,I28C,28C,I,,final,10,RZUKO,terminal waypoint,41.9657944,-87.5822028,1,IF,start at fix,,,J,5000,2300,at or above 5000 (glide slope intercept 2300),,5.68
 KORD,APPROACH,I28C,28C,I,,final,11,HAZIL,terminal waypoint,41.9658611,-87.6523528,1,CF,course to fix,,273.0,+,4000,,at or above 4000,,5.36
-KORD,APPROACH,I28C,28C,I,,final,20,SEIKA,terminal waypoint,41.9658722,-87.779925,1,CF,course to fix,,273.0,H,2300,2300,at or above (glideslope) 2300,,8.53
+KORD,APPROACH,I28C,28C,I,,final,20,SEIKA,terminal waypoint,41.9658722,-87.779925,1,CF,course to fix,,273.0,H,2300,2300,at or above 2300 (glide slope 2300),,8.53
 KORD,APPROACH,I28C,28C,I,,final,30,RW28C,runway,41.9657667,-87.8918111,1,CF,course to fix,,273.0,,705,,at 705,,12.83
 KORD,APPROACH,I28C,28C,I,,missed,40,,,,,0,CA,course to altitude,,272.9,+,1100,,at or above 1100,,
 KORD,APPROACH,I28C,28C,I,,missed,50,,,,,0,VI,heading to intercept,,215.0,,,,,,
@@ -2170,9 +2170,9 @@ KORD,APPROACH,I28L,28L,A,VOGLR,transition,30,KEGNE,terminal waypoint,41.9568667,
 KORD,APPROACH,I28L,28L,A,VOGLR,transition,40,JAVON,terminal waypoint,41.9570583,-87.4419528,1,TF,straight to fix,,,+,7000,,at or above 7000,,9.64
 KORD,APPROACH,I28L,28L,A,VOGLR,transition,50,HANSO,terminal waypoint,41.9572056,-87.5120861,1,TF,straight to fix,,,+,6000,,at or above 6000,,7.09
 KORD,APPROACH,I28L,28L,A,VOGLR,transition,60,FITAR,terminal waypoint,41.9573111,-87.5822222,1,CF,course to fix,,273.9,+,5000,,at or above 5000,,5.21
-KORD,APPROACH,I28L,28L,I,,final,10,FITAR,terminal waypoint,41.9573111,-87.5822222,1,IF,start at fix,,,J,5000,2200,at or above (glideslope intercept) 5000,,5.21
+KORD,APPROACH,I28L,28L,I,,final,10,FITAR,terminal waypoint,41.9573111,-87.5822222,1,IF,start at fix,,,J,5000,2200,at or above 5000 (glide slope intercept 2200),,5.21
 KORD,APPROACH,I28L,28L,I,,final,11,CAKOS,terminal waypoint,41.9573722,-87.6523611,1,CF,course to fix,,273.9,+,4000,,at or above 4000,,4.87
-KORD,APPROACH,I28L,28L,I,,final,20,PONCC,terminal waypoint,41.9573611,-87.7959806,1,CF,course to fix,,274.0,H,2200,2200,at or above (glideslope) 2200,,8.82
+KORD,APPROACH,I28L,28L,I,,final,20,PONCC,terminal waypoint,41.9573611,-87.7959806,1,CF,course to fix,,274.0,H,2200,2200,at or above 2200 (glide slope 2200),,8.82
 KORD,APPROACH,I28L,28L,I,,final,30,RW28L,runway,41.9572472,-87.9002889,1,CF,course to fix,,274.0,,713,,at 713,,12.99
 KORD,APPROACH,I28L,28L,I,,missed,40,,,,,0,CA,course to altitude,,273.9,+,1200,,at or above 1200,,
 KORD,APPROACH,I28L,28L,I,,missed,50,CGT,VOR/DME,41.5100056,-87.5715472,1,DF,direct to fix,L,,+,4000,,at or above 4000,,22.25
@@ -2183,9 +2183,9 @@ KORD,APPROACH,I28R,28R,A,VOGLR,transition,30,RICKV,terminal waypoint,41.9685944,
 KORD,APPROACH,I28R,28R,A,VOGLR,transition,40,BLUTO,terminal waypoint,41.9687944,-87.441925,1,TF,straight to fix,,,+,7000,,at or above 7000,,10.0
 KORD,APPROACH,I28R,28R,A,VOGLR,transition,50,ROCSE,terminal waypoint,41.9689528,-87.5120667,1,TF,straight to fix,,,+,6000,,at or above 6000,,7.58
 KORD,APPROACH,I28R,28R,A,VOGLR,transition,60,WAVIE,terminal waypoint,41.9690667,-87.5822111,1,CF,course to fix,,272.9,+,5000,,at or above 5000,,5.86
-KORD,APPROACH,I28R,28R,I,,final,10,WAVIE,terminal waypoint,41.9690667,-87.5822111,1,IF,start at fix,,,J,5000,2200,at or above (glideslope intercept) 5000,,5.86
+KORD,APPROACH,I28R,28R,I,,final,10,WAVIE,terminal waypoint,41.9690667,-87.5822111,1,IF,start at fix,,,J,5000,2200,at or above 5000 (glide slope intercept 2200),,5.86
 KORD,APPROACH,I28R,28R,I,,final,11,ADAME,terminal waypoint,41.9691389,-87.6523611,1,CF,course to fix,,273.0,+,4000,,at or above 4000,,5.56
-KORD,APPROACH,I28R,28R,I,,final,20,WILLT,terminal waypoint,41.9691583,-87.7788333,1,CF,course to fix,,273.0,H,2200,2200,at or above (glideslope) 2200,,8.61
+KORD,APPROACH,I28R,28R,I,,final,20,WILLT,terminal waypoint,41.9691583,-87.7788333,1,CF,course to fix,,273.0,H,2200,2200,at or above 2200 (glide slope 2200),,8.61
 KORD,APPROACH,I28R,28R,I,,final,30,RW28R,runway,41.9690694,-87.8837278,1,CF,course to fix,,273.0,,705,,at 705,,12.59
 KORD,APPROACH,I28R,28R,I,,missed,40,,,,,0,CA,course to altitude,,272.9,+,1100,,at or above 1100,,
 KORD,APPROACH,I28R,28R,I,,missed,50,,,,,0,VI,heading to intercept,,215.0,,,,,,
@@ -2422,7 +2422,7 @@ KORD,APPROACH,R09C,09C,A,GIBNS,transition,60,FFRAN,terminal waypoint,41.9877944,
 KORD,APPROACH,R09C,09C,R,,final,10,FFRAN,terminal waypoint,41.9877944,-88.2313806,1,IF,start at fix,,,+,5000,,at or above 5000,,27.67
 KORD,APPROACH,R09C,09C,R,,final,11,MIETH,terminal waypoint,41.9879833,-88.1612056,1,TF,straight to fix,,,+,4000,,at or above 4000,,24.64
 KORD,APPROACH,R09C,09C,R,,final,20,EZELL,terminal waypoint,41.9882139,-88.0418806,1,TF,straight to fix,,,+,2300,,at or above 2300,,19.56
-KORD,APPROACH,R09C,09C,R,,final,21,RANDI,terminal waypoint,41.9882778,-87.9787194,1,TF,straight to fix,,,V,1400,1400,at or above (step-down) 1400,,16.93
+KORD,APPROACH,R09C,09C,R,,final,21,RANDI,terminal waypoint,41.9882778,-87.9787194,1,TF,straight to fix,,,V,1400,1400,"at or above 1400 (step-down, on the descent path 1400)",,16.93
 KORD,APPROACH,R09C,09C,R,,final,30,RW09C,runway,41.9883028,-87.9315722,1,TF,straight to fix,,,,728,,at 728,,15.02
 KORD,APPROACH,R09C,09C,R,,missed,40,,,,,0,CA,course to altitude,,92.9,+,1200,,at or above 1200,,
 KORD,APPROACH,R09C,09C,R,,missed,50,DEERE,waypoint,42.1991333,-87.6039028,1,DF,direct to fix,L,,+,4000,,at or above 4000,,19.31
@@ -2436,7 +2436,7 @@ KORD,APPROACH,R09L,09L,A,GIBNS,transition,60,TRYXI,terminal waypoint,42.0024306,
 KORD,APPROACH,R09L,09L,R,,final,10,TRYXI,terminal waypoint,42.0024306,-88.2315694,1,IF,start at fix,,,+,5000,,at or above 5000,,27.89
 KORD,APPROACH,R09L,09L,R,,final,11,DOOGY,terminal waypoint,42.0025944,-88.1612694,1,TF,straight to fix,,,+,4000,,at or above 4000,,24.88
 KORD,APPROACH,R09L,09L,R,,final,20,ZENAH,terminal waypoint,42.0027778,-88.037375,1,TF,straight to fix,,,+,2300,,at or above 2300,,19.68
-KORD,APPROACH,R09L,09L,R,,final,21,OGSIE,terminal waypoint,42.0027972,-88.0004444,1,TF,straight to fix,,,V,1760,1774,at or above (step-down) 1760,,18.17
+KORD,APPROACH,R09L,09L,R,,final,21,OGSIE,terminal waypoint,42.0027972,-88.0004444,1,TF,straight to fix,,,V,1760,1774,"at or above 1760 (step-down, on the descent path 1774)",,18.17
 KORD,APPROACH,R09L,09L,R,,final,30,RW09L,runway,42.0028333,-87.926675,1,TF,straight to fix,,,,723,,at 723,,15.23
 KORD,APPROACH,R09L,09L,R,,missed,40,,,,,0,CA,course to altitude,,92.9,+,1100,,at or above 1100,,
 KORD,APPROACH,R09L,09L,R,,missed,50,OBK,VOR/DME,42.2213778,-87.9516694,1,DF,direct to fix,L,,+,4000,,at or above 4000,,25.11
@@ -2450,7 +2450,7 @@ KORD,APPROACH,R09R,09R,A,GIBNS,transition,60,CHILR,terminal waypoint,41.9833972,
 KORD,APPROACH,R09R,09R,R,,final,10,CHILR,terminal waypoint,41.9833972,-88.2313694,1,IF,start at fix,,,+,5000,,at or above 5000,230,27.6
 KORD,APPROACH,R09R,09R,R,,final,11,DEVON,terminal waypoint,41.9835833,-88.1612139,1,TF,straight to fix,,,+,4000,,at or above 4000,,24.57
 KORD,APPROACH,R09R,09R,R,,final,20,MEOWW,terminal waypoint,41.9838028,-88.0420389,1,TF,straight to fix,,,+,2300,,at or above 2300,,19.48
-KORD,APPROACH,R09R,09R,R,,final,21,YONUT,terminal waypoint,41.9838667,-87.9787833,1,TF,straight to fix,,,V,1380,1400,at or above (step-down) 1380,,16.83
+KORD,APPROACH,R09R,09R,R,,final,21,YONUT,terminal waypoint,41.9838667,-87.9787833,1,TF,straight to fix,,,V,1380,1400,"at or above 1380 (step-down, on the descent path 1400)",,16.83
 KORD,APPROACH,R09R,09R,R,,final,30,RW09R,runway,41.9838944,-87.9315694,1,TF,straight to fix,,,,726,,at 726,,14.9
 KORD,APPROACH,R09R,09R,R,,missed,40,,,,,0,CA,course to altitude,,92.9,+,868,,at or above 868,,
 KORD,APPROACH,R09R,09R,R,,missed,50,GRABL,terminal waypoint,41.9830194,-87.4419917,1,DF,direct to fix,,,+,4000,,at or above 4000,,10.49
@@ -2464,7 +2464,7 @@ KORD,APPROACH,R10C,10C,A,GIBNS,transition,60,SHARN,terminal waypoint,41.9647639,
 KORD,APPROACH,R10C,10C,R,,final,10,SHARN,terminal waypoint,41.9647639,-88.2314472,1,IF,start at fix,,,+,5000,,at or above 5000,,27.38
 KORD,APPROACH,R10C,10C,R,,final,11,RRUDA,terminal waypoint,41.9650528,-88.1613056,1,TF,straight to fix,,,+,4000,,at or above 4000,,24.31
 KORD,APPROACH,R10C,10C,R,,final,20,RAYYY,terminal waypoint,41.9654472,-88.0420528,1,TF,straight to fix,,,+,2300,,at or above 2300,,19.15
-KORD,APPROACH,R10C,10C,R,,final,21,ZURSO,terminal waypoint,41.9656333,-87.9672694,1,TF,straight to fix,,,V,1220,1234,at or above (step-down) 1220,,15.97
+KORD,APPROACH,R10C,10C,R,,final,21,ZURSO,terminal waypoint,41.9656333,-87.9672694,1,TF,straight to fix,,,V,1220,1234,"at or above 1220 (step-down, on the descent path 1234)",,15.97
 KORD,APPROACH,R10C,10C,R,,final,30,RW10C,runway,41.9657028,-87.9315222,1,TF,straight to fix,,,,725,,at 725,,14.47
 KORD,APPROACH,R10C,10C,R,,missed,40,,,,,0,CA,course to altitude,,92.8,+,869,,at or above 869,,
 KORD,APPROACH,R10C,10C,R,,missed,50,AGZED,terminal waypoint,41.9658556,-87.8184556,1,DF,direct to fix,,,,,,,,9.94
@@ -2479,7 +2479,7 @@ KORD,APPROACH,R10L,10L,A,GIBNS,transition,60,PRATT,terminal waypoint,41.9680583,
 KORD,APPROACH,R10L,10L,R,,final,10,PRATT,terminal waypoint,41.9680583,-88.2314583,1,IF,start at fix,,,+,5000,,at or above 5000,,27.41
 KORD,APPROACH,R10L,10L,R,,final,11,CARLE,terminal waypoint,41.9683472,-88.1613167,1,TF,straight to fix,,,+,4000,,at or above 4000,,24.35
 KORD,APPROACH,R10L,10L,R,,final,20,BUGSE,terminal waypoint,41.9687417,-88.041825,1,TF,straight to fix,,,+,2300,,at or above 2300,,19.19
-KORD,APPROACH,R10L,10L,R,,final,21,ANACO,terminal waypoint,41.9688694,-87.9918556,1,TF,straight to fix,,,V,1580,1588,at or above (step-down) 1580,,17.07
+KORD,APPROACH,R10L,10L,R,,final,21,ANACO,terminal waypoint,41.9688694,-87.9918556,1,TF,straight to fix,,,V,1580,1588,"at or above 1580 (step-down, on the descent path 1588)",,17.07
 KORD,APPROACH,R10L,10L,R,,final,30,RW10L,runway,41.9689944,-87.9315306,1,TF,straight to fix,,,,728,,at 728,,14.54
 KORD,APPROACH,R10L,10L,R,,missed,40,,,,,0,CA,course to altitude,,92.8,+,872,,at or above 872,,
 KORD,APPROACH,R10L,10L,R,,missed,50,XURXU,terminal waypoint,41.9691444,-87.8202528,1,DF,direct to fix,,,,,,,,10.11
@@ -2494,7 +2494,7 @@ KORD,APPROACH,R10RY,10R,A,GIBNS,transition,60,GOOZY,terminal waypoint,41.9466444
 KORD,APPROACH,R10RY,10R,R,,final,10,GOOZY,terminal waypoint,41.9466444,-88.2314472,1,IF,start at fix,,,+,5000,,at or above 5000,,27.19
 KORD,APPROACH,R10RY,10R,R,,final,11,KVENN,terminal waypoint,41.949225,-88.1613056,1,TF,straight to fix,,,+,4000,,at or above 4000,,24.13
 KORD,APPROACH,R10RY,10R,R,,final,20,FLLYN,terminal waypoint,41.9536667,-88.0375361,1,TF,straight to fix,,,+,2300,,at or above 2300,,18.77
-KORD,APPROACH,R10RY,10R,R,,final,21,TRUFL,terminal waypoint,41.9561056,-87.9680444,1,TF,straight to fix,,,V,1300,1308,at or above (step-down) 1300,,15.82
+KORD,APPROACH,R10RY,10R,R,,final,21,TRUFL,terminal waypoint,41.9561056,-87.9680444,1,TF,straight to fix,,,V,1300,1308,"at or above 1300 (step-down, on the descent path 1308)",,15.82
 KORD,APPROACH,R10RY,10R,R,,final,30,CFLCC,terminal waypoint,41.9574944,-87.9278806,1,TF,straight to fix,,,,735,,at 735,,14.14
 KORD,APPROACH,R10RY,10R,R,,missed,40,,,,,0,CA,course to altitude,,90.3,+,1200,,at or above 1200,,
 KORD,APPROACH,R10RY,10R,R,,missed,50,DPA,VOR/DME,41.8903722,-88.3501778,1,DF,direct to fix,R,,+,4000,,at or above 4000,,32.21
@@ -2508,7 +2508,7 @@ KORD,APPROACH,R10RZ,10R,A,GIBNS,transition,60,BOOTR,terminal waypoint,41.9562667
 KORD,APPROACH,R10RZ,10R,R,,final,10,BOOTR,terminal waypoint,41.9562667,-88.2311917,1,IF,start at fix,,,+,5000,,at or above 5000,,27.27
 KORD,APPROACH,R10RZ,10R,R,,final,11,NIRRA,terminal waypoint,41.9565556,-88.1609389,1,TF,straight to fix,,,+,4000,,at or above 4000,,24.19
 KORD,APPROACH,R10RZ,10R,R,,final,20,KUULA,terminal waypoint,41.9569556,-88.0376444,1,TF,straight to fix,,,+,2300,,at or above 2300,,18.83
-KORD,APPROACH,R10RZ,10R,R,,final,21,ALYEA,terminal waypoint,41.9571222,-87.9680694,1,TF,straight to fix,,,V,1300,1308,at or above (step-down) 1300,,15.84
+KORD,APPROACH,R10RZ,10R,R,,final,21,ALYEA,terminal waypoint,41.9571222,-87.9680694,1,TF,straight to fix,,,V,1300,1308,"at or above 1300 (step-down, on the descent path 1308)",,15.84
 KORD,APPROACH,R10RZ,10R,R,,final,30,RW10R,runway,41.9572,-87.9278611,1,TF,straight to fix,,,,735,,at 735,,14.14
 KORD,APPROACH,R10RZ,10R,R,,missed,40,,,,,0,CA,course to altitude,,92.8,+,1200,,at or above 1200,,
 KORD,APPROACH,R10RZ,10R,R,,missed,50,DPA,VOR/DME,41.8903722,-88.3501778,1,DF,direct to fix,R,,+,4000,,at or above 4000,,32.21
@@ -2523,7 +2523,7 @@ KORD,APPROACH,R22R,22R,A,FNUCH,transition,10,FNUCH,terminal waypoint,42.2799472,
 KORD,APPROACH,R22R,22R,A,FNUCH,transition,20,NOLEN,terminal waypoint,42.1913306,-87.6812528,1,TF,straight to fix,,,+,5000,,at or above 5000,,18.95
 KORD,APPROACH,R22R,22R,R,,final,10,NOLEN,terminal waypoint,42.1913306,-87.6812528,1,IF,start at fix,,,+,5000,,at or above 5000,,18.95
 KORD,APPROACH,R22R,22R,R,,final,20,RIDGE,terminal waypoint,42.0582389,-87.8292056,1,TF,straight to fix,,,+,2200,,at or above 2200,,14.01
-KORD,APPROACH,R22R,22R,R,,final,21,PALIE,terminal waypoint,42.0194056,-87.8721944,1,TF,straight to fix,,,V,1200,1238,at or above (step-down) 1200,,13.75
+KORD,APPROACH,R22R,22R,R,,final,21,PALIE,terminal waypoint,42.0194056,-87.8721944,1,TF,straight to fix,,,V,1200,1238,"at or above 1200 (step-down, on the descent path 1238)",,13.75
 KORD,APPROACH,R22R,22R,R,,final,30,RW22R,runway,41.9975361,-87.8963722,1,TF,straight to fix,,,,697,,at 697,,13.9
 KORD,APPROACH,R22R,22R,R,,missed,40,,,,,0,CA,course to altitude,,222.5,+,848,,at or above 848,,
 KORD,APPROACH,R22R,22R,R,,missed,50,EVRSN,terminal waypoint,41.9447722,-87.9546167,1,DF,direct to fix,,,,,,,,15.06
@@ -2538,7 +2538,7 @@ KORD,APPROACH,R27C,27C,A,VOGLR,transition,60,MRRFF,terminal waypoint,41.9878944,
 KORD,APPROACH,R27C,27C,R,,final,10,MRRFF,terminal waypoint,41.9878944,-87.5823028,1,IF,start at fix,,,+,5000,,at or above 5000,,6.93
 KORD,APPROACH,R27C,27C,R,,final,11,JMBBO,terminal waypoint,41.9880611,-87.6524806,1,TF,straight to fix,,,+,4000,,at or above 4000,,6.68
 KORD,APPROACH,R27C,27C,R,,final,20,DRSCL,terminal waypoint,41.9882611,-87.7855306,1,TF,straight to fix,,,+,2200,,at or above 2200,,9.6
-KORD,APPROACH,R27C,27C,R,,final,21,YVONE,terminal waypoint,41.9883056,-87.8584444,1,TF,straight to fix,,,V,1160,1160,at or above (step-down) 1160,,12.17
+KORD,APPROACH,R27C,27C,R,,final,21,YVONE,terminal waypoint,41.9883056,-87.8584444,1,TF,straight to fix,,,V,1160,1160,"at or above 1160 (step-down, on the descent path 1160)",,12.17
 KORD,APPROACH,R27C,27C,R,,final,30,RW27C,runway,41.9883111,-87.8902111,1,TF,straight to fix,,,,708,,at 708,,13.38
 KORD,APPROACH,R27C,27C,R,,missed,40,,,,,0,CA,course to altitude,,273.1,+,1100,,at or above 1100,,
 KORD,APPROACH,R27C,27C,R,,missed,50,UKUNE,terminal waypoint,42.1583444,-88.1990611,1,DF,direct to fix,R,,+,4000,,at or above 4000,,30.46
@@ -2578,7 +2578,7 @@ KORD,APPROACH,R28C,28C,A,VOGLR,transition,60,RZUKO,terminal waypoint,41.9657944,
 KORD,APPROACH,R28C,28C,R,,final,10,RZUKO,terminal waypoint,41.9657944,-87.5822028,1,IF,start at fix,,,+,5000,,at or above 5000,,5.68
 KORD,APPROACH,R28C,28C,R,,final,11,HAZIL,terminal waypoint,41.9658611,-87.6523528,1,TF,straight to fix,,,+,4000,,at or above 4000,,5.36
 KORD,APPROACH,R28C,28C,R,,final,20,SEIKA,terminal waypoint,41.9658722,-87.779925,1,TF,straight to fix,,,+,2300,,at or above 2300,,8.53
-KORD,APPROACH,R28C,28C,R,,final,21,ZUPTI,terminal waypoint,41.9658167,-87.8515972,1,TF,straight to fix,,,V,1260,1278,at or above (step-down) 1260,,11.22
+KORD,APPROACH,R28C,28C,R,,final,21,ZUPTI,terminal waypoint,41.9658167,-87.8515972,1,TF,straight to fix,,,V,1260,1278,"at or above 1260 (step-down, on the descent path 1278)",,11.22
 KORD,APPROACH,R28C,28C,R,,final,30,RW28C,runway,41.9657667,-87.8918111,1,TF,straight to fix,,,,705,,at 705,,12.83
 KORD,APPROACH,R28C,28C,R,,missed,40,,,,,0,CA,course to altitude,,273.0,+,1100,,at or above 1100,,
 KORD,APPROACH,R28C,28C,R,,missed,50,DPA,VOR/DME,41.8903722,-88.3501778,1,DF,direct to fix,L,,+,4000,,at or above 4000,,32.21
@@ -2605,7 +2605,7 @@ KORD,APPROACH,R28LZ,28L,A,VOGLR,transition,60,FITAR,terminal waypoint,41.9573111
 KORD,APPROACH,R28LZ,28L,R,,final,10,FITAR,terminal waypoint,41.9573111,-87.5822222,1,IF,start at fix,,,+,5000,,at or above 5000,,5.21
 KORD,APPROACH,R28LZ,28L,R,,final,11,CAKOS,terminal waypoint,41.9573722,-87.6523611,1,TF,straight to fix,,,+,4000,,at or above 4000,,4.87
 KORD,APPROACH,R28LZ,28L,R,,final,20,PONCC,terminal waypoint,41.9573611,-87.7959806,1,TF,straight to fix,,,+,2200,,at or above 2200,,8.82
-KORD,APPROACH,R28LZ,28L,R,,final,21,ALKYL,terminal waypoint,41.9573028,-87.8600806,1,TF,straight to fix,,,V,1280,1286,at or above (step-down) 1280,,11.33
+KORD,APPROACH,R28LZ,28L,R,,final,21,ALKYL,terminal waypoint,41.9573028,-87.8600806,1,TF,straight to fix,,,V,1280,1286,"at or above 1280 (step-down, on the descent path 1286)",,11.33
 KORD,APPROACH,R28LZ,28L,R,,final,30,RW28L,runway,41.9572472,-87.9002889,1,TF,straight to fix,,,,713,,at 713,,12.99
 KORD,APPROACH,R28LZ,28L,R,,missed,40,,,,,0,CA,course to altitude,,273.0,+,1200,,at or above 1200,,
 KORD,APPROACH,R28LZ,28L,R,,missed,50,CGT,VOR/DME,41.5100056,-87.5715472,1,DF,direct to fix,L,,+,4000,,at or above 4000,,22.25
@@ -2619,7 +2619,7 @@ KORD,APPROACH,R28R,28R,A,VOGLR,transition,60,WAVIE,terminal waypoint,41.9690667,
 KORD,APPROACH,R28R,28R,R,,final,10,WAVIE,terminal waypoint,41.9690667,-87.5822111,1,IF,start at fix,,,+,5000,,at or above 5000,,5.86
 KORD,APPROACH,R28R,28R,R,,final,11,ADAME,terminal waypoint,41.9691389,-87.6523611,1,TF,straight to fix,,,+,4000,,at or above 4000,,5.56
 KORD,APPROACH,R28R,28R,R,,final,20,WILLT,terminal waypoint,41.9691583,-87.7788333,1,TF,straight to fix,,,+,2200,,at or above 2200,,8.61
-KORD,APPROACH,R28R,28R,R,,final,21,FIDAK,terminal waypoint,41.9691056,-87.8524472,1,TF,straight to fix,,,V,1140,1151,at or above (step-down) 1140,,11.35
+KORD,APPROACH,R28R,28R,R,,final,21,FIDAK,terminal waypoint,41.9691056,-87.8524472,1,TF,straight to fix,,,V,1140,1151,"at or above 1140 (step-down, on the descent path 1151)",,11.35
 KORD,APPROACH,R28R,28R,R,,final,30,RW28R,runway,41.9690694,-87.8837278,1,TF,straight to fix,,,,705,,at 705,,12.59
 KORD,APPROACH,R28R,28R,R,,missed,40,,,,,0,CA,course to altitude,,273.0,+,1200,,at or above 1200,,
 KORD,APPROACH,R28R,28R,R,,missed,50,DPA,VOR/DME,41.8903722,-88.3501778,1,DF,direct to fix,L,,+,4000,,at or above 4000,,32.21
@@ -3477,7 +3477,7 @@ KOXI,APPROACH,R18,18,A,NOMES,transition,20,NUVIC,terminal waypoint,41.5173889,-8
 KOXI,APPROACH,R18,18,A,NUVIC,transition,10,NUVIC,terminal waypoint,41.5173889,-86.6623833,1,HF,"hold, one circuit",R,181.0,+,3000,,at or above 3000,,48.48
 KOXI,APPROACH,R18,18,R,,final,10,NUVIC,terminal waypoint,41.5173889,-86.6623833,1,IF,start at fix,,,+,3000,,at or above 3000,,48.48
 KOXI,APPROACH,R18,18,R,,final,20,YAGPU,terminal waypoint,41.4190056,-86.6623111,1,TF,straight to fix,,,+,2300,,at or above 2300,,51.42
-KOXI,APPROACH,R18,18,R,,final,21,WAVGO,terminal waypoint,41.3781639,-86.6622806,1,TF,straight to fix,,,V,1520,1520,at or above (step-down) 1520,,52.79
+KOXI,APPROACH,R18,18,R,,final,21,WAVGO,terminal waypoint,41.3781639,-86.6622806,1,TF,straight to fix,,,V,1520,1520,"at or above 1520 (step-down, on the descent path 1520)",,52.79
 KOXI,APPROACH,R18,18,R,,final,30,RW18,runway,41.3364472,-86.66225,1,TF,straight to fix,,,,723,,at 723,,54.26
 KOXI,APPROACH,R18,18,R,,missed,40,,,,,0,CA,course to altitude,,181.0,+,1200,,at or above 1200,,
 KOXI,APPROACH,R18,18,R,,missed,50,SELOE,waypoint,41.2737333,-86.4376528,1,DF,direct to fix,L,,+,3000,,at or above 3000,,64.68
@@ -3509,7 +3509,7 @@ KPPO,APPROACH,R20,20,A,WOXIN,transition,10,WOXIN,terminal waypoint,41.8866139,-8
 KPPO,APPROACH,R20,20,A,WOXIN,transition,20,BOOTE,terminal waypoint,41.7663028,-86.6395194,1,TF,straight to fix,,,+,2500,,at or above 2500,,44.81
 KPPO,APPROACH,R20,20,R,,final,10,BOOTE,terminal waypoint,41.7663028,-86.6395194,1,IF,start at fix,,,+,2500,,at or above 2500,,44.81
 KPPO,APPROACH,R20,20,R,,final,20,BOTIW,terminal waypoint,41.6594694,-86.6918194,1,TF,straight to fix,,,+,2500,,at or above 2500,,44.01
-KPPO,APPROACH,R20,20,R,,final,21,ZAXEP,terminal waypoint,41.6097472,-86.7160944,1,TF,straight to fix,,,V,1480,1489,at or above (step-down) 1480,,43.99
+KPPO,APPROACH,R20,20,R,,final,21,ZAXEP,terminal waypoint,41.6097472,-86.7160944,1,TF,straight to fix,,,V,1480,1489,"at or above 1480 (step-down, on the descent path 1489)",,43.99
 KPPO,APPROACH,R20,20,R,,final,30,RW20,runway,41.5784306,-86.7313667,1,TF,straight to fix,,,,852,,at 852,,44.1
 KPPO,APPROACH,R20,20,R,,missed,40,,,,,0,CA,course to altitude,,203.1,+,1212,,at or above 1212,,
 KPPO,APPROACH,R20,20,R,,missed,50,YUKIS,terminal waypoint,41.394825,-86.8206,1,DF,direct to fix,,,+,2300,,at or above 2300,,46.48
@@ -3520,7 +3520,7 @@ KPWK,APPROACH,R16,16,A,OYFAM,transition,10,OYFAM,terminal waypoint,42.3500472,-8
 KPWK,APPROACH,R16,16,A,OYFAM,transition,20,HIGUH,waypoint,42.3013444,-88.0011278,1,TF,straight to fix,,,+,2500,,at or above 2500,,30.32
 KPWK,APPROACH,R16,16,R,,final,10,HIGUH,waypoint,42.3013444,-88.0011278,1,IF,start at fix,,,+,2500,,at or above 2500,,30.32
 KPWK,APPROACH,R16,16,R,,final,20,PAMME,terminal waypoint,42.2015889,-87.9483611,1,TF,straight to fix,,,+,2300,,at or above 2300,,24.06
-KPWK,APPROACH,R16,16,R,,final,21,FUGIO,terminal waypoint,42.1544,-87.9234833,1,TF,straight to fix,,,V,1320,1332,at or above (step-down) 1320,,21.14
+KPWK,APPROACH,R16,16,R,,final,21,FUGIO,terminal waypoint,42.1544,-87.9234833,1,TF,straight to fix,,,V,1320,1332,"at or above 1320 (step-down, on the descent path 1332)",,21.14
 KPWK,APPROACH,R16,16,R,,final,30,RW16,runway,42.1233278,-87.9071278,1,TF,straight to fix,,,,695,,at 695,,19.23
 KPWK,APPROACH,R16,16,R,,missed,40,,,,,0,CA,course to altitude,,160.6,+,1200,,at or above 1200,,
 KPWK,APPROACH,R16,16,R,,missed,50,DEERE,waypoint,42.1991333,-87.6039028,1,DF,direct to fix,L,,+,2100,,at or above 2100,,19.31
@@ -3651,8 +3651,8 @@ KPWK,STAR,GOPAC3,,4,OGECA,transition,80,GOPAC,waypoint,42.8167389,-88.4158528,1,
 KPWK,STAR,GOPAC3,,5,ALL,route,10,GOPAC,waypoint,42.8167389,-88.4158528,1,IF,start at fix,,,,,,,,66.28
 KPWK,STAR,GOPAC3,,5,ALL,route,20,TAAIL,waypoint,42.8512167,-88.2798278,1,TF,straight to fix,,,,,,,,65.15
 KPWK,STAR,GOPAC3,,5,ALL,route,30,TAAIL,waypoint,42.8512167,-88.2798278,0,FM,"from fix, expect vectors",,75.0,,,,,,65.15
-KRAC,APPROACH,I04,04,I,,final,10,FIXAX,terminal waypoint,42.6013361,-87.9882861,1,IF,start at fix,,,J,2600,2600,at or above (glideslope intercept) 2600,,46.25
-KRAC,APPROACH,I04,04,I,,final,20,PASER,terminal waypoint,42.6789833,-87.9030194,1,CF,course to fix,,41.0,H,2600,2600,at or above (glideslope) 2600,,49.59
+KRAC,APPROACH,I04,04,I,,final,10,FIXAX,terminal waypoint,42.6013361,-87.9882861,1,IF,start at fix,,,J,2600,2600,at or above 2600 (glide slope intercept 2600),,46.25
+KRAC,APPROACH,I04,04,I,,final,20,PASER,terminal waypoint,42.6789833,-87.9030194,1,CF,course to fix,,41.0,H,2600,2600,at or above 2600 (glide slope 2600),,49.59
 KRAC,APPROACH,I04,04,I,,final,30,CFBHD,terminal waypoint,42.7557694,-87.8184194,1,CF,course to fix,,41.0,,710,,at 710,,53.36
 KRAC,APPROACH,I04,04,I,,missed,40,,,,,0,CA,course to altitude,,41.1,+,1200,,at or above 1200,,
 KRAC,APPROACH,I04,04,I,,missed,50,,,,,0,VI,heading to intercept,,59.9,,,,,,
@@ -3748,7 +3748,7 @@ KRZL,APPROACH,R18,18,A,MAPPS,transition,10,MAPPS,waypoint,41.18165,-86.9423972,1
 KRZL,APPROACH,R18,18,A,MAPPS,transition,20,JITVI,terminal waypoint,41.1488639,-87.1824472,1,TF,straight to fix,,,+,2600,,at or above 2600,,48.18
 KRZL,APPROACH,R18,18,R,,final,10,JITVI,terminal waypoint,41.1488639,-87.1824472,1,IF,start at fix,,,+,2600,,at or above 2600,,48.18
 KRZL,APPROACH,R18,18,R,,final,20,WIRAG,terminal waypoint,41.0404389,-87.1819222,1,TF,straight to fix,,,+,2400,,at or above 2400,,54.18
-KRZL,APPROACH,R18,18,R,,final,21,CUJBA,terminal waypoint,40.9801,-87.1816278,1,TF,straight to fix,,,V,1240,1248,at or above (step-down) 1240,,57.57
+KRZL,APPROACH,R18,18,R,,final,21,CUJBA,terminal waypoint,40.9801,-87.1816278,1,TF,straight to fix,,,V,1240,1248,"at or above 1240 (step-down, on the descent path 1248)",,57.57
 KRZL,APPROACH,R18,18,R,,final,30,RW18,runway,40.9534167,-87.1815,1,TF,straight to fix,,,,738,,at 738,,59.07
 KRZL,APPROACH,R18,18,R,,missed,40,,,,,0,CA,course to altitude,,181.8,+,948,,at or above 948,,
 KRZL,APPROACH,R18,18,R,,missed,50,WUPAL,terminal waypoint,40.7121306,-87.1803389,1,DF,direct to fix,,,+,2600,,at or above 2600,,72.88
@@ -3760,21 +3760,21 @@ KRZL,APPROACH,R36,36,A,BVT,transition,20,WUPAL,terminal waypoint,40.7121306,-87.
 KRZL,APPROACH,R36,36,A,WUPAL,transition,10,WUPAL,terminal waypoint,40.7121306,-87.1803389,1,HF,"hold, one circuit",R,1.8,+,2600,,at or above 2600,,72.88
 KRZL,APPROACH,R36,36,R,,final,10,WUPAL,terminal waypoint,40.7121306,-87.1803389,1,IF,start at fix,,,+,2600,,at or above 2600,,72.88
 KRZL,APPROACH,R36,36,R,,final,20,ZOMDO,terminal waypoint,40.8541694,-87.1810222,1,TF,straight to fix,,,+,2400,,at or above 2400,,64.72
-KRZL,APPROACH,R36,36,R,,final,21,CETEM,terminal waypoint,40.9140889,-87.1813111,1,TF,straight to fix,,,V,1240,1256,at or above (step-down) 1240,,61.3
+KRZL,APPROACH,R36,36,R,,final,21,CETEM,terminal waypoint,40.9140889,-87.1813111,1,TF,straight to fix,,,V,1240,1256,"at or above 1240 (step-down, on the descent path 1256)",,61.3
 KRZL,APPROACH,R36,36,R,,final,30,RW36,runway,40.9424389,-87.1814472,1,TF,straight to fix,,,,714,,at 714,,59.69
 KRZL,APPROACH,R36,36,R,,missed,40,,,,,0,CA,course to altitude,,1.8,+,931,,at or above 931,,
 KRZL,APPROACH,R36,36,R,,missed,50,JITVI,terminal waypoint,41.1488639,-87.1824472,1,DF,direct to fix,,,+,2600,,at or above 2600,,48.18
 KRZL,APPROACH,R36,36,R,,missed,60,JITVI,terminal waypoint,41.1488639,-87.1824472,1,HM,hold until told,R,181.8,+,2600,,at or above 2600,,48.18
-KSBN,APPROACH,I09R,09R,I,,final,10,PRAIR,terminal waypoint,41.700125,-86.5784389,1,IF,start at fix,,,J,2600,2600,at or above (glideslope intercept) 2600,,48.26
-KSBN,APPROACH,I09R,09R,I,,final,20,KNUTE,terminal waypoint,41.7023917,-86.4482389,1,CF,course to fix,,94.0,H,2600,2546,at or above (glideslope) 2600,,53.93
+KSBN,APPROACH,I09R,09R,I,,final,10,PRAIR,terminal waypoint,41.700125,-86.5784389,1,IF,start at fix,,,J,2600,2600,at or above 2600 (glide slope intercept 2600),,48.26
+KSBN,APPROACH,I09R,09R,I,,final,20,KNUTE,terminal waypoint,41.7023917,-86.4482389,1,CF,course to fix,,94.0,H,2600,2546,at or above 2600 (glide slope 2546),,53.93
 KSBN,APPROACH,I09R,09R,I,,final,30,RW09R,runway,41.7043278,-86.3294167,1,CF,course to fix,,94.0,,845,,at 845,,59.14
 KSBN,APPROACH,I09R,09R,I,,missed,40,MISHA,terminal waypoint,41.7060194,-86.2190361,1,DF,direct to fix,,,+,3000,,at or above 3000,,63.99
 KSBN,APPROACH,I09R,09R,I,,missed,50,MISHA,terminal waypoint,41.7060194,-86.2190361,1,HM,hold until told,R,273.8,+,3000,,at or above 3000,,63.99
 KSBN,APPROACH,I27L,27L,A,MISHA,transition,10,MISHA,terminal waypoint,41.7060194,-86.2190361,1,IF,start at fix,,,-,6000,,at or below 6000,,63.99
 KSBN,APPROACH,I27L,27L,A,MISHA,transition,20,MISHA,terminal waypoint,41.7060194,-86.2190361,0,PI,procedure turn,R,48.8,+,2400,,at or above 2400,,63.99
 KSBN,APPROACH,I27L,27L,A,MISHA,transition,30,MISHA,terminal waypoint,41.7060194,-86.2190361,1,CF,course to fix,,273.8,+,2000,,at or above 2000,,63.99
-KSBN,APPROACH,I27L,27L,I,,final,10,NORNA,terminal waypoint,41.7077444,-86.0985833,1,IF,start at fix,,,J,2000,2000,at or above (glideslope intercept) 2000,,69.3
-KSBN,APPROACH,I27L,27L,I,,final,20,MISHA,terminal waypoint,41.7060194,-86.2190361,1,TF,straight to fix,,274.0,H,2000,1961,at or above (glideslope) 2000,,63.99
+KSBN,APPROACH,I27L,27L,I,,final,10,NORNA,terminal waypoint,41.7077444,-86.0985833,1,IF,start at fix,,,J,2000,2000,at or above 2000 (glide slope intercept 2000),,69.3
+KSBN,APPROACH,I27L,27L,I,,final,20,MISHA,terminal waypoint,41.7060194,-86.2190361,1,TF,straight to fix,,274.0,H,2000,1961,at or above 2000 (glide slope 1961),,63.99
 KSBN,APPROACH,I27L,27L,I,,final,30,RW27L,runway,41.7048111,-86.2986194,1,CF,course to fix,,274.0,,822,,at 822,,60.49
 KSBN,APPROACH,I27L,27L,I,,missed,40,,,,,0,CA,course to altitude,,273.8,+,1500,,at or above 1500,,
 KSBN,APPROACH,I27L,27L,I,,missed,50,MISHA,terminal waypoint,41.7060194,-86.2190361,1,DF,direct to fix,R,,+,3000,,at or above 3000,,63.99
@@ -3841,7 +3841,7 @@ KSBN,APPROACH,R27R,27R,A,JJANN,transition,10,JJANN,waypoint,41.9747361,-85.98413
 KSBN,APPROACH,R27R,27R,A,JJANN,transition,20,PAWFX,terminal waypoint,41.7177917,-86.0693333,1,TF,straight to fix,,,+,2500,,at or above 2500,,70.51
 KSBN,APPROACH,R27R,27R,R,,final,10,PAWFX,terminal waypoint,41.7177917,-86.0693333,1,IF,start at fix,,,+,2500,,at or above 2500,,70.51
 KSBN,APPROACH,R27R,27R,R,,final,20,COIRO,terminal waypoint,41.7158833,-86.2028417,1,TF,straight to fix,,,+,2400,,at or above 2400,,64.61
-KSBN,APPROACH,R27R,27R,R,,final,21,TROLR,terminal waypoint,41.7150611,-86.2574111,1,TF,straight to fix,,,V,1200,1619,at or above (step-down) 1200,,62.2
+KSBN,APPROACH,R27R,27R,R,,final,21,TROLR,terminal waypoint,41.7150611,-86.2574111,1,TF,straight to fix,,,V,1200,1619,"at or above 1200 (step-down, on the descent path 1619)",,62.2
 KSBN,APPROACH,R27R,27R,R,,final,30,RW27R,runway,41.7141917,-86.3130333,1,TF,straight to fix,,,,823,,at 823,,59.76
 KSBN,APPROACH,R27R,27R,R,,missed,40,,,,,0,CA,course to altitude,,273.9,+,1140,,at or above 1140,,
 KSBN,APPROACH,R27R,27R,R,,missed,50,WASIK,terminal waypoint,41.7098028,-86.5721056,1,DF,direct to fix,,,+,2400,,at or above 2400,,48.41
@@ -3860,8 +3860,8 @@ KUGN,APPROACH,I23,23,A,OBK,transition,30,WAUKE,terminal waypoint,42.4643139,-87.
 KUGN,APPROACH,I23,23,A,TALOR,transition,10,TALOR,waypoint,42.5906,-87.6225972,1,IF,start at fix,,,,,,,,42.78
 KUGN,APPROACH,I23,23,A,TALOR,transition,20,,,,,0,VI,heading to intercept,,180.0,,,,,,
 KUGN,APPROACH,I23,23,A,TALOR,transition,30,WISIL,terminal waypoint,42.5053389,-87.7389722,1,CF,course to fix,,231.5,+,3000,,at or above 3000,,37.97
-KUGN,APPROACH,I23,23,I,,final,10,WISIL,terminal waypoint,42.5053389,-87.7389722,1,IF,start at fix,,,J,3000,1900,at or above (glideslope intercept) 3000,,37.97
-KUGN,APPROACH,I23,23,I,,final,20,WAUKE,terminal waypoint,42.4643139,-87.8017222,1,CF,course to fix,,231.0,H,1900,1868,at or above (glideslope) 1900,,36.02
+KUGN,APPROACH,I23,23,I,,final,10,WISIL,terminal waypoint,42.5053389,-87.7389722,1,IF,start at fix,,,J,3000,1900,at or above 3000 (glide slope intercept 1900),,37.97
+KUGN,APPROACH,I23,23,I,,final,20,WAUKE,terminal waypoint,42.4643139,-87.8017222,1,CF,course to fix,,231.0,H,1900,1868,at or above 1900 (glide slope 1868),,36.02
 KUGN,APPROACH,I23,23,I,,final,30,RW23,runway,42.4267722,-87.858975,1,CF,course to fix,,231.0,,776,,at 776,,34.49
 KUGN,APPROACH,I23,23,I,,missed,40,,,,,0,CA,course to altitude,,231.5,+,1600,,at or above 1600,,
 KUGN,APPROACH,I23,23,I,,missed,50,WAUKE,terminal waypoint,42.4643139,-87.8017222,1,CF,course to fix,L,26.6,+,2300,,at or above 2300,,36.02
@@ -3885,7 +3885,7 @@ KUGN,APPROACH,R05,05,A,PLSNT,transition,10,PLSNT,terminal waypoint,42.39285,-88.
 KUGN,APPROACH,R05,05,A,PLSNT,transition,20,FOVOJ,terminal waypoint,42.2932944,-88.0616389,1,TF,straight to fix,,,+,2400,,at or above 2400,,31.49
 KUGN,APPROACH,R05,05,R,,final,10,FOVOJ,terminal waypoint,42.2932944,-88.0616389,1,IF,start at fix,,,+,2400,,at or above 2400,,31.49
 KUGN,APPROACH,R05,05,R,,final,20,BILCO,terminal waypoint,42.3590639,-87.9619278,1,TF,straight to fix,,,+,2400,,at or above 2400,,32.45
-KUGN,APPROACH,R05,05,R,,final,21,HIGEK,terminal waypoint,42.3938194,-87.909125,1,TF,straight to fix,,,V,1400,1400,at or above (step-down) 1400,,33.37
+KUGN,APPROACH,R05,05,R,,final,21,HIGEK,terminal waypoint,42.3938194,-87.909125,1,TF,straight to fix,,,V,1400,1400,"at or above 1400 (step-down, on the descent path 1400)",,33.37
 KUGN,APPROACH,R05,05,R,,final,30,RW05,runway,42.41585,-87.8756056,1,TF,straight to fix,,,,766,,at 766,,34.09
 KUGN,APPROACH,R05,05,R,,missed,40,,,,,0,CA,course to altitude,,51.4,+,976,,at or above 976,,
 KUGN,APPROACH,R05,05,R,,missed,50,LIRIC,terminal waypoint,42.5316139,-87.6988139,1,DF,direct to fix,,,+,2300,,at or above 2300,,39.36
@@ -4031,7 +4031,7 @@ KVPZ,APPROACH,R18,18,A,CHETT,transition,20,RODLE,terminal waypoint,41.6552972,-8
 KVPZ,APPROACH,R18,18,A,RODLE,transition,10,RODLE,terminal waypoint,41.6552972,-87.0087333,1,HF,"hold, one circuit",R,181.6,+,2600,,at or above 2600,,30.86
 KVPZ,APPROACH,R18,18,R,,final,10,RODLE,terminal waypoint,41.6552972,-87.0087333,1,IF,start at fix,,,+,2600,,at or above 2600,,30.86
 KVPZ,APPROACH,R18,18,R,,final,20,SIPTE,terminal waypoint,41.5559139,-87.0078528,1,TF,straight to fix,,,+,2600,,at or above 2600,,33.93
-KVPZ,APPROACH,R18,18,R,,final,21,LABSE,terminal waypoint,41.5066972,-87.0074194,1,TF,straight to fix,,,V,1660,1660,at or above (step-down) 1660,,35.72
+KVPZ,APPROACH,R18,18,R,,final,21,LABSE,terminal waypoint,41.5066972,-87.0074194,1,TF,straight to fix,,,V,1660,1660,"at or above 1660 (step-down, on the descent path 1660)",,35.72
 KVPZ,APPROACH,R18,18,R,,final,30,RW18,runway,41.4622056,-87.007025,1,TF,straight to fix,,,,810,,at 810,,37.47
 KVPZ,APPROACH,R18,18,R,,missed,40,,,,,0,CA,course to altitude,,181.6,+,1059,,at or above 1059,,
 KVPZ,APPROACH,R18,18,R,,missed,50,CUKIK,terminal waypoint,41.3877444,-87.0063694,1,DF,direct to fix,,,,,,,,40.61
@@ -4044,7 +4044,7 @@ KVPZ,APPROACH,R27,27,A,NOMES,transition,10,NOMES,waypoint,41.522725,-86.5012667,
 KVPZ,APPROACH,R27,27,A,NOMES,transition,20,FEVIX,terminal waypoint,41.45165,-86.7383583,1,TF,straight to fix,,,+,2600,,at or above 2600,,47.48
 KVPZ,APPROACH,R27,27,R,,final,10,FEVIX,terminal waypoint,41.45165,-86.7383583,1,IF,start at fix,,,+,2600,,at or above 2600,,47.48
 KVPZ,APPROACH,R27,27,R,,final,20,POYIN,terminal waypoint,41.4521,-86.8723028,1,TF,straight to fix,,,+,2600,,at or above 2600,,42.53
-KVPZ,APPROACH,R27,27,R,,final,21,COLBI,terminal waypoint,41.4523056,-86.9588917,1,TF,straight to fix,,,V,1320,1337,at or above (step-down) 1320,,39.49
+KVPZ,APPROACH,R27,27,R,,final,21,COLBI,terminal waypoint,41.4523056,-86.9588917,1,TF,straight to fix,,,V,1320,1337,"at or above 1320 (step-down, on the descent path 1337)",,39.49
 KVPZ,APPROACH,R27,27,R,,final,30,RW27,runway,41.4523722,-86.9943556,1,TF,straight to fix,,,,819,,at 819,,38.28
 KVPZ,APPROACH,R27,27,R,,missed,40,,,,,0,CA,course to altitude,,272.2,+,1020,,at or above 1020,,
 KVPZ,APPROACH,R27,27,R,,missed,50,KEYVE,terminal waypoint,41.4525,-87.0940944,1,DF,direct to fix,,,,,,,,35.08

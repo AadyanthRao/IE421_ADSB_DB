@@ -26,7 +26,8 @@ routes.csv, one row per leg, in flying order within each procedure/transition:
   "heading, expect vectors" that name a fix, often the airport, only as a
   reference: draw and measure routes through on_path fixes only), path_term, leg
   (the path terminator in words), turn, course_deg (magnetic), alt_desc,
-  alt1_ft, alt2_ft, alt_rule (e.g. "at or above 9000"), speed_kt, distance_nm
+  alt1_ft, alt2_ft, alt_rule (e.g. "at or above 9000", or on an approach
+  "at or above 5000 (glide slope intercept 2300)"), speed_kt, distance_nm
   (fix from the centre).
 
 How a route ends matters. Many Chicago arrivals end in a "from fix, expect
@@ -68,10 +69,14 @@ PATH_TERM = {
     "VR": "heading to radial", "PI": "procedure turn", "HA": "hold to altitude", "HF": "hold, one circuit",
     "HM": "hold until told",
 }
-ALT_DESC = {" ": "at", "+": "at or above", "-": "at or below", "B": "between", "C": "at or above (2nd)",
-            "G": "glideslope at", "H": "at or above (glideslope)", "I": "at (glideslope intercept)",
-            "J": "at or above (glideslope intercept)", "V": "at or above (step-down)",
-            "X": "at (step-down)", "Y": "at or below (step-down)"}
+# ARINC 424 altitude description (5.29): the constraint on altitude 1, and for some
+# codes what altitude 2 is. "C" constrains altitude 2 itself; "B" is between the two.
+ALT_DESC = {" ": "at", "@": "at", "+": "at or above", "-": "at or below", "C": "at or above",
+            "G": "at", "H": "at or above", "I": "at", "J": "at or above",
+            "V": "at or above", "X": "at", "Y": "at or below"}
+ALT2_NOTE = {"G": "glide slope", "H": "glide slope", "I": "glide slope intercept", "J": "glide slope intercept",
+             "V": "step-down, on the descent path", "X": "step-down, on the descent path",
+             "Y": "step-down, on the descent path"}
 
 # legs whose path ends at their fix: the fix is a point on the flown path. Other legs
 # (e.g. VM "heading, expect vectors", CA "course to altitude") name a fix only as a
@@ -185,6 +190,21 @@ def runway_of(kind: str, proc: str) -> str:
     return m.group(1) if m else ""
 
 
+def alt_rule(ad: str, a1: int | None, a2: int | None) -> str:
+    """The altitude constraint in words, e.g. "at or above 5000 (glide slope intercept 2300)"."""
+    if ad == "C":                                                           # at or above altitude 2
+        a = a2 if a2 is not None else a1
+        return "" if a is None else f"at or above {a}"
+    if a1 is None:
+        return ""
+    if ad == "B" and a2 is not None:
+        return f"between {a2} and {a1}"
+    rule = f"{ALT_DESC.get(ad, ad)} {a1}"
+    if ad in ALT2_NOTE and a2 is not None:
+        rule += f" ({ALT2_NOTE[ad]} {a2})"
+    return rule
+
+
 def legs(lines, fx, apt, airports: set[str], center) -> list[dict]:
     out = []
     for ln in lines:
@@ -197,10 +217,7 @@ def legs(lines, fx, apt, airports: set[str], center) -> list[dict]:
         p, fkind = lookup(fx, ln, a, apt)
         pt = ln[47:49].strip()
         a1, a2, ad = parse_alt(ln[84:89]), parse_alt(ln[89:94]), ln[82]
-        rule = ""
-        if a1 is not None:
-            word = ALT_DESC.get(ad, ad)
-            rule = (f"between {a2} and {a1}" if ad == "B" and a2 is not None else f"{word} {a1}")
+        rule = alt_rule(ad, a1, a2)
         course = ln[70:74].strip()
         speed = ln[99:102].strip()
         out.append({
@@ -311,7 +328,9 @@ def cmd_build(a) -> int:
     cyc = cycle_of(lines)
     procs = {(r["airport"], r["kind"], r["procedure"]) for r in rows}
     unresolved = sum(1 for r in rows if r["fix"] and r["lat"] == "")
-    print(f"CIFP cycle {cyc or '?'}: {len(chosen)} airports with procedures within {a.radius_nm} NM, "
+    where = f"within {a.radius_nm:g} NM" if not a.airports else "asked for"
+    print(f"CIFP cycle {cyc or '?'}: {len({r['airport'] for r in rows})} airports with procedures "
+          f"(of {len(chosen)} airports {where}), "
           f"{len(procs)} procedures, {len(rows)} legs ({unresolved} fixes without a position)")
     for k in ("STAR", "SID", "APPROACH"):
         by = {}
@@ -319,7 +338,7 @@ def cmd_build(a) -> int:
             if kind == k:
                 by.setdefault(ap, []).append(pr)
         if by:
-            busiest = sorted(by.items(), key=lambda x: -len(x[1]))[:4]
+            busiest = sorted(by.items(), key=lambda x: (-len(x[1]), x[0]))[:4]
             print(f"  {k}: " + "; ".join(f"{ap} {len(p)}" for ap, p in busiest))
     vec = {(r["airport"], r["procedure"]) for r in rows if r["kind"] == "STAR" and r["path_term"] in ("FM", "VM")}
     stars = {(r["airport"], r["procedure"]) for r in rows if r["kind"] == "STAR"}
