@@ -23,3 +23,20 @@ def test_lookup_size_and_no_owner(tmp_path):
     assert t["size"]["A00011"] == "light" and t.model["A00011"] == 'CESSNA "172"'
     assert list(t["size"][["A00020", "A00021", "A00022"]]) == ["helicopter", "unknown", "other"]
     assert len(t) == len(sent) and "OWNER NAME" not in t.to_csv()
+
+
+def test_several_captures_one_row_each(tmp_path):
+    path = tmp_path / "list.csv.gz"
+    with gzip.open(path, "wt") as f:
+        f.write("A00000;N0;B738;00;BOEING 737-800;2016;OWNER NAME;\n")
+    for day, rows in (("d1", {"a00000": "A3", "a00001": "A1"}), ("d2", {"a00000": "A3", "a00002": "A7"})):
+        (tmp_path / day).mkdir()
+        pd.DataFrame({"icao_hex": list(rows), "category": list(rows.values()), "non_icao": False}) \
+            .to_parquet(tmp_path / day / "aircraft.parquet")
+    out = tmp_path / "types.csv"
+    import subprocess
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "..", "tools", "aircraft_types.py"),
+                    str(tmp_path / "d1" / "aircraft.parquet"), str(tmp_path / "d2" / "aircraft.parquet"), str(path),
+                    "-o", str(out)], check=True, capture_output=True)
+    t = pd.read_csv(out)
+    assert sorted(t.icao_hex) == ["A00000", "A00001", "A00002"]

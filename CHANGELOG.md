@@ -8,12 +8,22 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 ## [Unreleased]
 
 ### Added
+- `tools/aircraft_types.py` takes several `aircraft.parquet` files (the fair
+  test's days) and writes one row per aircraft.
+- Step 0 review fixes: finals must track towards the runway (12 -> 1 cluster),
+  business-jet operators are not airlines, the check 1 tie rule is stated with
+  four tie-breaks (all fail), early-warning clusters counted. Branch still empty.
+- `tools/merge_receivers.py`: merges the two antennas' Parquet folders of one
+  recording into one, without duplicates. Follows the clock offset between the
+  receivers every 60 s (refuses over 1 s unless `--shift`), pairs each rx2
+  message with at most one rx1 message of the same content within tens of
+  microseconds, renumbers `msg_id` and recounts `aircraft`. `--check-only`
+  writes nothing.
 - Step 0 of the fair-test plan on Nov 19: `tools/pair_classes.py` (encounter
   labels and the descriptive strata), `tools/step0_score.py` (chunked scoring),
   `tools/step0_breakdown.py` (false-alarm clusters, gate (i), swept-volume
   checks), `results/step0_nov19.txt`, `docs/step0.md`. Result: gate (i) fails,
   S fails check 1, so the 4th slot stays empty.
-  
 - `tools/join_recordings.py`: joins the Parquet folders of consecutive
   recording pieces (Dec 9: 113 per receiver) into one folder per day and
   receiver, renumbering `msg_id` and merging `aircraft`, with seam checks.
@@ -93,9 +103,6 @@ Commit `d059c65`.
 
 ### Added
 
-- Step 0 review fixes: finals must track towards the runway (12 -> 1 cluster),
-  business-jet operators are not airlines, the check 1 tie rule is stated with
-  four tie-breaks (all fail), early-warning clusters counted. Branch still empty.
 - Camera cross-check (`camera/`): camera model (WGS-84 to ECEF to ENU to
   pixel, pixel rays, two-camera triangulation) and `camera_check.py` with
   `survey`, `predict`, `calibrate` and `verify`.

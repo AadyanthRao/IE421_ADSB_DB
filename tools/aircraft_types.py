@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Look up the model of every aircraft in a capture by its ICAO address.
 
-    python3 tools/aircraft_types.py PARQUET_DIR/aircraft.parquet aircraft.csv.gz -o types.csv
+    python3 tools/aircraft_types.py PARQUET_DIR/aircraft.parquet [MORE/aircraft.parquet ...] aircraft.csv.gz -o types.csv
+
+Several captures (the fair test's days) give one table: an aircraft seen on more than
+one day appears once.
 
 aircraft.csv.gz is the public list behind tar1090 (about 9 MB, updated weekly):
     https://github.com/wiedehopf/tar1090-db/raw/refs/heads/csv/aircraft.csv.gz
@@ -63,11 +66,11 @@ def classify(aircraft: pd.DataFrame, known: pd.DataFrame) -> pd.DataFrame:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("aircraft", help="aircraft.parquet of a capture")
+    ap.add_argument("aircraft", nargs="+", help="aircraft.parquet of one or more captures")
     ap.add_argument("list", help="aircraft.csv.gz")
     ap.add_argument("-o", "--out", required=True)
     o = ap.parse_args()
-    a = pd.read_parquet(o.aircraft)
+    a = pd.concat([pd.read_parquet(p, columns=None) for p in o.aircraft], ignore_index=True)
     if "non_icao" in a:
         a = a[~a.non_icao.fillna(False).astype(bool)]      # made-up addresses: not in any registry
     t = classify(a, read_list(o.list))
