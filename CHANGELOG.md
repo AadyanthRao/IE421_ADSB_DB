@@ -8,6 +8,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 ## [Unreleased]
 
 ### Added
+- `tools/calibrate.py` and `docs/calibration.md`: isotonic calibration of a
+  risk column on the tuning days (Nov 19-20 only), cross-fitted by pair halves,
+  top block pooled to at least 20 pairs, "unknown" above the fitted range,
+  `--holdout DAY` to judge a day with the other days' chart. Autopilot's numbers
+  run low (about 2.3x for scores 0.05-0.5, more below); the Nov 19 chart carries
+  over to Nov 20. Fitted on Nov 19 and Nov 20 14:00-18:00Z (local data). Part of the gap is by design (one moment vs any moment in
+  300 s), and the chart belongs to the current settings.
+  `tools/step0_score.py --day nov20` scores the second tuning day.
 - `tools/aircraft_types.py` takes several `aircraft.parquet` files (the fair
   test's days) and writes one row per aircraft.
 - Step 0 review fixes: finals must track towards the runway (12 -> 1 cluster),
