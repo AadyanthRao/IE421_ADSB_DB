@@ -35,10 +35,11 @@ sections below when things change; keep this file short and current.
 | December data | **Dec 9** (08:20–11:35 Central, rx1 + rx2, 226 pieces) and **Dec 14** (19:21–19:26, rx1, rx2, RTL-SDR) converted on Aadyanth's laptop: 0 errors. **Dec 8** (21:17, ~19.5 min, rx1 + rx2) not converted yet. Not scored (rule 1). |
 | Night video aircraft detector (Aryan) | PR #28: 6 of 6 tracks matched radio on Dec 14; only tested on that one video |
 | Published FAA routes table (Aadyanth) | merged (#29): for labels/context only, see `docs/routes.md` |
-| Join Dec 9 pieces into one folder per day (Aadyanth) | merged (#30). Dec 9 joined on Aadyanth's laptop before the empty-table fix: **rerun it** |
+| Join Dec 9 pieces into one folder per day (Aadyanth) | merged (#30). **Dec 9 rejoined and rx1 + rx2 merged** on Aadyanth's laptop (Dec 18): 11,868,093 messages, 1,928 aircraft, clock offset 0 (one radio). Counts only |
 | **Step 0** of the fair-test plan (Aadyanth) | PR #31. Nov 19: 139 false-alarm clusters, mostly GA (91 GA-GA); finals 12. Gate (i) fails, swept-volume S fails check 1 → **4th question slot stays empty** unless the team overrules |
 | Merge rx1 + rx2 without duplicates (Aadyanth) | PR #32: `tools/merge_receivers.py`; `--check-only` is allowed on December |
 | Isotonic calibration (Aadyanth) | PR #33: autopilot under-confident ~2× on Nov 19 (0.10-0.20 → 34% entered). Nov 20 still to add |
+| Types table for several days (Aadyanth) | PR #35: `aircraft_types.py` takes all the fair test's days at once |
 | Fair-test safeguards + draft plan (Aadyanth) | PR #34, **team OK needed**: entry-level catch and tie counts in `fresh_test` answers; `docs/FAIR_TEST_PLAN_DRAFT.md` with the exact `choose` command |
 | Dependabot #27 / #15 (Group 09 decoder bump) | **hold until after the fair test** |
 | Course VM | not here yet (professor: "soon") |
@@ -101,8 +102,8 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 4. Ask the professor for a second night video and the VM date.
 
 **Aadyanth**
-- Rerun `join_recordings.py` on Dec 9 (the first run predates the empty-table fix), then `merge_receivers.py --check-only`.
-- Get PRs #31–#33 reviewed and merged; #34 waits for the team.
+- Merge Dec 14's rx1 + rx2 (leave out the RTL-SDR).
+- Get PRs #31–#33 and #35 reviewed and merged; #34 waits for the team.
 - Share Dec 14 radio Parquet with Aryan via Box (it has positions, so not git).
 - Convert Dec 8, or ask Sahil.
 
