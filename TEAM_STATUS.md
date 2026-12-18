@@ -34,8 +34,13 @@ sections below when things change; keep this file short and current.
 | Person 2 data prep (`tools/recordings.py`, `airports.csv`) | merged (#26) |
 | December data | **Dec 9** (08:20–11:35 Central, rx1 + rx2, 226 pieces) and **Dec 14** (19:21–19:26, rx1, rx2, RTL-SDR) converted on Aadyanth's laptop: 0 errors. **Dec 8** (21:17, ~19.5 min, rx1 + rx2) not converted yet. Not scored (rule 1). |
 | Night video aircraft detector (Aryan) | PR #28: 6 of 6 tracks matched radio on Dec 14; only tested on that one video |
-| Published FAA routes table (Aadyanth) | PR #29: for labels/context only, see `docs/routes.md` |
-| Join Dec 9 pieces into one folder per day (Aadyanth) | PR #30: needed before the fair test |
+| Published FAA routes table (Aadyanth) | merged (#29): for labels/context only, see `docs/routes.md` |
+| Join Dec 9 pieces into one folder per day (Aadyanth) | merged (#30). **Dec 9 rejoined and rx1 + rx2 merged** on Aadyanth's laptop (Dec 18): 11,868,093 messages, 1,928 aircraft, clock offset 0 (one radio). Counts only |
+| **Step 0** of the fair-test plan (Aadyanth) | merged (#31); review fixes in PR #36. Nov 19: 139 false-alarm clusters, mostly GA (91 GA-GA); finals 1 (heading for the runway). Gate (i) fails, swept-volume S fails check 1 under every tie-break → **4th question slot stays empty** unless the team overrules |
+| Merge rx1 + rx2 without duplicates (Aadyanth) | merged (#32): `tools/merge_receivers.py`; `--check-only` is allowed on December |
+| Isotonic calibration (Aadyanth) | PR #33: autopilot's numbers run low on Nov 19, about 2.4× for scores 0.05-0.5 (0.10-0.20 → 34% entered), more below. ~160 entries from 119 pairs. Nov 20 still to add |
+| Types table for several days (Aadyanth) | PR #35: `aircraft_types.py` takes all the fair test's days at once |
+| Fair-test safeguards + draft plan (Aadyanth) | PR #34, **team OK needed**: entry-level catch and tie counts in `fresh_test` answers; `docs/FAIR_TEST_PLAN_DRAFT.md` with the exact `choose` command |
 | Dependabot #27 / #15 (Group 09 decoder bump) | **hold until after the fair test** |
 | Course VM | not here yet (professor: "soon") |
 
@@ -49,17 +54,18 @@ sections below when things change; keep this file short and current.
    - About 3h40m of data, roughly 20 entries.
    - The 95% interval on a false-alarm difference is about ±20–30 points, so the fair test will likely come back "not proven" for every question.
    - Plan for that, and report effect sizes and intervals, not pass/fail.
-4. **`verify/kalman_compare.py` `compare` always measures differences against `main`,** the same model that sets the catch level. A "new rule vs autopilot at `current`'s operating point" question needs a `baseline=` argument, plus a unit test that `baseline == main` reproduces today's output. Add it **before** the plan is frozen.
-5. **Catch is counted in prediction rows, not distinct entries.** This over-weights pairs that linger before entering. Report entry-level catch (`entries_warned`/`of`) next to it.
+4. **`verify/kalman_compare.py` `compare` always measures differences against `main`,** the same model that sets the catch level. **Correction (Dec 18):** `fresh_test.question` already calls `compare(u, [old, new], main=old)`, so each question uses the old model's own operating point and needs no `baseline=`. It would only matter for comparing two models at a third model's catch, which no planned question does.
+5. **Catch is counted in prediction rows, not distinct entries.** This over-weights pairs that linger before entering. PR #34 reports entry-level catch with an interval, and tie counts (issue 6), beside each answer.
 6. **`false_share` raises an alarm on every row tied at the cut.** Score ties near 1.0 add false alarms.
 7. **Score vs label mismatch.** `risk/pair_risk.py` `outlook` scores the chance of being inside the volume at **one 5-s instant**. The label (`verify/forecast_check.py` `observe`) is "inside at **any** second in 300 s".
 8. **Eligibility is judged at the prediction moment only.** `drop_low` (below 150 ft above ground, or both within 5 NM of an airport below 1,000 ft above it) is checked then, but the label keeps counting after an aircraft becomes ineligible.
-9. **Dec 9 is 113 pieces per receiver.** `fresh_test.py` wants one folder per day; use `tools/join_recordings.py` (PR #30). Decoding restarts at each seam, so a few positions are lost there.
+9. **Dec 9 is 113 pieces per receiver.** `fresh_test.py` wants one folder per day; use `tools/join_recordings.py` (merged, #30). Decoding restarts at each seam, so a few positions are lost there.
 10. **The video detector has seen one video.** It needs a second night video it has never seen. Dec 9's video is daytime; ask the professor.
 11. **Small planes and helicopters have no published routes.** Published routes don't help prediction (`verify/KALMAN.md`, "Roads"); learned routes (`risk/roads.py`) do for airliners.
 12. **WSL clones on the C: drive can get Windows line endings.**
     - Symptom: `git status` shows every file modified, and scripts fail with exit 127.
     - Fix: `git config core.autocrlf false`, `git config core.eol lf`, check `git diff --ignore-cr-at-eol --stat` is empty, then `git stash`.
+13. **PR #28 adds new files to `verify/` that the fair-test fingerprint does not cover.** `fresh_test.fingerprint()` hashes only `kalman_compare.py`, `forecast_check.py`, `fresh_test.py` and `pair_cpa.py` in `verify/`. That is fine if none of them decides a score; check before freezing.
 
 ---
 
@@ -67,7 +73,7 @@ sections below when things change; keep this file short and current.
 
 The team may add **one** new question to `verify/fresh_test.py`. Proposed procedure, from a structured review of the options:
 
-1. **Step 0 (Nov 19 only, ~1 day): break down autopilot's false alarms** at the fair-test operating point by encounter cluster.
+1. **Step 0 (Nov 19 only, ~1 day): break down autopilot's false alarms** at the fair-test operating point by encounter cluster. **Done (#31, fixes #36): branch "empty"**; see `docs/step0.md`.
    - Classes, in this priority: parallel/same final, departure × arrival crossing, in-trail, level-off, update gap, eligibility edge, near the boundary (within 0.5 NM / 300 ft), GA, other.
 2. **Pick exactly one rule, in this order:**
    - (a) **O'Hare/Midway landing-lane rule**, only if that class is ≥25% of false-alarm clusters (≥30 clusters) and wins under both priority orders.
@@ -90,21 +96,21 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 ## Next steps
 
 **Team**
-1. Agree on the plan above, then write and freeze it (`fresh_test.py choose`) **before** anyone scores December.
+1. Read PR #34's `docs/FAIR_TEST_PLAN_DRAFT.md`, agree (4th slot empty? merged or rx1-only?), then freeze it (`fresh_test.py choose`) **before** anyone scores December.
 2. Join Dec 9 (PR #30) and convert Dec 8.
 3. Run the fair test once. Write up with effect sizes.
 4. Ask the professor for a second night video and the VM date.
 
 **Aadyanth**
-- Run `join_recordings.py` on Dec 9.
-- Get PRs #29 and #30 reviewed.
+- Merge Dec 14's rx1 + rx2 (leave out the RTL-SDR).
+- Get PRs #33, #35 and #36 reviewed and merged; #34 waits for the team.
 - Share Dec 14 radio Parquet with Aryan via Box (it has positions, so not git).
 - Convert Dec 8, or ask Sahil.
 
 **Sahil**
 - Convert Dec 8; he has the file, and `scan` already reads it right.
-- Review #29 and #30.
-- Lead writing the fair-test plan, including the `baseline=` change (issue 4).
+- Review #31–#34.
+- Lead the fair-test plan from the draft in #34 (`baseline=` is not needed, issue 4).
 
 **Aryan**
 - Freeze the detector settings.
