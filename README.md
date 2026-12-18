@@ -1,3 +1,6 @@
+> ## ⚠️ Team status, known issues and next steps: read [`TEAM_STATUS.md`](TEAM_STATUS.md) first
+> **December recordings are the unseen fair test: do not score them yet.** AI assistants: also see [`AGENTS.md`](AGENTS.md).
+
 # IE 421 ADS-B historical database
 
 IE 421 (High-Frequency Trading), University of Illinois Urbana-Champaign,
