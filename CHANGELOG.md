@@ -27,6 +27,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   message with at most one rx1 message of the same content within tens of
   microseconds, renumbers `msg_id` and recounts `aircraft`. `--check-only`
   writes nothing.
+- Study notes in `docs/studies/`: pressure altitude against GNSS height
+  (`altitudes.md`), parallel landings at O'Hare (`parallel-landings.md`), what
+  the second antenna of Dec 8 adds (`second-antenna.md`, counts only), and
+  warnings by aircraft size over Nov 19 to 24 (`alarms-by-size.md`: 94% of
+  warnings involve no large aircraft; for two large aircraft 87% are false),
+  and the live engine over a whole day (`live-full-day.md`: 10.5 ms per
+  evaluation, 91% of close approaches warned, a median of 106 s before).
 - Step 0 of the fair-test plan on Nov 19: `tools/pair_classes.py` (encounter
   labels and the descriptive strata), `tools/step0_score.py` (chunked scoring),
   `tools/step0_breakdown.py` (false-alarm clusters, gate (i), swept-volume
