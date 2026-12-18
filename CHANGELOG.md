@@ -9,6 +9,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 
 ### Added
 
+- `verify/fresh_test.py` answers also report entry-level catch (new minus old,
+  500 pair resamples, seed 5), whether it agrees with the row verdict, and rows
+  tied at each cut. Draft plan: `docs/FAIR_TEST_PLAN_DRAFT.md`. Needs team OK.
 - `tools/join_recordings.py`: joins the Parquet folders of consecutive
   recording pieces (Dec 9: 113 per receiver) into one folder per day and
   receiver, renumbering `msg_id` and merging `aircraft`, with seam checks.
