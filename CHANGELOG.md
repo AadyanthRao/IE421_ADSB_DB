@@ -93,6 +93,8 @@ Commit `d059c65`.
 
 ### Added
 
+- `tools/aircraft_types.py` takes several `aircraft.parquet` files (the fair
+  test's days) and writes one row per aircraft.
 - Camera cross-check (`camera/`): camera model (WGS-84 to ECEF to ENU to
   pixel, pixel rays, two-camera triangulation) and `camera_check.py` with
   `survey`, `predict`, `calibrate` and `verify`.
