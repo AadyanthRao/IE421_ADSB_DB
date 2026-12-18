@@ -95,6 +95,6 @@ learned from earlier aircraft (`risk/roads.py`) did better.
 **As a label, not a filter.** Tagging a pair with the routes each aircraft is on
 ("parallel approaches to 10L and 10C") can explain a warning, and gives an LLM
 the context for "is this expected and safe?". Hiding such pairs is risky: a rule
-like that removed 3 recorded close approaches in an earlier check. Any change to
+like that removed 3 recorded close approaches in an earlier check by Sahil (not repeated here). Any change to
 what is ranked must be named in `verify/fresh_test.py`'s plan before the
 December recordings are scored.
