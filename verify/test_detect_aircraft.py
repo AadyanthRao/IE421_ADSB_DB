@@ -20,8 +20,16 @@ class DetectorTests(unittest.TestCase):
         times = [1_000_000_001, 1_037_456_789, 1_070_000_000]
         track = [(0, 10, 20, 80), (2, 14, 24, 80)]
         rows = detector.rows([track], times)
-        self.assertEqual(rows[1], ("1970-01-01T00:00:01.037456789Z", 24.5, 44.5, "T1"))
+        self.assertEqual(rows[1], ("1970-01-01T00:00:01.037456789Z", 24.5, 44.5, "T1", False))
+        self.assertEqual([row[4] for row in rows], [True, False, True])
         self.assertEqual(len(rows), 3)
+
+    def test_overlapping_tracks_keep_independent_observed_flags(self):
+        tracks = [[(0, 1, 1, 80), (2, 3, 3, 80)], [(1, 5, 5, 80), (2, 6, 6, 80)]]
+        rows = detector.rows(tracks, [123, 234, 345])
+        middle = {r[3]: r[4] for r in rows if r[0] == detector.utc(234)}
+        self.assertEqual(middle, {"T1": False, "T2": True})
+        self.assertEqual(sum(1 for row in rows if row[4]), 4)
 
     def test_reject_broken_alignment(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -227,7 +235,7 @@ class TrackQualityTests(unittest.TestCase):
             with patch.object(sys, "argv", ["detect", str(video), "-o", str(output)]), \
                     patch.object(detector, "frames", return_value=images), patch("sys.stdout", new=io.StringIO()):
                 detector.main()
-            self.assertEqual(output.read_text().splitlines(), ["utc_time,u,v,track_id"])
+            self.assertEqual(output.read_text().splitlines(), ["utc_time,u,v,track_id,observed"])
             report = Path(tmp) / "track_quality.csv"
             self.assertEqual(report.read_text().splitlines(), [",".join(detector.QUALITY_FIELDS)])
 
@@ -250,6 +258,8 @@ class TrackQualityTests(unittest.TestCase):
             self.assertEqual([s["track_id"] for s in summaries], ["T1", "T2"])
             for summary in summaries:
                 count = sum(row["track_id"] == summary["track_id"] for row in rows)
+                observed = sum(r["track_id"] == summary["track_id"] and r["observed"] == "True" for r in rows)
+                self.assertEqual(observed, int(summary["observed_frames"]))
                 self.assertEqual(count, int(summary["observed_frames"]) + int(summary["interpolated_frames"]))
             self.assertFalse((Path(tmp) / "track_quality.csv").exists())
 

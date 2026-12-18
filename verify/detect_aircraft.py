@@ -281,16 +281,20 @@ def detect(points, fps):
     return [t for t in tracks if moving(t, fps) and not repeated_sweeps(t, points, fps)]
 
 
+DETECTION_FIELDS = ("utc_time", "u", "v", "track_id", "observed")
+
+
 def rows(tracks, times):
     """Interpolate only between linked sightings, then restore full-resolution pixel centers."""
     out = []
     for number, track in enumerate(tracks, 1):
         frames, x, y, _ = np.array(track).T
+        sightings = {point[0] for point in track}
         indices = np.arange(int(frames[0]), int(frames[-1]) + 1)
         u = 2 * np.interp(indices, frames, x) + 0.5
         v = 2 * np.interp(indices, frames, y) + 0.5
         for i, a, b in zip(indices, u, v):
-            out.append((utc(times[i]), round(a, 2), round(b, 2), f"T{number}"))
+            out.append((utc(times[i]), round(a, 2), round(b, 2), f"T{number}", i in sightings))
     return sorted(out)
 
 
@@ -390,7 +394,7 @@ def main():
         quality = [track_quality(track, times, f"T{k}") for k, track in enumerate(tracks, 1)]
         with args.output.open("w", newline="", encoding="utf-8") as file:
             writer = csv.writer(file)
-            writer.writerow(["utc_time", "u", "v", "track_id"])
+            writer.writerow(DETECTION_FIELDS)
             writer.writerows(detections)
         with quality_path.open("w", newline="", encoding="utf-8") as file:
             report = csv.DictWriter(file, fieldnames=QUALITY_FIELDS)
@@ -399,7 +403,7 @@ def main():
         if args.annotated_video:
             print(f"CSVs written. Rendering {args.annotated_video}", flush=True)
             render(args.video, args.annotated_video, args.ffmpeg, args.encoder,
-                   [utc(ns) for ns in times], tracks, detections, quality)
+                   [utc(ns) for ns in times], detections, quality)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"{len(times)} frames, {len(tracks)} tracks, {len(detections)} rows in {args.output}")

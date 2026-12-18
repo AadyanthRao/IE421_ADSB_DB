@@ -25,7 +25,7 @@ class AnnotationTests(unittest.TestCase):
         times = [1_000_000_001, 1_000_000_101, 1_000_000_201]
         tracks = [[(0, 140, 150, 80), (2, 160, 130, 80)]]
         rows = detector.rows(tracks, times)
-        frames = video.index_frames(list(map(detector.utc, times)), tracks, rows)
+        frames = video.index_frames(list(map(detector.utc, times)), rows)
         self.assertEqual(frames, [{"T1": (140, 150, True)}, {"T1": (150, 140, False)}, {"T1": (160, 130, True)}])
 
     def test_ring_does_not_cover_target_and_estimate_is_distinct(self):
@@ -90,7 +90,7 @@ class AnnotationTests(unittest.TestCase):
             with patch.object(video, "frame_rate", return_value=25), patch.object(video.subprocess, "Popen") as popen:
                 popen.return_value.__enter__.return_value.stdout = io.BytesIO(b"short")
                 with self.assertRaisesRegex(ValueError, "truncated video frame"):
-                    video.render("test.mp4", output, "ffmpeg", "libx264", [self.stamp], [], [], [])
+                    video.render("test.mp4", output, "ffmpeg", "libx264", [self.stamp], [], [])
                 # A private temporary directory would leave a restricted ACL on Windows.
                 staged = Path(popen.call_args_list[1].args[0][-1])
                 self.assertEqual(staged.parent, output.parent)

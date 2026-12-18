@@ -47,16 +47,15 @@ def frame_rate(ffmpeg, video, count):
     return (Fraction(count - 1) / (base * (max(pts) - min(pts)))).limit_denominator(100000)
 
 
-def index_frames(stamps, tracks, detections):
+def index_frames(stamps, detections):
     """Join by exact UTC before rounding for display. Retain the original sighting mask."""
     lookup = {stamp: i for i, stamp in enumerate(stamps)}
-    observed = {f"T{k}": {p[0] for p in t} for k, t in enumerate(tracks, 1)}
     frames = [{} for _ in stamps]
-    for stamp, u, v, name in detections:
+    for stamp, u, v, name, observed in detections:
         i = lookup[stamp]
         # Invert the detector's pixel-center scaling.
         x, y = round((u - 0.5) / 2), round((v - 0.5) / 2)
-        frames[i][name] = (x, y, i in observed[name])
+        frames[i][name] = (x, y, observed)
     return frames
 
 
@@ -174,10 +173,10 @@ def encoder_options(encoder):
     return ["-b:v", "16M"]
 
 
-def render(video, output, ffmpeg, encoder, stamps, tracks, detections, quality):
+def render(video, output, ffmpeg, encoder, stamps, detections, quality):
     """Stream every source frame once and only publish a complete, successfully encoded MP4."""
     fps = frame_rate(ffmpeg, video, len(stamps))
-    frames = index_frames(stamps, tracks, detections)
+    frames = index_frames(stamps, detections)
     overlay = Overlay(quality, float(fps), len(frames))
     common = [ffmpeg, "-nostdin", "-loglevel", "error", "-xerror"]
     decode = common + ["-i", str(video), "-map", "0:v:0", "-vf", "scale=1920:1080:flags=area",

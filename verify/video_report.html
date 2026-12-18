@@ -137,6 +137,11 @@ function renderReport(d) {
     if(!t.runs.length) html += '<tr><td colspan="3">No elapsed-time outliers.</td></tr>';
     html += '</tbody></table></div></div><p class="note">Overlapping tracks count once per frame in the totals. Timing flags alone cannot establish frame loss or absolute synchronization with radio.</p>';
   }
+  if(t?.pts_alignment){
+    const p=t.pts_alignment;
+    html += '<p><strong>Compare timestamps</strong> · <a href="detections.csv">Original CSV times</a> · <a href="detections_pts.csv">Video times anchored to CSV</a></p>';
+    html += '<p class="note">Across all frames the median absolute change was '+p.median_abs_shift_ms.toFixed(3)+' ms. The largest change was '+p.max_abs_shift_ms.toFixed(3)+' ms at frame '+num(p.max_abs_shift_frame)+'. Both files use the same positions. The timeline and timing flags above use the original CSV.</p>';
+  }
   html += '</section><section><h2>Independent comparison</h2>';
   if(!ref) html += '<p>No reference CSV supplied. Aircraft recovery, false tracks and pixel error remain unverified.</p>';
   else {

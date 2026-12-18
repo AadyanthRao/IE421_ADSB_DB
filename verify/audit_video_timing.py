@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 import numpy as np
 
@@ -209,22 +210,57 @@ def audit(rows, pts, clocks):
     }, issues
 
 
-def attach_tracks(report, issues, rows, detections):
+def anchor_pts(rows, pts):
+    """Align relative video time to the median CSV origin, keeping epoch math in integer ns."""
+    if len(rows) != len(pts) or len(pts) < 2 or not np.all(np.isfinite(pts)):
+        raise ValueError("expected one finite PTS per CSV row")
+    elapsed = [round(float(ms - pts[0]) * 1_000_000) for ms in pts]
+    if any(a >= b for a, b in zip(elapsed, elapsed[1:])):
+        raise ValueError("video PTS must increase at nanosecond resolution")
+    offsets = sorted(row[1] - delta for row, delta in zip(rows, elapsed))
+    mid = len(offsets) // 2
+    origin = (offsets[mid] + offsets[(len(offsets) - 1) // 2]) // 2
+    aligned = [origin + delta for delta in elapsed]
+    shifts = np.array([abs(stamp - row[1]) for stamp, row in zip(aligned, rows)]) / 1e6
+    return aligned, {
+        "method": "median_csv_minus_elapsed_pts",
+        "first_utc": utc(origin),
+        "median_abs_shift_ms": round(float(np.median(shifts)), 6),
+        "p95_abs_shift_ms": round(float(np.percentile(shifts, 95)), 6),
+        "max_abs_shift_ms": round(float(shifts.max()), 6),
+        "max_abs_shift_frame": int(shifts.argmax()) + 1,
+    }
+
+
+def attach_tracks(report, issues, rows, detections, aligned=None):
     """Join the detector's exact UTC strings without rounding or nearest-time guesses."""
     frames = {utc(row[1]): i for i, row in enumerate(rows, 1)}
     affected = {issue["frame"]: issue for issue in issues}
     summaries = {}
     seen = set()
+    exported = []
     with detections.open(newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)
         if not {"utc_time", "track_id"}.issubset(reader.fieldnames or []):
             raise ValueError("expected utc_time and track_id in the detections CSV")
+        if aligned is not None:
+            if not {"u", "v"}.issubset(reader.fieldnames) or {"csv_utc_time", "frame"} & set(reader.fieldnames):
+                raise ValueError("PTS export requires original detector coordinates and timestamps")
+            exported.append([*reader.fieldnames, "csv_utc_time", "frame"])
         for row in reader:
             frame = frames.get(row["utc_time"])
             name = row["track_id"]
             if not frame or not name or (name, frame) in seen:
                 raise ValueError(f"unmatched timestamp, missing ID or duplicate on detections line {reader.line_num}")
             seen.add((name, frame))
+            if aligned is not None:
+                if None in row or None in row.values():
+                    raise ValueError(f"invalid detection on line {reader.line_num}")
+                if "observed" in row and row["observed"] not in ("True", "False"):
+                    raise ValueError(f"invalid observed flag on line {reader.line_num}")
+                original = row["utc_time"]
+                row["utc_time"] = utc(aligned[frame-1])
+                exported.append([*(row[k] for k in reader.fieldnames), original, frame])
             stats = summaries.setdefault(name, {"rows": 0, "flagged": 0, "ffmpeg_elapsed_outliers": 0})
             stats["rows"] += 1
             if frame in affected:
@@ -234,6 +270,19 @@ def attach_tracks(report, issues, rows, detections):
                 if "ffmpeg_elapsed_minus_video_outlier" in issue["flags"]:
                     stats["ffmpeg_elapsed_outliers"] += 1
     report["tracks"] = summaries
+    return exported
+
+
+def write_pts(path, exported):
+    """Publish only complete exports after validating all joins."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
+        tmp = Path(file.name)
+    try:
+        with tmp.open("w", newline="", encoding="utf-8") as file:
+            csv.writer(file).writerows(exported)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def main():
@@ -241,6 +290,8 @@ def main():
     parser.add_argument("video", type=Path)
     parser.add_argument("--timestamps", type=Path, help="default: video basename with .csv")
     parser.add_argument("--detections", type=Path, help="optional detector CSV with exact frame timestamps")
+    parser.add_argument("--export-pts", action="store_true",
+                        help="also write detections_pts.csv with video PTS anchored to median CSV time")
     parser.add_argument("--output-dir", type=Path, help="default: video directory")
     parser.add_argument("--ffmpeg", default=os.environ.get("FFMPEG", "ffmpeg"))
     args = parser.parse_args()
@@ -248,14 +299,24 @@ def main():
     folder = args.output_dir or args.video.parent
     summary = folder / "timing_summary.json"
     details = folder / "timing_issues.csv"
+    pts_output = folder / "detections_pts.csv"
+    if args.export_pts and not args.detections:
+        parser.error("--export-pts requires --detections")
     inputs = {p.resolve() for p in (args.video, timestamps, args.detections) if p}
-    if {summary.resolve(), details.resolve()} & inputs:
+    outputs = [summary, details] + ([pts_output] if args.export_pts else [])
+    if any(p.is_symlink() or p.resolve() in inputs or
+           (p.exists() and any(q.exists() and p.samefile(q) for q in inputs)) for p in outputs):
         parser.error("timing reports would overwrite an input")
     try:
         rows = read_csv(timestamps)
-        report, issues = audit(rows, *read_video(args.video, args.ffmpeg))
+        pts, clocks = read_video(args.video, args.ffmpeg)
+        report, issues = audit(rows, pts, clocks)
+        exported = []
         if args.detections and not report["error_types"]:
-            attach_tracks(report, issues, rows, args.detections)
+            aligned = None
+            if args.export_pts:
+                aligned, report["pts_alignment"] = anchor_pts(rows, pts)
+            exported = attach_tracks(report, issues, rows, args.detections, aligned)
         folder.mkdir(parents=True, exist_ok=True)
         fields = ["frame", "flags", "track_ids", *COLUMNS, "video_interval_ms", "ffmpeg_interval_ms",
                   "ffplay_interval_ms", "ffmpeg_elapsed_minus_video_ms", "ffplay_minus_ffmpeg_ms"]
@@ -263,6 +324,9 @@ def main():
             writer = csv.DictWriter(file, fieldnames=fields)
             writer.writeheader()
             writer.writerows(issues)
+        if exported:
+            write_pts(pts_output, exported)
+            print(f"CSV-anchored video times in {pts_output}")
         summary.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

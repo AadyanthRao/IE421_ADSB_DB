@@ -29,7 +29,8 @@ or check its frame count. Hidden names, linked directories, prior batch folders,
 
 Open `index.html` in the output folder for links to individual reports. The same
 summary is available as `batch_summary.csv`. Each recording has its own directory
-with detections, track quality, timing audit and offline report. Track IDs start
+with both `detections.csv` and `detections_pts.csv`, track quality, timing audit and offline report.
+The batch verifies both detection files before reusing a completed result. Track IDs start
 over for each clip. Timing marked **review** indicates frames to inspect. A **failed**
 row gives the error and the batch continues with the next recording. If FFmpeg prints
 an unreadable embedded clock, the timing audit retries once from the beginning.
@@ -71,7 +72,7 @@ ffmpeg -ss 157 -i ../IE421-video/annotated.mp4 -t 25 -map 0:v:0 -c:v copy -movfl
 ```
 
 - **Solid rings** mark direct sightings. **Dashed rings** mark estimates between sightings.
-  The renderer uses the detector's original sighting indices, which the CSVs alone cannot recover.
+  The renderer uses the same `observed` flag as the detection CSV.
 - Each label gives a track ID and its quality score out of 100. Green, amber and red indicate
   high, medium and low quality. A low score is a prompt for review.
 - Fading trails show up to four seconds of recent positions, including interpolated ones.
@@ -94,8 +95,13 @@ python verify/test_annotate_video.py -v
 
 The frame CSV must have one-based consecutive `serial` and strictly increasing `ffmpeg_unix_ns`.
 The command checks that the decoded frame count agrees before writing the output.
-Each row contains `utc_time,u,v,track_id` with UTC from the corresponding frame, full-size pixel coordinates
+Each row contains `utc_time,u,v,track_id,observed` with UTC from the corresponding frame, full-size pixel coordinates
 measured from the upper left, and an ID such as `T1` local to that clip. IDs need not agree across different detectors.
+The final column is `True` for a directly detected light and `False` for a position filled between two sightings.
+This describes the source of a position, not whether the light is a confirmed aircraft.
+With Python's CSV reader, use `row["observed"] == "True"` to select sightings. Both strings are nonempty.
+The quality report checks the flags against per-track totals. Older files with four columns remain readable.
+Rerun the detector to recover the flags for older recordings.
 
 FFmpeg supplies half-resolution luma for every frame. The detector estimates the skyline from persistent spatial
 texture in the first frame, checks local contrast and uses a brightness-weighted centroid for each light.
@@ -176,12 +182,46 @@ Status `ok` or `review` exits 0. Count mismatches, broken serials, repeated or b
 and embedded record mismatches produce `error` and exit 1. In this case the audit skips offset
 estimates and track association. Malformed inputs and command failures exit 2.
 
+### Compare original CSV times with video presentation times
+
+The batch command creates both files automatically. For one recording, run the detector first,
+then use the audit's optional export. Use a separate results folder for each clip.
+
+```sh
+clip=../IE421-video/20261214T192114.916818175_android
+out=../IE421-video-phase3
+mkdir -p "$out"
+python verify/detect_aircraft.py "$clip.mp4" -o "$out/detections.csv"
+python verify/audit_video_timing.py "$clip.mp4" --detections "$out/detections.csv" --output-dir "$out" --export-pts
+python verify/video_report.py "$clip.csv" --results-dir "$out"
+```
+
+- `detections.csv` retains the original frame CSV times. Use this file for the timing audit and
+  the report. The tracker, interpolation, quality scores and annotated video use the original workflow.
+- `detections_pts.csv` uses CSV-anchored presentation timestamps (PTS) in `utc_time`. It preserves
+  every position, ID and observation flag, and adds `csv_utc_time` and the one-based `frame`.
+  The same frame gets the same time across tracks. An older input lacking flags stays unflagged.
+- `timing_summary.json` includes `pts_alignment` with the estimated UTC of frame one and absolute
+  changes over all video frames. The timing flags continue to describe the original clocks.
+
+For each frame, subtract the first decoded PTS and round the elapsed time to nanoseconds.
+Estimate UTC at frame one from the median of `ffmpeg_unix_ns - elapsed_ns` over **all** frames,
+including frames without tracks. For an even count, take the midpoint rounded down to an integer
+nanosecond. Add that single origin to each elapsed time. This preserves variable frame intervals
+and limits the influence of startup buffering. Epoch values stay in integer nanoseconds.
+
+An alignment error prevents a new PTS export. Always check the command exit status before
+using results from an existing directory. A previous successful export may still be present.
+The alternative timeline assumes a constant clock offset. It cannot correct clock drift or establish
+the absolute exposure time. Compare both exports using the same reference and matching settings
+before drawing conclusions about radio agreement. No radio data enters either export.
+
 ## Review track quality
 
 The detector writes `track_quality.csv` beside the detections. For multiple videos in one
 directory, give each run a different `--quality-output PATH` and `-o PATH` to avoid overwriting reports.
 Join the two files on `track_id` within a clip. Only the original light sightings contribute evidence.
-The four-column detections file includes interpolated positions and lacks contrast measurements,
+The detections file includes interpolated positions and lacks contrast measurements,
 so generating the report requires rerunning the detector on the original video.
 
 Sort by `confidence_score` ascending to review the weakest tracks first. This is a heuristic
@@ -252,7 +292,9 @@ python verify/score_detections.py /path/to/sahil/detections.csv ../IE421-video/d
 python verify/test_detect_aircraft.py -v
 ```
 
-Both CSVs use the same four columns. The scorer pairs a reference time with the nearest unused predicted
+The scorer reads `utc_time,u,v,track_id` from both CSVs and ignores additional columns. Both
+timing exports can be scored. Filter a separate copy first for an observed-only comparison.
+The scorer pairs a reference time with the nearest unused predicted
 time within 20 ms in chronological order. A pair of tracks is eligible if at least three paired frames
 are within 20 full-resolution pixels and those hits cover both 20% of all reference rows for that aircraft
 and 50% of paired frames. Use `--ms` and `--radius` to vary the time and distance tolerances.

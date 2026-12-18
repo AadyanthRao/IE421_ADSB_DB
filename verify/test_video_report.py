@@ -58,6 +58,16 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(runs[1]["tracks"], ["T1", "T2"])
         self.assertEqual(runs[2]["tracks"], [])
 
+    def test_observed_column_is_checked_against_quality(self):
+        flagged = [row + [i < 8] for i, row in enumerate(self.rows)]
+        self.write("detections.csv", self.headers + ["observed"], flagged)
+        self.assertEqual(self.build()["observed"], 8)
+        for value in ("", "1", "False"):
+            flagged[0][-1] = value
+            self.write("detections.csv", self.headers + ["observed"], flagged)
+            with self.assertRaisesRegex(ValueError, "observed"):
+                self.build()
+
     def test_optional_inputs(self):
         r = self.build()
         self.assertIsNone(r["timing"])

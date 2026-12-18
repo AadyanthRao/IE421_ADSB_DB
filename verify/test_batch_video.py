@@ -88,7 +88,7 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(len(set(reports)), 3)
 
     def test_modified_output_and_invalid_manifest(self):
-        for filename in ("detections.csv", "complete.json", "video_quality.json"):
+        for filename in ("detections.csv", "detections_pts.csv", "complete.json", "video_quality.json"):
             row = self.process()[0]
             path = (self.root / row["report"]).with_name(filename)
             path.write_bytes(b"changed")

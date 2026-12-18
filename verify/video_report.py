@@ -31,6 +31,7 @@ def csv_rows(path, required):
 def read_candidates(folder, times):
     indices = {detect_aircraft.utc(t): i for i, t in enumerate(times, 1)}
     frames = defaultdict(set)
+    sightings = Counter()
     for row in csv_rows(folder / "detections.csv", ["utc_time", "track_id", "u", "v"]):
         name = row["track_id"]
         index = indices.get(row["utc_time"])
@@ -39,6 +40,10 @@ def read_candidates(folder, times):
         if not (0 <= float(row["u"]) < 3840 and 0 <= float(row["v"]) < 2160):
             raise ValueError(f"invalid 4K coordinates for {name}")
         frames[name].add(index)
+        if "observed" in row:
+            if row["observed"] not in ("True", "False"):
+                raise ValueError(f"invalid observed flag for {name}")
+            sightings[name] += int(row["observed"] == "True")
 
     tracks = {}
     fields = ["track_id", "observed_frames", "interpolated_frames", "confidence_score", "quality", "max_gap_s"]
@@ -48,6 +53,8 @@ def read_candidates(folder, times):
             raise ValueError(f"duplicate or unknown quality track {name}")
         first, last = min(frames[name]), max(frames[name])
         observed, estimated = int(row["observed_frames"]), int(row["interpolated_frames"])
+        if name in sightings and sightings[name] != observed:
+            raise ValueError(f"observed flags disagree with track quality for {name}")
         if (observed < 1 or estimated < 0 or observed + estimated != len(frames[name])
                 or last - first + 1 != len(frames[name])):
             raise ValueError(f"inconsistent coverage for {name}")
@@ -115,6 +122,7 @@ def timing_report(folder, times, frames, tracks):
         "max_interval_ms": audit["intervals"]["ffmpeg"]["max_ms"],
         "max_interval_frame": audit["intervals"]["ffmpeg"]["max_ending_frame"],
         "trend_ms_per_min": audit["offsets"]["ffmpeg_elapsed_minus_video"]["trend_ms_per_minute"],
+        "pts_alignment": audit.get("pts_alignment") if (folder / "detections_pts.csv").is_file() else None,
     }
 
 

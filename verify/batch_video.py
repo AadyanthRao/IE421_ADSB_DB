@@ -23,7 +23,7 @@ else:
 
 
 HERE = Path(__file__).resolve().parent
-BASE_FILES = ("detections.csv", "track_quality.csv", "timing_summary.json", "timing_issues.csv",
+BASE_FILES = ("detections.csv", "detections_pts.csv", "track_quality.csv", "timing_summary.json", "timing_issues.csv",
               "video_quality.html", "video_quality.json")
 GENERATED = {"annotated.mp4", "annotated_preview.mp4"}
 FIELDS = ("recording", "status", "frames", "tracks", "observed", "interpolated",
@@ -121,7 +121,7 @@ def process(video, stamps, folder, ffmpeg, encoder):
     render = ["--annotated-video", folder / "annotated.mp4", "--encoder", encoder] if encoder else []
     run_step("detect_aircraft.py", [*common, "-o", detections, *render])
     try:
-        run_step("audit_video_timing.py", [*common, "--output-dir", folder, "--detections", detections])
+        run_step("audit_video_timing.py", [*common, "--output-dir", folder, "--detections", detections, "--export-pts"])
     except ValueError as exc:
         summary = folder / "timing_summary.json"
         if summary.is_file():

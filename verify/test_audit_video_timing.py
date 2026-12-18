@@ -26,6 +26,96 @@ class VideoTimingTests(unittest.TestCase):
         return timing.audit(self.rows if rows is None else rows, pts,
                             [None] * len(pts) if clocks is None else clocks)
 
+    def test_median_anchor_preserves_nanoseconds_and_variable_frame_intervals(self):
+        epoch = 1_800_000_000_000_000_001
+        elapsed = [0, 30_000_000, 60_000_000, 100_000_000, 140_000_000]
+        # A first-frame clock error must not shift the whole video.
+        pts = 725.25 + np.array(elapsed) / 1e6
+        rows = [(i+1, epoch + dt + noise) for i, (dt, noise) in
+                enumerate(zip(elapsed, [-800_000_000, 0, 0, 0, 1_000_000]))]
+        aligned, stats = timing.anchor_pts(rows, pts)
+        self.assertEqual(aligned, [epoch + dt for dt in elapsed])
+        self.assertEqual(stats["first_utc"], timing.utc(epoch))
+        self.assertEqual(stats["max_abs_shift_ms"], 800)
+        self.assertEqual(stats["max_abs_shift_frame"], 1)
+        self.assertEqual(stats["median_abs_shift_ms"], 0)
+
+    def test_even_anchor_never_converts_absolute_epoch_to_float(self):
+        start = 1_800_000_000_000_000_001
+        times, _ = timing.anchor_pts([(1, start), (2, start+33_333_335)], np.array([0., 1000/30]))
+        self.assertEqual(times, [start+1, start+33_333_334])
+
+    def test_invalid_video_clock_cannot_be_anchored(self):
+        rows = [(1, 100), (2, 200)]
+        for pts in ([1], [1, 1], [2, 1], [1, np.nan], [0, 1e-8]):
+            with self.subTest(pts=pts), self.assertRaises(ValueError):
+                timing.anchor_pts(rows, np.array(pts))
+
+    def test_pts_export_preserves_exact_source_rows_and_shared_frames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = self.rows[:3]
+            pts = np.array([80., 120., 161.])
+            (root / "clip.csv").write_text("serial,ffmpeg_unix_ns\n" +
+                                           "".join(f"{i},{t}\n" for i, t, _ in rows))
+            detections = root / "detections.csv"
+            stamp = timing.utc(rows[-1][1])
+            raw = (f"utc_time,u,v,track_id,observed\n{stamp},2.00,3,T1,False\n"
+                   f"{stamp},4,5,T2,True\n")
+            detections.write_text(raw)
+            argv = ["audit", str(root / "clip.mp4"), "--detections", str(detections), "--export-pts"]
+            with patch.object(sys, "argv", argv), patch("sys.stdout", new=io.StringIO()), \
+                    patch.object(timing, "read_video", return_value=(pts, [None]*3)):
+                self.assertEqual(timing.main(), 0)
+            self.assertEqual(detections.read_text(), raw)
+            with (root / "detections_pts.csv").open(newline="") as stream:
+                adjusted = list(csv.DictReader(stream))
+            self.assertEqual(len(adjusted), 2)
+            self.assertEqual(adjusted[0]["u"], "2.00")
+            self.assertEqual([r["observed"] for r in adjusted], ["False", "True"])
+            for record in adjusted:
+                self.assertEqual(record["frame"], "3")
+                self.assertEqual(record["csv_utc_time"], stamp)
+                self.assertEqual(record["utc_time"], timing.utc(rows[-1][1] + 1_000_000))
+            alignment = json.loads((root / "timing_summary.json").read_text())["pts_alignment"]
+            self.assertEqual(alignment["max_abs_shift_ms"], 1.)
+
+    def test_export_cannot_invent_sightings_for_legacy_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "detections.csv"
+            header = "utc_time,u,v,track_id"
+            stamp = timing.utc(self.rows[0][1])
+            aligned, _ = timing.anchor_pts(self.rows, self.pts)
+            path.write_text(header + "\n")
+            empty = timing.attach_tracks({}, [], self.rows, path, aligned)
+            self.assertEqual(empty, [[*header.split(","), "csv_utc_time", "frame"]])
+            path.write_text(f"{header}\n{stamp},1,2,T1\n")
+            result = timing.attach_tracks({}, [], self.rows, path, aligned)
+            self.assertEqual(result[0], empty[0])
+            self.assertEqual(result[1], [stamp, "1", "2", "T1", stamp, 1])
+            path.write_text(f"{header},observed\n{stamp},1,2,T1,unknown\n")
+            with self.assertRaisesRegex(ValueError, "invalid observed"):
+                timing.attach_tracks({}, [], self.rows, path, aligned)
+
+    def test_bad_alignment_does_not_export_or_clobber_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "clip.csv").write_text("serial,ffmpeg_unix_ns\n1,1000\n2,2000\n")
+            output = root / "detections_pts.csv"
+            detections = root / "detections.csv"
+            detections.write_text("utc_time,u,v,track_id,observed\n")
+            argv = ["audit", str(root / "clip.mp4"), "--export-pts", "--detections", str(detections)]
+            with patch.object(sys, "argv", argv), patch("sys.stdout", new=io.StringIO()), \
+                    patch.object(timing, "read_video", return_value=(self.pts, [None]*len(self.pts))):
+                self.assertEqual(timing.main(), 1)
+            self.assertFalse(output.exists())
+            output.write_text("original")
+            argv[-1] = str(output)
+            with patch.object(sys, "argv", argv), patch("sys.stderr", new=io.StringIO()), \
+                    self.assertRaises(SystemExit):
+                timing.main()
+            self.assertEqual(output.read_text(), "original")
+
     def test_clean_with_constant_offset(self):
         report, issues = self.run_audit(clocks=self.rows)
         self.assertEqual(issues, [])
