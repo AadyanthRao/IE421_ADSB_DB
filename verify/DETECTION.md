@@ -11,6 +11,43 @@ python verify/detect_aircraft.py ../IE421-video/20261214T192114.916818175_androi
 Use `--timestamps PATH` for a differently named frame CSV, or `--ffmpeg PATH` for an FFmpeg executable outside PATH.
 The detector reads one video and its timestamps. No camera calibration, radio input, reference positions or target count are required.
 
+## Process a folder of night recordings
+
+Point the batch command at a folder containing only recordings approved for analysis.
+It searches subfolders for MP4s and expects a matching `.csv` beside each video.
+Use a separate, empty output directory on the first run.
+
+```sh
+python verify/batch_video.py ../IE421-video -o ../IE421-video-batch --dry-run
+python verify/batch_video.py ../IE421-video -o ../IE421-video-batch
+```
+
+The optional dry run checks CSV structure, frame numbering, timestamp order and the
+availability of previous results. It writes nothing and cannot detect a broken video
+or check its frame count. Hidden names, linked directories, prior batch folders,
+`annotated.mp4` and `annotated_preview.mp4` are skipped.
+
+Open `index.html` in the output folder for links to individual reports. The same
+summary is available as `batch_summary.csv`. Each recording has its own directory
+with detections, track quality, timing audit and offline report. Track IDs start
+over for each clip. Timing marked **review** indicates frames to inspect. A **failed**
+row gives the error and the batch continues with the next recording. If FFmpeg prints
+an unreadable embedded clock, the timing audit retries once from the beginning.
+Repeated parse errors and clock mismatches fail the recording. The command
+returns a nonzero exit code if any recording fails. No reference comparison runs.
+
+- Add `--annotate` to render a review MP4 for every clip. The renderer requirements
+  and `--encoder` option below apply. Both commands accept `--ffmpeg PATH`.
+- Repeat the same command after an interruption. Completed clips are reused when
+  the original path, video size and modification time, timestamp CSV, pipeline code,
+  FFmpeg path and rendering options still match. The batch verifies small output files
+  by SHA-256 and annotated videos by size and modification time.
+- Use `--force` if a video was replaced without changing its size or modification time,
+  or after updating FFmpeg in place. The batch keeps older and incomplete result
+  folders and refreshes the index and summary after each clip.
+
+Run `python verify/test_batch_video.py -v` for the batch tests.
+
 ## Create an annotated review video
 
 The optional renderer needs Pillow 10.1+ and FFmpeg with an H.264 encoder. From the repository root:

@@ -22,6 +22,10 @@ COLUMNS = ("serial", "ffmpeg_unix_ns", "ffplay_unix_ns")
 CLOCK_UUID = b"HostFrameClock01".hex()
 
 
+class ClockParseError(ValueError):
+    """FFmpeg did not print a complete, valid embedded clock record."""
+
+
 def read_csv(path):
     """Preserve row order, serial gaps and nanosecond precision for diagnosis."""
     with path.open(newline="", encoding="utf-8-sig") as file:
@@ -54,25 +58,44 @@ def parse_frames(lines):
                 raise ValueError("invalid video time base")
             base = num, den
         elif match := re.search(r"\bn:\s*(\d+)\s+pts:\s*(\S+)", line):
+            if pending:
+                raise ClockParseError(f"missing embedded clock payload at frame {len(pts)}")
             if base is None or int(match[1]) != len(pts):
                 raise ValueError("incomplete FFmpeg frame sequence or missing time base")
             pts.append(int(match[2]) * base[0] * 1000 / base[1])
             clocks.append(None)
             pending = False
         elif "UUID=" in line:
+            if pending:
+                raise ClockParseError(f"missing embedded clock payload at frame {len(pts)}")
             pending = CLOCK_UUID in line.lower().replace("-", "")
         elif pending and "User Data=" in line:
-            payload = bytes.fromhex(line.split("User Data=", 1)[1].strip())
+            try:
+                payload = bytes.fromhex(line.split("User Data=", 1)[1].strip())
+            except ValueError as exc:
+                raise ClockParseError(f"invalid embedded clock at frame {len(pts)}: {exc}") from exc
             if not clocks or not re.fullmatch(rb"\d+,\d+,\d+", payload):
-                raise ValueError("invalid embedded HostFrameClock01 record")
+                raise ClockParseError(f"invalid embedded HostFrameClock01 record at frame {len(pts)}")
             clocks[-1] = tuple(map(int, payload.split(b",")))
             pending = False
+    if pending:
+        raise ClockParseError(f"missing embedded clock payload at frame {len(pts)}")
     if len(pts) < 2:
         raise ValueError("FFmpeg did not provide enough frame presentation timestamps")
     return np.array(pts), clocks
 
 
 def read_video(video, ffmpeg):
+    # FFmpeg can interleave diagnostic text and showinfo's hex output on stderr.
+    # Read again from frame one, never repair a timestamp or skip a damaged row.
+    try:
+        return _read_video_once(video, ffmpeg)
+    except ClockParseError as exc:
+        print(f"{exc}. Retrying the timing audit once.", flush=True)
+        return _read_video_once(video, ffmpeg)
+
+
+def _read_video_once(video, ffmpeg):
     cmd = [ffmpeg, "-nostdin", "-hide_banner", "-nostats", "-xerror", "-i", str(video),
            "-map", "0:v:0", "-vf", "showinfo=checksum=0", "-fps_mode", "passthrough", "-f", "null", "-"]
     with subprocess.Popen(cmd, stderr=subprocess.PIPE, text=True, errors="replace") as proc:

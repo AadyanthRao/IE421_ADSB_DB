@@ -136,6 +136,38 @@ class VideoTimingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete"):
             timing.parse_frames(["showinfo config in time_base: 1/90000", "showinfo n: 1 pts: 0"])
 
+    def test_garbled_clock_is_never_silently_skipped(self):
+        for data in ("303Output #0", b"1,2".hex()):
+            lines = ["showinfo config in time_base: 1/90000", "showinfo n: 0 pts: 0",
+                     "showinfo n: 1 pts: 3600", "showinfo UUID=" + timing.CLOCK_UUID,
+                     "showinfo User Data=" + data]
+            with self.assertRaisesRegex(timing.ClockParseError, "frame 2"):
+                timing.parse_frames(lines)
+
+    def test_retry_clock_parse_once_from_start(self):
+        bad = timing.ClockParseError("incomplete record")
+        good = (self.pts, self.rows)
+        with patch.object(timing, "_read_video_once", side_effect=[bad, good]) as read, \
+                patch("sys.stdout", new=io.StringIO()) as output:
+            self.assertIs(timing.read_video("clip.mp4", "ffmpeg"), good)
+            self.assertEqual(read.call_count, 2)
+            self.assertIn("Retrying", output.getvalue())
+
+    def test_missing_clock_payload_triggers_retry(self):
+        lines = ["showinfo config in time_base: 1/90000",
+                 "showinfo n: 0 pts: 0", "showinfo n: 1 pts: 3600",
+                 "showinfo UUID=" + timing.CLOCK_UUID]
+        for tail in ([], ["showinfo n: 2 pts: 7200"], ["showinfo UUID=other"]):
+            with self.assertRaisesRegex(timing.ClockParseError, "frame 2"):
+                timing.parse_frames(lines + tail)
+
+    def test_clock_retry_is_bounded_and_other_errors_are_immediate(self):
+        for error, count in ((timing.ClockParseError("bad clock"), 2), (ValueError("bad video"), 1)):
+            with patch.object(timing, "_read_video_once", side_effect=error) as read, \
+                    patch("sys.stdout", new=io.StringIO()), self.assertRaisesRegex(ValueError, str(error)):
+                timing.read_video("clip.mp4", "ffmpeg")
+            self.assertEqual(read.call_count, count)
+
     def test_reports_cannot_replace_inputs(self):
         argv = ["audit", "clip.mp4", "--timestamps", "timing_issues.csv"]
         with patch.object(sys, "argv", argv), patch("sys.stderr", new=io.StringIO()) as stderr, \
