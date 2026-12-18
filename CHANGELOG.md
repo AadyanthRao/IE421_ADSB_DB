@@ -9,6 +9,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 
 ### Added
 
+- `tools/merge_receivers.py`: merges the two antennas' Parquet folders of one
+  recording into one, without duplicates. Follows the clock offset between the
+  receivers every 60 s (refuses over 1 s unless `--shift`), pairs each rx2
+  message with at most one rx1 message of the same content within tens of
+  microseconds, renumbers `msg_id` and recounts `aircraft`. `--check-only`
+  writes nothing.
 - `tools/join_recordings.py`: joins the Parquet folders of consecutive
   recording pieces (Dec 9: 113 per receiver) into one folder per day and
   receiver, renumbering `msg_id` and merging `aircraft`, with seam checks.
