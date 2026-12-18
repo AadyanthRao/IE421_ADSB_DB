@@ -9,10 +9,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 
 ### Added
 
-- `tools/calibrate.py`: isotonic calibration of a risk column on tuning days,
-  cross-fitted by pair halves, with a reliability table and a JSON map
-  (`results/calibration_autopilot.*`, Nov 19). Autopilot is under-confident:
-  pairs it puts at 0.10-0.20 entered 34% of the time.
+- `tools/calibrate.py`: isotonic calibration of a risk column on the tuning
+  days (Nov 19-20 only), cross-fitted by pair halves, top block pooled to at
+  least 20 pairs, with a reliability table and a JSON map
+  (`results/calibration_autopilot.*`, Nov 19). Autopilot's numbers run low: for
+  scores 0.05-0.5, pairs entered about 2.4 times as often as the score said;
+  more below 0.05. One day, about 160 entries from 119 pairs.
 - `tools/join_recordings.py`: joins the Parquet folders of consecutive
   recording pieces (Dec 9: 113 per receiver) into one folder per day and
   receiver, renumbering `msg_id` and merging `aircraft`, with seam checks.

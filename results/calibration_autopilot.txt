@@ -1,13 +1,17 @@
-Isotonic calibration of autopilot on nov19 (2026-11-19 15:36Z to 2026-11-20 01:59Z); 1,864,464 rows, 3,971 entered
-cross-fitted by pair halves: log loss 0.00784 -> 0.00670, Brier 0.001713 -> 0.001565
+Isotonic calibration of autopilot on nov19 (2026-11-19 15:36Z to 2026-11-20 01:59Z); 1,864,464 prediction rows, 3,971 entered
+the question answered: of prediction rows (one every 5 s) with this score, how many entered within 300 s?
+effective sample: 162 entries from 119 pairs, not millions of rows
+scores 0.05-0.5: entered 2.4 x as often as the score said (biased low); larger factors below 0.05
+cross-fitted by pair halves: log loss 0.00784 -> 0.00670, Brier 0.001713 -> 0.001564
 
-raw risk             rows  entered    share  raw mean  calibrated
-[0.0, 0.001)    1,807,278      334    0.000     0.000       0.000
-[0.001, 0.01)      40,965      808    0.020     0.003       0.020
-[0.01, 0.05)       10,842      734    0.068     0.021       0.069
-[0.05, 0.1)         2,090      366    0.175     0.071       0.177
-[0.1, 0.2)          1,620      554    0.342     0.143       0.325
-[0.2, 0.3)          1,005      622    0.619     0.249       0.602
-[0.3, 0.5)            664      553    0.833     0.367       0.765
+raw risk             rows  entered    share  raw mean  cross-fit
+[0.0, 0.001)    1,807,278      334    0.000     0.000      0.000
+[0.001, 0.01)      40,965      808    0.020     0.003      0.020
+[0.01, 0.05)       10,842      734    0.068     0.021      0.069
+[0.05, 0.1)         2,090      366    0.175     0.071      0.177
+[0.1, 0.2)          1,620      554    0.342     0.143      0.325
+[0.2, 0.3)          1,005      622    0.619     0.249      0.606
+[0.3, 0.5)            664      553    0.833     0.367      0.766
 
-map: 86 steps; at 0.10 -> 0.246, 0.30 -> 0.715, 0.50 -> 1.000
+map (full fit, the JSON): 85 steps; 0.10 -> 0.246, 0.20 -> 0.514, 0.30 -> 0.715; fitted up to 0.497. Above that there is no data: treat as unknown.
+top block pooled to at least 20 pairs. Rank on the raw column: the map keeps the order only up to ties.
