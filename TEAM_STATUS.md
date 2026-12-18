@@ -38,7 +38,7 @@ sections below when things change; keep this file short and current.
 | Join Dec 9 pieces into one folder per day (Aadyanth) | merged (#30). **Dec 9 rejoined and rx1 + rx2 merged** on Aadyanth's laptop (Dec 18): 11,868,093 messages, 1,928 aircraft, clock offset 0 (one radio). Counts only |
 | **Step 0** of the fair-test plan (Aadyanth) | merged (#31, review fixes #36; wording "adjusted after review" in PR #37). Nov 19: 139 false-alarm clusters, mostly GA (91 GA-GA); finals 1 (heading for the runway). Gate (i) fails, swept-volume S fails check 1 under every tie-break → **4th question slot stays empty** unless the team overrules |
 | Merge rx1 + rx2 without duplicates (Aadyanth) | merged (#32): `tools/merge_receivers.py`; `--check-only` is allowed on December |
-| Isotonic calibration (Aadyanth) | merged (#33, reviewed by Sahil). Autopilot's numbers run low, about 2.3× for scores 0.05-0.5 (0.10-0.20 → 34% entered); the Nov 19 chart carries over to Nov 20 below 0.2. Fitted on Nov 19 + Nov 20 14-18Z (local data): **refit with all of Nov 20** (`docs/calibration.md`). For display only; settings-specific |
+| Isotonic calibration (Aadyanth) | merged (#33, reviewed by Sahil). Autopilot's numbers run low, about 2.3× for scores 0.05-0.5 (0.10-0.20 → 34% entered); the Nov 19 chart carries over to Nov 20 below 0.2. Refit on all of Nov 19 + Nov 20 in PR #38 (421 entries; the Nov 19 chart reproduces Sahil's full-Nov-20 check bin for bin). For display only; settings-specific |
 | Types table for several days (Aadyanth) | merged (#35): `aircraft_types.py` takes all the fair test's days at once |
 | Fair-test safeguards + draft plan (Aadyanth) | PR #34, **team OK needed**: entry-level catch and tie counts in `fresh_test` answers; `docs/FAIR_TEST_PLAN_DRAFT.md` with the exact `choose` command |
 | Dependabot #27 / #15 (Group 09 decoder bump) | **hold until after the fair test** |
@@ -103,7 +103,8 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 
 **Aadyanth**
 - Merge Dec 14's rx1 + rx2 (leave out the RTL-SDR).
-- No new feature PRs until the fair test is run (team, Dec 18). #37 (Step 0 wording) needs a review; #34 waits for the team.
+- No new feature PRs until the fair test is run (team, Dec 18). #37 (Step 0 wording) and #38 (calibration refit, results only) need a review; #34 waits for the team.
+- Report: draft of the data section is in a shared doc (link in the group chat).
 - more1090 (the professor's suggestion), **done on real Dec 9 raw slices** (3 x 33 s, rx1 and rx2; decoding and counting only): it decodes about 30% more ADS-B messages than adsb-demod at 1-bit correction, with 89-96% of the extras from aircraft adsb-demod also heard. Aircraft only more1090 sees are mostly single-message and rarely confirmed by the other antenna, so some are false; about 1% of its messages come from aircraft nothing else heard. It decodes only DF17/18 and its stream output has no timestamps, so it could be a second source, not a replacement. On simulated weak signals: 72% vs 45%.
 - Share Dec 14 radio Parquet with Aryan via Box (it has positions, so not git).
 - Convert Dec 8, or ask Sahil.
