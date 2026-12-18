@@ -19,3 +19,16 @@ Airports near Chicago, from the FAA NASR airport database, cycle effective 2026-
                   tower, and each runway's true direction ("04L/22R 039/219; ...")
 - runways.csv     one row per runway end (524): true and magnetic heading, where the heading
                   came from (faa / ends / number), length, width, surface, end position and elevation
+
+Published routes near Chicago, from the FAA CIFP edition 2612 (effective 2026-11-26;
+rebuild with tools/routes.py; see docs/routes.md):
+
+- routes.csv      4,053 legs of 225 arrival routes, departure routes and approaches at the
+                  30 airports that have any (of the 157 airports within 60 NM): fix, position,
+                  kind of leg, altitude and speed limits, in flying order (draw through
+                  on_path fixes only)
+- airways.csv     102 airway fixes of 35 airways within 60 NM
+- routes.geojson  every route branch as a line (GitHub shows it as a map)
+- routes_check_nov19-20.txt  how closely Nov 19-20 arrivals and departures at O'Hare and
+                  Midway follow them, by distance from the airport, next to chance (points
+                  spread evenly over each ring) (tools/routes_check.py)

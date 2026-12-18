@@ -23,6 +23,7 @@ This is the index of the project's documentation. Start with the
 | [dump1090-persistent-logging.md](dump1090-persistent-logging.md) | Saving everything the Pi receives, on the Pi. |
 | [qa-report.md](qa-report.md) | Capture quality report: reception gaps, coverage by bearing, decode health. |
 | [new-recordings.md](new-recordings.md) | Getting the December recordings ready without scoring them: `recordings.csv`, `run_pipeline.sh --no-rank`, and `airports.csv` from FAA data. |
+| [routes.md](routes.md) | Published arrival routes and approaches near Chicago from FAA data (`routes.csv`), and how closely Nov 19–20 traffic follows them. |
 | [`live/TRANSFER_OPTIONS.md`](../live/TRANSFER_OPTIONS.md) | Pi-to-computer transfer options compared, with measured data rates. |
 | [`results/README.md`](../results/README.md) | The saved results from the real capture and the columns of `risk_pairs.csv`. |
 
