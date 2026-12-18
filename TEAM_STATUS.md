@@ -65,7 +65,7 @@ sections below when things change; keep this file short and current.
 12. **WSL clones on the C: drive can get Windows line endings.**
     - Symptom: `git status` shows every file modified, and scripts fail with exit 127.
     - Fix: `git config core.autocrlf false`, `git config core.eol lf`, check `git diff --ignore-cr-at-eol --stat` is empty, then `git stash`.
-13. **PR #28 adds new files to `verify/` that the fair-test fingerprint does not cover.** `fresh_test.fingerprint()` hashes only `kalman_compare.py`, `forecast_check.py`, `fresh_test.py` and `pair_cpa.py` in `verify/`. That is fine if none of them decides a score; check before freezing.
+13. ~~PR #28 adds `verify/` files the fingerprint does not cover.~~ **Checked Dec 18: fine.** None of them is imported by the scoring chain (`fresh_test` → `kalman_compare` → `risk/`, `forecast_check`, `pair_cpa`), all of which is fingerprinted. What is *not* fingerprinted is the code that makes the data (converter, `join_recordings.py`, `merge_receivers.py`), so the draft plan (#34) records the git commit at freeze.
 
 ---
 
@@ -104,7 +104,7 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 **Aadyanth**
 - Merge Dec 14's rx1 + rx2 (leave out the RTL-SDR).
 - No new feature PRs until the fair test is run (team, Dec 18). #37 (Step 0 wording) needs a review; #34 waits for the team.
-- more1090 (the professor's suggestion): compare it with adsb-demod on the Dec 8 raw file (decoding only).
+- more1090 (the professor's suggestion), **done on real Dec 9 raw slices** (3 x 33 s, rx1 and rx2; decoding and counting only): it decodes about 30% more ADS-B messages than adsb-demod at 1-bit correction, with 89-96% of the extras from aircraft adsb-demod also heard. Aircraft only more1090 sees are mostly single-message and rarely confirmed by the other antenna, so some are false; about 1% of its messages come from aircraft nothing else heard. It decodes only DF17/18 and its stream output has no timestamps, so it could be a second source, not a replacement. On simulated weak signals: 72% vs 45%.
 - Share Dec 14 radio Parquet with Aryan via Box (it has positions, so not git).
 - Convert Dec 8, or ask Sahil.
 
