@@ -12,7 +12,8 @@ WORK_DIR holds what verify/kalman_compare.py makes for the day "nov19"
 nov19.targets, and the scored rows in parts/*.pkl (kalman_compare.score on the
 rows of load_day, in order, in chunks; see docs/step0.md).
 
-Rules, fixed before counting (debate verdict, Dec 18):
+Rules, from the debate verdict (Dec 18). Set before counting, except the "final"
+label and the check 1 tie rule, adjusted after review (docs/step0.md):
 
   1. Operating point: autopilot >= 0.10, the threshold fresh_test uses for it.
      A false alarm is an alarm row whose own outcome is "did not enter within 300 s"

@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 ## [Unreleased]
 
 ### Added
+- `docs/step0.md`: Step 0 rules marked "adjusted after review" where they were
+  (finals, check 1 ties); Sahil's aircraft-size check; swept-volume S noted as
+  the top future idea for the report.
 - `tools/aircraft_types.py` takes several `aircraft.parquet` files (the fair
   test's days) and writes one row per aircraft.
 - Step 0 review fixes: finals must track towards the runway (12 -> 1 cluster),
