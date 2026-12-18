@@ -36,9 +36,9 @@ sections below when things change; keep this file short and current.
 | Night video aircraft detector (Aryan) | PR #28: 6 of 6 tracks matched radio on Dec 14; only tested on that one video |
 | Published FAA routes table (Aadyanth) | merged (#29): for labels/context only, see `docs/routes.md` |
 | Join Dec 9 pieces into one folder per day (Aadyanth) | merged (#30). **Dec 9 rejoined and rx1 + rx2 merged** on Aadyanth's laptop (Dec 18): 11,868,093 messages, 1,928 aircraft, clock offset 0 (one radio). Counts only |
-| **Step 0** of the fair-test plan (Aadyanth) | PR #31. Nov 19: 139 false-alarm clusters, mostly GA (91 GA-GA); finals 12. Gate (i) fails, swept-volume S fails check 1 → **4th question slot stays empty** unless the team overrules |
-| Merge rx1 + rx2 without duplicates (Aadyanth) | PR #32: `tools/merge_receivers.py`; `--check-only` is allowed on December |
-| Isotonic calibration (Aadyanth) | PR #33: autopilot under-confident ~2× on Nov 19 (0.10-0.20 → 34% entered). Nov 20 still to add |
+| **Step 0** of the fair-test plan (Aadyanth) | merged (#31); review fixes in PR #36. Nov 19: 139 false-alarm clusters, mostly GA (91 GA-GA); finals 1 (heading for the runway). Gate (i) fails, swept-volume S fails check 1 under every tie-break → **4th question slot stays empty** unless the team overrules |
+| Merge rx1 + rx2 without duplicates (Aadyanth) | merged (#32): `tools/merge_receivers.py`; `--check-only` is allowed on December |
+| Isotonic calibration (Aadyanth) | PR #33: autopilot's numbers run low on Nov 19, about 2.4× for scores 0.05-0.5 (0.10-0.20 → 34% entered), more below. ~160 entries from 119 pairs. Nov 20 still to add |
 | Types table for several days (Aadyanth) | PR #35: `aircraft_types.py` takes all the fair test's days at once |
 | Fair-test safeguards + draft plan (Aadyanth) | PR #34, **team OK needed**: entry-level catch and tie counts in `fresh_test` answers; `docs/FAIR_TEST_PLAN_DRAFT.md` with the exact `choose` command |
 | Dependabot #27 / #15 (Group 09 decoder bump) | **hold until after the fair test** |
@@ -73,7 +73,7 @@ sections below when things change; keep this file short and current.
 
 The team may add **one** new question to `verify/fresh_test.py`. Proposed procedure, from a structured review of the options:
 
-1. **Step 0 (Nov 19 only, ~1 day): break down autopilot's false alarms** at the fair-test operating point by encounter cluster. **Done (PR #31): branch "empty"**; see `docs/step0.md` there.
+1. **Step 0 (Nov 19 only, ~1 day): break down autopilot's false alarms** at the fair-test operating point by encounter cluster. **Done (#31, fixes #36): branch "empty"**; see `docs/step0.md`.
    - Classes, in this priority: parallel/same final, departure × arrival crossing, in-trail, level-off, update gap, eligibility edge, near the boundary (within 0.5 NM / 300 ft), GA, other.
 2. **Pick exactly one rule, in this order:**
    - (a) **O'Hare/Midway landing-lane rule**, only if that class is ≥25% of false-alarm clusters (≥30 clusters) and wins under both priority orders.
@@ -103,7 +103,7 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 
 **Aadyanth**
 - Merge Dec 14's rx1 + rx2 (leave out the RTL-SDR).
-- Get PRs #31–#33 and #35 reviewed and merged; #34 waits for the team.
+- Get PRs #33, #35 and #36 reviewed and merged; #34 waits for the team.
 - Share Dec 14 radio Parquet with Aryan via Box (it has positions, so not git).
 - Convert Dec 8, or ask Sahil.
 
