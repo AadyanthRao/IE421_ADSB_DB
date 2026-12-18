@@ -209,3 +209,44 @@ changes near Chicago are rare).
 `recordings.csv` can be committed to `results/` the same way once it exists.
 It has no coordinates. The Parquet folders and the recordings stay out of
 git: they are far too large, and they contain positions.
+
+## Joining pieces into one folder per day
+
+The Dec 9 recording is 113 pieces per receiver, so `convert` makes 113 Parquet
+folders each. `verify/fresh_test.py` and `risk/collision_risk.py` want one folder
+per day:
+
+```bash
+python3 tools/join_recordings.py ~/dec_work/dec09/recordings.csv --out ~/dec_work/joined --dry-run
+python3 tools/join_recordings.py ~/dec_work/dec09/recordings.csv --out ~/dec_work/joined
+```
+
+This writes `~/dec_work/joined/20261209_rx1/` and `20261209_rx2/`. In them:
+
+- `msg_id` is renumbered so it still increases with time across the pieces.
+- `aircraft.parquet` is merged the way the database loader merges captures.
+- `join.json` lists the pieces and the silence at each seam.
+- Every table of the pieces is there, also one that is empty in every piece
+  (for example `target_state.parquet` on a short capture): it is written empty,
+  with the pieces' columns, so the folder has the same files as one whole
+  conversion. `risk/` and `verify/` open some of them unconditionally.
+
+Checks, all made before anything is written:
+
+- **Existing output.** If any output folder already exists the tool lists them
+  and stops (`--dry-run` reports this too). Delete them first, choose another
+  `--out`, or pass `--skip-existing` to join only the groups that are missing.
+  A `.partial` folder left by an interrupted run is removed and rewritten.
+- **Pieces that overlap in time** (the same piece listed twice) are refused.
+- **Gaps.** A silence over 60 s at a seam usually means a missing or failed
+  piece. The tool stops and names the two pieces and the gap; rerun with
+  `--allow-gaps` if the hole is real and you want to join anyway.
+- **Pieces not converted.** Radio rows of `recordings.csv` whose status is not
+  `converted` are left out; the tool prints how many per day and receiver,
+  with their status, so a failed piece is not dropped silently.
+
+Positions are decoded within each piece, so right after a seam an aircraft
+needs a fresh even/odd pair before it has a position again (usually seconds).
+`--receiver` and `--date` (Central date, daylight saving handled) pick one
+group. Nothing is scored.
+
