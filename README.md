@@ -22,6 +22,10 @@ Pi, port 30005 ─► live/pi_ingest.py ─┴─► beast2parquet ─► Parque
 
 See [docs/architecture.md](docs/architecture.md) for the full picture.
 
+**To see it working,** build the [Close-Approach Monitor](monitor/README.md): one command replays a
+recording through the live warning engine and opens an offline page with the map, the
+warnings, what happened after each one, and a scoreboard.
+
 ## Results on the real capture
 
 We tested on the first 380 MB of the compressed archive. That decompresses to
