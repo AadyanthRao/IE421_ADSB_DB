@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 ## [Unreleased]
 
 ### Added
+- `verify/interval_units.py` and `docs/studies/interval-units.md`: the fair test's
+  interval redrawn by aircraft and by block of time. By aircraft it is about
+  twice as wide (−25.0 to −3.3 against −19.7 to −7.9) and still below zero.
 - `monitor/`: the Close-Approach Monitor. `build_replay.py` runs a recording
   through the live warning engine and the harness's own outcome functions and
   writes one file; `monitor.html` plays it back offline (map, active warnings
