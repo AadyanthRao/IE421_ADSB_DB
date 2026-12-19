@@ -36,12 +36,12 @@ sections below when things change; keep this file short and current.
 | Night video aircraft detector (Aryan) | PR #28: 6 of 6 tracks matched radio on Dec 14; only tested on that one video |
 | Published FAA routes table (Aadyanth) | merged (#29): for labels/context only, see `docs/routes.md` |
 | Join Dec 9 pieces into one folder per day (Aadyanth) | merged (#30). **Dec 9 rejoined and rx1 + rx2 merged** on Aadyanth's laptop (Dec 18): 11,868,093 messages, 1,928 aircraft, clock offset 0 (one radio). Counts only |
-| **Step 0** of the fair-test plan (Aadyanth) | merged (#31, review fixes #36; wording "adjusted after review" in PR #37). Nov 19: 139 false-alarm clusters, mostly GA (91 GA-GA); finals 1 (heading for the runway). Gate (i) fails, swept-volume S fails check 1 under every tie-break → **4th question slot stays empty** unless the team overrules |
+| **Step 0** of the fair-test plan (Aadyanth) | merged (#31, review fixes #36, wording #37). Nov 19: 139 false-alarm clusters, mostly GA (91 GA-GA); finals 1 (heading for the runway). Gate (i) fails, swept-volume S fails check 1 under every tie-break → **4th question slot stays empty** unless the team overrules |
 | Merge rx1 + rx2 without duplicates (Aadyanth) | merged (#32): `tools/merge_receivers.py`; `--check-only` is allowed on December |
-| Isotonic calibration (Aadyanth) | merged (#33, reviewed by Sahil). Autopilot's numbers run low, about 2.3× for scores 0.05-0.5 (0.10-0.20 → 34% entered); the Nov 19 chart carries over to Nov 20 below 0.2. Refit on all of Nov 19 + Nov 20 in PR #38 (421 entries; the Nov 19 chart reproduces Sahil's full-Nov-20 check bin for bin). For display only; settings-specific |
+| Isotonic calibration (Aadyanth) | merged (#33, reviewed by Sahil). Autopilot's numbers run low, about 2.3× for scores 0.05-0.5 (0.10-0.20 → 34% entered); the Nov 19 chart carries over to Nov 20 below 0.2. Refit on all of Nov 19 + Nov 20 merged (#38, reviewed by Sahil): 362 entries (133 + 229, counted with `forecast_check.entry_ids`) from 307 pairs; the Nov 19 chart reproduces Sahil's full-Nov-20 check bin for bin. For display only; settings-specific |
 | Types table for several days (Aadyanth) | merged (#35): `aircraft_types.py` takes all the fair test's days at once |
-| Fair-test safeguards + draft plan (Aadyanth) | PR #34, **team OK needed**: entry-level catch and tie counts in `fresh_test` answers; `docs/FAIR_TEST_PLAN_DRAFT.md` with the exact `choose` command |
-| Beamform rx1 + rx2 before decoding (Aadyanth) | PR #40, **team decision needed** (a feature before the fair test): `tools/beamform.py`. Three 33 s Dec 9 slices, counts only, no fix: +60% ADS-B messages over rx1 vs +27% for the merge; the same streams made incoherent give +30%. Proposed as a third pre-registered result frozen with #34, or after the fair test |
+| Fair-test safeguards + plan (Aadyanth) | PR #34, **Aryan reviewing, then merge before `choose`** (it changes `verify/fresh_test.py`, which the fingerprint covers): entry-level catch and tie counts in `fresh_test` answers; `docs/FAIR_TEST_PLAN_DRAFT.md` now says Dec 8 + Dec 9, rx1 main, merged second, 0.10 kept, Dec 14 out (shorter than the 300 s horizon), beamforming out |
+| Beamform rx1 + rx2 before decoding (Aadyanth) | PR #40, **merge after the fair test** (team, Dec 19), not in the test. `tools/beamform.py`: 23-26% more ADS-B messages than the merge on Dec 9, Dec 8 and Dec 14 (Dec 8 and Dec 14 reproduced by Sahil), incoherent control 2-3%; counts only |
 | Dependabot #27 / #15 (Group 09 decoder bump) | **hold until after the fair test** |
 | Course VM | not here yet (professor: "soon") |
 
@@ -96,31 +96,32 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 
 ## Next steps
 
+**Team plan for Sunday (Dec 19):** no VM data is coming, so freeze and run the fair test now, then finish the repo and report. Beamforming as a tested result, the second video and the Pi delay go in after the deadline (the professor said updates are fine).
+
 **Team**
-1. Read PR #34's `docs/FAIR_TEST_PLAN_DRAFT.md`, agree (4th slot empty? merged or rx1-only?), then freeze it (`fresh_test.py choose`) **before** anyone scores December.
-2. Join Dec 9 (PR #30) and convert Dec 8.
-3. Run the fair test once. Write up with effect sizes.
-4. Ask the professor for a second night video and the VM date.
+1. Aryan reviews #34; merge it. Then nobody changes `verify/` or `risk/`.
+2. Aadyanth: Dec 8 converted, joined and merged on his laptop; `choose` both plans (rx1 main, merged second) from up-to-date `main`; post both plan files, `plan_commit.txt` and the fingerprint to the group **before scoring anything**.
+3. Score once each (rx1 first) and post the output as it is, whatever it says. Write up with effect sizes.
 
 **Aadyanth**
-- Merge Dec 14's rx1 + rx2 (leave out the RTL-SDR).
-- No new feature PRs until the fair test is run (team, Dec 18). #37 (Step 0 wording) and #38 (calibration refit, results only) need a review; #34 waits for the team.
+- The freeze and scoring above (only his laptop has Dec 9). Dec 8: Box `adsb/20261208T211731.461248969_two_channel`, 12.4 GB.
+- #37 and #38 merged (Dec 19). #40 waits until after the test.
 - Report: draft of the data section is in a shared doc (link in the group chat).
-- Beamforming (the professor's question): PR #40, waiting for a team decision. On the same Dec 9 slices, decoding and counting only: rx1 and rx2 are phase-coherent (one radio); 8 beams plus each antenna alone decode +60% ADS-B messages over rx1, against +27% for merging decoded messages. The same streams with rx2 shifted 1 s (incoherent) give +30%, so beamforming adds about 30 points; 84% of the extra messages match more1090's independent decodes. (An earlier figure of +27% for the control alone double-counted messages heard on both antennas.)
+- Beamforming (the professor's question): PR #40. Quote the gain over the merge, 23-26% on three days with the incoherent control at 2-3%, not the gain over rx1 (+60% on Dec 9, +107% on Dec 14: it swings with how weak rx1 is). 84% of the extra Dec 9 messages match more1090's independent decodes.
 - more1090 (the professor's suggestion), **done on real Dec 9 raw slices** (3 x 33 s, rx1 and rx2; decoding and counting only): it decodes about 30% more ADS-B messages than adsb-demod at 1-bit correction, with 89-96% of the extras from aircraft adsb-demod also heard. Aircraft only more1090 sees are mostly single-message and rarely confirmed by the other antenna, so some are false; about 1% of its messages come from aircraft nothing else heard. It decodes only DF17/18 and its stream output has no timestamps, so it could be a second source, not a replacement. On simulated weak signals: 72% vs 45%.
-- Share Dec 14 radio Parquet with Aryan via Box (it has positions, so not git).
-- Convert Dec 8, or ask Sahil.
+- Put the converted Dec 9 folders (rx1 and merged, Parquet only) somewhere the team can reach that is not git and not the professor's Box folder, so Sahil can rerun the test and check the numbers.
 
 **Sahil**
-- Convert Dec 8; he has the file, and `scan` already reads it right.
-- Review #31–#34.
-- Lead the fair-test plan from the draft in #34 (`baseline=` is not needed, issue 4).
+- Final report (fills in the fair-test result when it is posted), reviews, the demo video fix.
+- Rerun the fair test from Aadyanth's Dec 9 folders to confirm the numbers.
 
 **Aryan**
-- Freeze the detector settings.
-- Get a second night video.
-- Match his Dec 14 detections against the Dec 14 radio.
-- Get PR #28 reviewed. Rename its branch: it's under `aadyanth/` but is Aryan's work.
+- Freeze the detector settings in a commit before opening the new sunset video.
+- Video section for the report (about one page): what the detector does, the 6 of 6 result, what it can't claim yet.
+- Review #39 (docs only) and #34 so they can merge.
+- Sunset video: use fixed lights, don't re-align from the aircraft.
 
 **Rishi**
-- Post what his task is and where it stands, so it can be fitted into the plan.
+- Send his GitHub username so Aadyanth can add him to the repo.
+- Push the daytime video work, even unfinished.
+- Slides by tonight, or say now so someone else can do them.
