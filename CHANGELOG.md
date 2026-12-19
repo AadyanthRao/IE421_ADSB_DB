@@ -11,6 +11,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 - `verify/fresh_test.py` answers also report entry-level catch (new minus old,
   500 pair resamples, seed 5), whether it agrees with the row verdict, and rows
   tied at each cut. Draft plan: `docs/FAIR_TEST_PLAN_DRAFT.md`. Needs team OK.
+- `docs/step0.md`: Step 0 rules marked "adjusted after review" where they were
+  (finals, check 1 ties); Sahil's aircraft-size check; swept-volume S noted as
+  the top future idea for the report.
 - `tools/calibrate.py` and `docs/calibration.md`: isotonic calibration of a
   risk column on the tuning days (Nov 19-20 only), cross-fitted by pair halves,
   top block pooled to at least 20 pairs, "unknown" above the fitted range,
