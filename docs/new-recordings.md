@@ -258,8 +258,8 @@ hears messages the other misses, so one merged folder per day has fewer gaps
 per aircraft. Messages both heard must appear once, not twice.
 
 When rx1 and rx2 are two channels of one radio (the Pluto+), beamforming the raw
-samples before decoding gets more: about +60% ADS-B messages over rx1 on three 33 s
-Dec 9 slices, against +27% for this merge. See [beamforming.md](beamforming.md).
+samples before decoding gets more: 23-26% more ADS-B messages than this merge, on
+three days. See [beamforming.md](beamforming.md).
 
 ```bash
 python3 tools/merge_receivers.py ~/dec_work/joined/20261209_rx1 ~/dec_work/joined/20261209_rx2 --check-only

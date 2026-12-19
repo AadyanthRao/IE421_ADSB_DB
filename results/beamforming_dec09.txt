@@ -26,6 +26,8 @@ Totals over the three slices (98 s per antenna), messages:
   8 beams + rx1 + rx2 (decode default)        34,402 (+60.3%)              37,736 (+56.3%)
   control: 8 beams, rx2 delayed 1 s           20,825 (-3.0%)               23,076 (-4.4%)
   control like-for-like: rx1 + rx2 + those    27,866 (+29.8%)              30,816 (+27.7%)
+Against the merge (the stable measure; the gain over rx1 depends on how weak rx1 is):
+  decode default +26.3% / +24.6%; control like-for-like +2.3% / +1.8% (no fix / fix).
 Aircraft with >= 5 messages: rx1 371 / 394; merge +15.9% / +17.0%; default +33.2% / +35.5%;
   control like-for-like +16.4% / +17.3% (no fix / fix).
 

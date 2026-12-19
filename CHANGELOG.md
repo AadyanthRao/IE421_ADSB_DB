@@ -11,10 +11,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 - `tools/beamform.py` and `docs/beamforming.md`: beamform the Pluto+'s two
   coherent channels before decoding (8 fixed beams plus each antenna alone, through
   Group 09's adsb-demod, united with each frame once). `check`, `decode`, `compare`,
-  and `convert`, which writes `recordings_bf.csv` for `join_recordings.py`. On three
-  33 s Dec 9 slices (counts only, no fix): +60% ADS-B messages over rx1 alone, against
-  +27% for merging decoded messages; the same streams made incoherent (rx2 delayed 1 s)
-  give +30% (`results/beamforming_dec09.txt`).
+  and `convert`, which writes `recordings_bf.csv` for `join_recordings.py`. 23-26%
+  more ADS-B messages than merging the decoded antennas on Dec 9, Dec 8 and Dec 14
+  (counts only, no fix; Dec 8 and Dec 14 reproduced by Sahil), with the same streams
+  made incoherent at 2-3% (`results/beamforming_dec09.txt`). Not in the fair test.
 - `tools/calibrate.py` and `docs/calibration.md`: isotonic calibration of a
   risk column on the tuning days (Nov 19-20 only), cross-fitted by pair halves,
   top block pooled to at least 20 pairs, "unknown" above the fitted range,

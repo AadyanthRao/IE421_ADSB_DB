@@ -73,10 +73,18 @@ def test_pairs_need_both_antennas_of_the_same_recording():
     why = {row.source: reason for row, reason in skipped}
     assert why["/up/rx1_20261209_120500.sc16"] == "no partner"
     assert "sample format" in why["/up/rx2_20261209T110000.dat"]
-    assert why["/up/b/rx1_20261209T113000.dat"] == "another copy was paired"
+    assert why["/up/b/rx1_20261209T113000.dat"].startswith("another copy was paired (/up/a/rx1_")
     assert why["/up/rx1_notime.dat"] == "no time in the name"
     assert "not rx1 or rx2" in why["/up/x_20261209T120000.dat"]
     assert len(skipped) == 6
+    # two full copies in two folders: nothing is guessed, and each message names the other paths
+    dup = [r("/up/x/rx1_20261209T140000.dat", "rx1", 9), r("/up/x/rx2_20261209T140000.dat", "rx2", 9),
+           r("/up/y/rx1_20261209T140000.dat", "rx1", 9), r("/up/y/rx2_20261209T140000.dat", "rx2", 9)]
+    got, skipped = bf.pairs(dup)
+    assert got == [] and len(skipped) == 4
+    why = dict((row.source, reason) for row, reason in skipped)
+    assert "/up/y/rx1_20261209T140000.dat" in why["/up/x/rx1_20261209T140000.dat"]
+    assert "/up/x/rx2_20261209T140000.dat" in why["/up/x/rx1_20261209T140000.dat"]
 
 
 def test_drop_shifted_removes_the_delayed_copy_only():

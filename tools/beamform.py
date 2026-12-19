@@ -477,10 +477,14 @@ def pairs(rows):
             ones2 = [a for a in ones if any(_where(a) == _where(b) for b in twos)]
             twos2 = [b for b in twos if any(_where(a) == _where(b) for a in ones)]
             if len(ones2) == 1 and len(twos2) == 1:
-                skipped += [(r, "another copy was paired") for r in ones + twos if r not in (ones2[0], twos2[0])]
+                skipped += [(r, f"another copy was paired ({ones2[0].source} + {twos2[0].source})")
+                            for r in ones + twos if r not in (ones2[0], twos2[0])]
                 ones, twos = ones2, twos2
             else:
-                skipped += [(r, "ambiguous: several copies") for r in ones + twos]
+                for r in ones + twos:
+                    others = "; ".join(x.source for x in ones + twos if x is not r)
+                    skipped.append((r, f"ambiguous: other copies of this recording at {others} "
+                                       "(keep one copy, or pick one with --only)"))
                 continue
         if not ones or not twos:
             skipped += [(r, "no partner") for r in ones + twos]
@@ -512,7 +516,7 @@ def convert(a) -> int:
             todo.remove((r1, r2))
             skipped += [(r, "length disagrees with the reference (see recordings.py scan; --ignore-length)") for r in bad]
     for r, why in skipped:
-        print(f"  left out: {r.receiver or '?':<4} {r.basename}: {why}", file=sys.stderr)
+        print(f"  left out: {r.receiver or '?':<4} {r.source}: {why}", file=sys.stderr)
     print(f"{len(todo)} rx1/rx2 pairs to beamform ({a.beams} beams{' + rx1 + rx2' if not a.no_singles else ''}"
           f"{', 1-bit fix' if a.fix else ''})")
     if a.dry_run:
