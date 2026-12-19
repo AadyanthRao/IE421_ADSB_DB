@@ -36,11 +36,12 @@ sections below when things change; keep this file short and current.
 | Night video aircraft detector (Aryan) | PR #28: 6 of 6 tracks matched radio on Dec 14; only tested on that one video |
 | Published FAA routes table (Aadyanth) | merged (#29): for labels/context only, see `docs/routes.md` |
 | Join Dec 9 pieces into one folder per day (Aadyanth) | merged (#30). **Dec 9 rejoined and rx1 + rx2 merged** on Aadyanth's laptop (Dec 18): 11,868,093 messages, 1,928 aircraft, clock offset 0 (one radio). Counts only |
-| **Step 0** of the fair-test plan (Aadyanth) | merged (#31); review fixes in PR #36. Nov 19: 139 false-alarm clusters, mostly GA (91 GA-GA); finals 1 (heading for the runway). Gate (i) fails, swept-volume S fails check 1 under every tie-break → **4th question slot stays empty** unless the team overrules |
+| **Step 0** of the fair-test plan (Aadyanth) | merged (#31, review fixes #36; wording "adjusted after review" in PR #37). Nov 19: 139 false-alarm clusters, mostly GA (91 GA-GA); finals 1 (heading for the runway). Gate (i) fails, swept-volume S fails check 1 under every tie-break → **4th question slot stays empty** unless the team overrules |
 | Merge rx1 + rx2 without duplicates (Aadyanth) | merged (#32): `tools/merge_receivers.py`; `--check-only` is allowed on December |
-| Isotonic calibration (Aadyanth) | PR #33: autopilot's numbers run low on Nov 19, about 2.4× for scores 0.05-0.5 (0.10-0.20 → 34% entered), more below. ~160 entries from 119 pairs. Nov 20 still to add |
-| Types table for several days (Aadyanth) | PR #35: `aircraft_types.py` takes all the fair test's days at once |
+| Isotonic calibration (Aadyanth) | merged (#33, reviewed by Sahil). Autopilot's numbers run low, about 2.3× for scores 0.05-0.5 (0.10-0.20 → 34% entered); the Nov 19 chart carries over to Nov 20 below 0.2. Refit on all of Nov 19 + Nov 20 in PR #38 (421 entries; the Nov 19 chart reproduces Sahil's full-Nov-20 check bin for bin). For display only; settings-specific |
+| Types table for several days (Aadyanth) | merged (#35): `aircraft_types.py` takes all the fair test's days at once |
 | Fair-test safeguards + draft plan (Aadyanth) | PR #34, **team OK needed**: entry-level catch and tie counts in `fresh_test` answers; `docs/FAIR_TEST_PLAN_DRAFT.md` with the exact `choose` command |
+| Beamform rx1 + rx2 before decoding (Aadyanth) | PR #40, **team decision needed** (a feature before the fair test): `tools/beamform.py`. Three 33 s Dec 9 slices, counts only, no fix: +60% ADS-B messages over rx1 vs +27% for the merge; the same streams made incoherent give +30%. Proposed as a third pre-registered result frozen with #34, or after the fair test |
 | Dependabot #27 / #15 (Group 09 decoder bump) | **hold until after the fair test** |
 | Course VM | not here yet (professor: "soon") |
 
@@ -65,7 +66,7 @@ sections below when things change; keep this file short and current.
 12. **WSL clones on the C: drive can get Windows line endings.**
     - Symptom: `git status` shows every file modified, and scripts fail with exit 127.
     - Fix: `git config core.autocrlf false`, `git config core.eol lf`, check `git diff --ignore-cr-at-eol --stat` is empty, then `git stash`.
-13. **PR #28 adds new files to `verify/` that the fair-test fingerprint does not cover.** `fresh_test.fingerprint()` hashes only `kalman_compare.py`, `forecast_check.py`, `fresh_test.py` and `pair_cpa.py` in `verify/`. That is fine if none of them decides a score; check before freezing.
+13. ~~PR #28 adds `verify/` files the fingerprint does not cover.~~ **Checked Dec 18: fine.** None of them is imported by the scoring chain (`fresh_test` → `kalman_compare` → `risk/`, `forecast_check`, `pair_cpa`), all of which is fingerprinted. What is *not* fingerprinted is the code that makes the data (converter, `join_recordings.py`, `merge_receivers.py`), so the draft plan (#34) records the git commit at freeze.
 
 ---
 
@@ -103,7 +104,10 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 
 **Aadyanth**
 - Merge Dec 14's rx1 + rx2 (leave out the RTL-SDR).
-- Get PRs #33, #35 and #36 reviewed and merged; #34 waits for the team.
+- No new feature PRs until the fair test is run (team, Dec 18). #37 (Step 0 wording) and #38 (calibration refit, results only) need a review; #34 waits for the team.
+- Report: draft of the data section is in a shared doc (link in the group chat).
+- Beamforming (the professor's question): PR #40, waiting for a team decision. On the same Dec 9 slices, decoding and counting only: rx1 and rx2 are phase-coherent (one radio); 8 beams plus each antenna alone decode +60% ADS-B messages over rx1, against +27% for merging decoded messages. The same streams with rx2 shifted 1 s (incoherent) give +30%, so beamforming adds about 30 points; 84% of the extra messages match more1090's independent decodes. (An earlier figure of +27% for the control alone double-counted messages heard on both antennas.)
+- more1090 (the professor's suggestion), **done on real Dec 9 raw slices** (3 x 33 s, rx1 and rx2; decoding and counting only): it decodes about 30% more ADS-B messages than adsb-demod at 1-bit correction, with 89-96% of the extras from aircraft adsb-demod also heard. Aircraft only more1090 sees are mostly single-message and rarely confirmed by the other antenna, so some are false; about 1% of its messages come from aircraft nothing else heard. It decodes only DF17/18 and its stream output has no timestamps, so it could be a second source, not a replacement. On simulated weak signals: 72% vs 45%.
 - Share Dec 14 radio Parquet with Aryan via Box (it has positions, so not git).
 - Convert Dec 8, or ask Sahil.
 

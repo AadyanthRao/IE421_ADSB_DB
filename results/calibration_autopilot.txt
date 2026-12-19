@@ -1,0 +1,36 @@
+CARRY-OVER CHECK: chart fitted on nov19 only, applied to nov20 without refitting (1,071,521 rows, 2,026 entered)
+log loss 0.00749 -> 0.00642, Brier 0.001551 -> 0.001434; 0 rows above the chart's range (0.497) left out of the table
+
+raw risk             rows  entered    share   per pair  raw mean         chart
+[0.0, 0.001)    1,035,512      223    0.000      0.000     0.000      0.000
+[0.001, 0.01)      26,114      402    0.015      0.007     0.003      0.020
+[0.01, 0.05)        6,872      361    0.053      0.039     0.021      0.069
+[0.05, 0.1)         1,280      227    0.177      0.134     0.070      0.172
+[0.1, 0.2)            865      281    0.325      0.246     0.142      0.340
+[0.2, 0.3)            453      219    0.483      0.431     0.245      0.608
+[0.3, 0.5)            425      313    0.736      0.637     0.370      0.843
+
+
+Isotonic calibration of autopilot on nov19, nov20 (nov19 11-19 15:36Z to 11-20 01:59Z; nov20 11-20 14:00Z to 11-20 17:59Z); 2,935,985 prediction rows, 5,997 entered
+the question answered: of prediction rows (one every 5 s) with this score, how many entered within 300 s?
+effective sample: 230 entries from 177 pairs, not millions of rows
+scores 0.05 to 0.50: entered 2.3 x as often as the score said (biased low); larger factors below 0.05
+cross-fitted by pair halves: log loss 0.00771 -> 0.00654, Brier 0.001654 -> 0.001494
+
+raw risk             rows  entered    share   per pair  raw mean         cross-fit
+[0.0, 0.001)    2,842,790      557    0.000      0.000     0.000      0.000
+[0.001, 0.01)      67,079    1,210    0.018      0.009     0.003      0.018
+[0.01, 0.05)       17,714    1,095    0.062      0.042     0.021      0.063
+[0.05, 0.1)         3,370      593    0.176      0.143     0.070      0.176
+[0.1, 0.2)          2,485      835    0.336      0.277     0.143      0.322
+[0.2, 0.3)          1,458      841    0.577      0.494     0.247      0.574
+[0.3, 0.5)          1,089      866    0.795      0.654     0.368      0.781
+
+chart (full fit, the JSON): 94 steps; 0.10 -> 0.273, 0.20 -> 0.459, 0.30 -> 0.700; fitted up to 0.497, unknown above.
+top block pooled to at least 20 pairs. Rank on the raw column: the chart keeps the order only up to ties.
+
+Read before using:
+- part of the gap is by design: the score is 'inside at one moment', the label 'inside at any moment
+  in 300 s', so lingering pairs enter more often than a one-moment score says
+- the chart is for these settings only (kalman_settings.json, 850 ft, low pairs left out); refit
+  when they change. 'per pair' counts each pair once in a bin: no single pair drives the shares
