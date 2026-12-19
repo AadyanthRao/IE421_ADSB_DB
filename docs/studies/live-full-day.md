@@ -20,9 +20,10 @@ Computing is not the obstacle to warning live.
 
 ## Lead time
 
-Of the 133 close approaches of the day, **121 (91%) had a live warning in the 5
+Of the 133 close approaches of the day, **119 (89%) had a live warning in the 5
 minutes before**. The first warning came a median of 106 s before (middle half:
-52 to 162 s); 88% had at least 30 s, 69% at least a minute.
+52 to 161 s); 89% of those had at least 30 s, 70% at least a minute. (Two more were
+warned only at the moment they came inside, which is not counted as beforehand.)
 
 ## Flicker
 

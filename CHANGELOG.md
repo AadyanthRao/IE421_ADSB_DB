@@ -33,7 +33,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   warnings by aircraft size over Nov 19 to 24 (`alarms-by-size.md`: 94% of
   warnings involve no large aircraft; for two large aircraft 87% are false),
   and the live engine over a whole day (`live-full-day.md`: 10.5 ms per
-  evaluation, 91% of close approaches warned, a median of 106 s before).
+  evaluation, 89% of close approaches warned, a median of 106 s before).
 - Step 0 of the fair-test plan on Nov 19: `tools/pair_classes.py` (encounter
   labels and the descriptive strata), `tools/step0_score.py` (chunked scoring),
   `tools/step0_breakdown.py` (false-alarm clusters, gate (i), swept-volume
