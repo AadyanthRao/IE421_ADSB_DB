@@ -37,6 +37,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 - `docs/studies/warning-line.md`: sweep of the warning line on Nov 19-20. A line
   near 0.20 drops 59% of the pairs warned that never came inside and keeps 95%
   of the warned close approaches, for about 30 s less lead. Tuning days only.
+- `docs/studies/live-delay.md`: the live chain is late by about one period plus
+  half a second (2.3 s at 2 s periods, 10.2 s at 10 s), and short periods lose
+  positions (38% located at 2 s). `docs/studies/camera-movement.md`: the Dec 14
+  camera moved under 2 pixels; re-alignment must use fixed lights.
 - Step 0 of the fair-test plan on Nov 19: `tools/pair_classes.py` (encounter
   labels and the descriptive strata), `tools/step0_score.py` (chunked scoring),
   `tools/step0_breakdown.py` (false-alarm clusters, gate (i), swept-volume
