@@ -18,37 +18,30 @@ refitting), then saves the chart fitted on both days. The result is in
 ## Result
 
 Autopilot's numbers run low: for scores from 0.05 up to about 0.5, pairs entered
-about 2.3 times as often as the score said, and more below 0.05. With Nov 19 and
-the part of Nov 20 on hand, that is about 230 entries between 177 pairs, so the
-chart is coarse.
+about 2.3 times as often as the score said, and more below 0.05. The chart is
+fitted on all of Nov 19 and Nov 20: 362 entries between 307 pairs (133 on Nov 19, 229 on Nov 20).
+Entries are counted with `forecast_check.entry_ids`, as the fair test counts them.
+`calibrate.py` itself prints 421, because it counts an entry per pair per minute, so an
+entry that crosses a minute boundary is counted twice. The code is frozen for the fair
+test, so its one-line fix waits until after it. The chart is the same either way.
 
-**It carries over to a day it hasn't seen.** Sahil applied the Nov 19 chart to
-the whole of Nov 20 without refitting:
+**It carries over to a day it hasn't seen.** The chart fitted on Nov 19 alone,
+applied to the whole of Nov 20 without refitting
+(`calibrate.py nov19_dir nov20_dir --holdout nov20`). Sahil ran the same check
+independently and got the same numbers:
 
-| Raw score | Chart from Nov 19 says | Nov 20 really |
+| Raw score bin | Chart from Nov 19 says | Nov 20 really |
 |---|---|---|
-| ~7% | 17% | 16% |
-| ~14% | 34% | 32% |
-| ~25% | 61% | 52% (the one bin that is a bit high) |
-| ~36% | 84% | 84% |
+| 0.05–0.10 | 17% | 16% |
+| 0.10–0.20 | 34% | 32% |
+| 0.20–0.30 | 61% | 52% (the one bin that is a bit high) |
+| 0.30–0.50 | 84% | 84% |
 
-The same check on the part of Nov 20 in our local copy (14:00–18:00Z,
-`calibrate.py ... --holdout nov20`):
-
-| Raw score bin | Chart from Nov 19 | Nov 20 (14–18Z) really |
-|---|---|---|
-| 0.05–0.10 | 17% | 18% |
-| 0.10–0.20 | 34% | 33% |
-| 0.20–0.30 | 61% | 48% |
-| 0.30–0.50 | 84% | 74% |
-
-Both agree up to 0.2, and both find 0.2–0.3 too high. Above 0.3 the full day
-matched and the morning alone came out lower. So the shape carries over, and
-the top bins swing by about ±10 points from day to day.
-
-**The saved chart uses Nov 19 and Nov 20 14:00–18:00Z only** (our local data
-ends at 18:09Z). Refit with the whole of Nov 20 when it is available:
-`step0_score.py ... --day nov20`, then `calibrate.py nov19_dir nov20_dir --holdout nov20`.
+On Nov 20 the Nov 19 chart improves the log loss from 0.0102 to 0.0083 and the
+Brier score from 0.00202 to 0.00183. So one day was enough to get the shape;
+the saved chart uses both. (The morning of Nov 20 alone, 14:00–18:00Z, came out
+about 10 points lower in the top two bins: single bins swing that much over a
+few hours.)
 
 ## Read before using it
 
@@ -66,7 +59,7 @@ ends at 18:09Z). Refit with the whole of Nov 20 when it is available:
    unknown.** `calibrated()` returns NaN there, and the JSON says so.
 4. **Rows vs pairs.** Each row is one 5 s prediction, so a pair that lingers
    counts many times. The table's "per pair" column counts each pair once per
-   bin. In the 0.1–0.2 bin that gives 28% vs 34% (Sahil: 26% vs 32%), a bit
+   bin. In the 0.1–0.2 bin that gives 27% vs 33% (Sahil: 26% vs 32%), a bit
    lower, and no single pair drives the shares.
 
 ## Review

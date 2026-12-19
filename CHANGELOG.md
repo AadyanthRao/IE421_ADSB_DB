@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 ## [Unreleased]
 
 ### Added
+- Calibration refitted on all of Nov 19 and Nov 20 (362 entries, 307 pairs;
+  still about 2.3x). The Nov 19 chart applied to all of Nov 20 matches Sahil's
+  independent check bin for bin.
 - `docs/step0.md`: Step 0 rules marked "adjusted after review" where they were
   (finals, check 1 ties); Sahil's aircraft-size check; swept-volume S noted as
   the top future idea for the report.
