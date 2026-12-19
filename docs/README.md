@@ -15,6 +15,8 @@ This is the index of the project's documentation. Start with the
 
 ## Components
 
+For daytime sky clips, see [daytime aircraft detection](daytime-detection.md).
+
 | Page | What it covers |
 |---|---|
 | [converter.md](converter.md) | `beast2parquet` reference: options, output tables, safe output, exit codes, stats JSON, C++ tests. |
