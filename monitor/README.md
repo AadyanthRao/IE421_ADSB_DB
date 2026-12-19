@@ -159,7 +159,7 @@ possible address). `tests/test_monitor_replay.py` checks all of this.
 Dec 9 is a day the fair test has used. The monitor shows what the system does
 on it; it is not a new test.
 
-## Live
+## Live: what the page does
 
 `monitor/live_replay.py` writes the same file while a recording is still
 growing, with `meta.live` true. The page then reads the file again every 5 s,
@@ -186,7 +186,7 @@ file is not used. Chrome, ffmpeg and the temporary profile are cleaned up
 however the run ends, and a failure exits with a non-zero status. Needs Google
 Chrome, ffmpeg and Node 21 or later; nothing is downloaded.
 
-## Live mode
+## Live: how to run it, and its limits
 
 `live_replay.py` follows a running receiver chain instead of a finished
 recording. It reads the folder that `live/pi_ingest.py` writes, feeds the same
