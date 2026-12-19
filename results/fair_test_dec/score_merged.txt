@@ -1,0 +1,16 @@
+dec08: prepared
+dec09: prepared
+
+Fresh days, scored once: 1,707,960 predictions, 190 entries, 2 days
+      new                   old  false_old  false_new  difference    low   high  entries_warned  of    verdict  entry_catch_diff  entry_low  entry_high entry_check  ties_old  ties_new
+autopilot               current      0.447      0.298      -0.149 -0.215 -0.087             175 190     better             0.011     -0.027       0.054      agrees         1         1
+    roads             autopilot      0.392      0.380      -0.011 -0.031  0.007             183 190 not proven             0.005      0.000       0.021      agrees         1         1
+autopilot autopilot at 1,000 ft      0.429      0.418      -0.011 -0.030  0.008             182 190 not proven            -0.011     -0.027       0.000      agrees         1         1
+
+`autopilot`, by size of the two aircraft (description only, not a test)
+                pair  warned_pairs  false  pairs_that_got_close  caught
+               other           200  0.324                   133   0.287
+           two large            13  0.015                    11   0.301
+     large and other            12  0.058                     8   0.247
+helicopter and other             6  0.300                     3   0.560
+large and helicopter             0    NaN                     0     NaN

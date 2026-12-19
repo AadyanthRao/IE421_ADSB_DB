@@ -1,6 +1,10 @@
 # Fair-test plan: DRAFT for the team to agree
 
-> **Draft. Not frozen.** Nothing here has been run on December. The plan is frozen
+> **Frozen and run on Dec 19** at commit `44aefa1`, fingerprint `40ba3acae5fe9825`.
+> The result is in [`fair-test-result.md`](fair-test-result.md). The text below is the
+> plan as it stood before the freeze, kept for the record.
+>
+> *Before the freeze this said:* Draft. Not frozen. Nothing here has been run on December. The plan is frozen
 > only when the team runs `verify/fresh_test.py choose` below, and from then on the
 > code and settings may not change (the plan stores their fingerprint).
 >

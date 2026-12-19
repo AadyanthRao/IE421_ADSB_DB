@@ -8,6 +8,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 ## [Unreleased]
 
 ### Added
+- The fair test was run once on unseen Dec 8 + Dec 9 recordings (plan frozen at
+  `44aefa1`, fingerprint `40ba3acae5fe9825`): `autopilot` beats `current` (false
+  warnings 39.1% to 25.5%); `roads` and the 850 ft limit are not proven. Plans
+  and unedited output in `results/fair_test_dec/`, result and limits in
+  `docs/fair-test-result.md`, reproduced on a second computer.
+- `docs/REPORT.md`: the final report.
 - `verify/fresh_test.py` answers also report entry-level catch (new minus old,
   500 pair resamples, seed 5), whether it agrees with the row verdict, and rows
   tied at each cut. Draft plan: `docs/FAIR_TEST_PLAN_DRAFT.md`. Needs team OK.

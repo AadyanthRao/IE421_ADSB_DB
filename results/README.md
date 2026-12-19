@@ -32,3 +32,11 @@ rebuild with tools/routes.py; see docs/routes.md):
 - routes_check_nov19-20.txt  how closely Nov 19-20 arrivals and departures at O'Hare and
                   Midway follow them, by distance from the airport, next to chance (points
                   spread evenly over each ring) (tools/routes_check.py)
+
+The fair test on unseen recordings (Dec 8 + Dec 9, scored once on Dec 19; see docs/fair-test-result.md):
+
+- fair_test_dec/plan_dec_rx1.json, plan_dec_merged.json   the frozen plans (first antenna; both antennas merged)
+- fair_test_dec/plan_commit.txt                           the commit the plans were made at, and the airports file's SHA-256
+- fair_test_dec/score_rx1.txt, score_merged.txt           the output of `verify/fresh_test.py score`, unedited
+- fair_test_dec/plan_dec_*_answers.csv                    one row per question, full precision
+- fair_test_dec/plan_dec_*_by_size.csv                    warnings by aircraft size (a description, not a test)

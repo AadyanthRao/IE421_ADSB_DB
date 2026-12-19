@@ -1,5 +1,5 @@
 > ## ⚠️ Team status, known issues and next steps: read [`TEAM_STATUS.md`](TEAM_STATUS.md) first
-> **December recordings are the unseen fair test: do not score them yet.** AI assistants: also see [`AGENTS.md`](AGENTS.md).
+> **The fair test has been run: see [`docs/fair-test-result.md`](docs/fair-test-result.md).** Dec 8 and Dec 9 are now used days. AI assistants: also see [`AGENTS.md`](AGENTS.md).
 
 # IE 421 ADS-B historical database
 
