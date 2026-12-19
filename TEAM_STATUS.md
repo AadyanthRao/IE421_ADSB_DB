@@ -6,7 +6,7 @@
 > affects their task: especially the **December hold-out**, the **open PRs**,
 > and the **known issues**. If your task conflicts with a hard rule, stop and ask.
 
-Last updated: **2026-12-18** by Aadyanth (Group 24). Update the date and the
+Last updated: **2026-12-19** by Group 24. Update the date and the
 sections below when things change; keep this file short and current.
 
 ---
@@ -122,6 +122,8 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 - Sunset video: use fixed lights, don't re-align from the aircraft.
 
 **Rishi**
-- Send his GitHub username so Aadyanth can add him to the repo.
-- Push the daytime video work, even unfinished.
+- GitHub: `RFire5` (repo write access confirmed).
+- Daytime detector and exploratory faint-track review on `camera/daytime-detection`;
+  short Dec 9 clips checked, UTC anchor and independent camera calibration pending.
+  Detection CSVs and annotated previews prepared for private sharing.
 - Slides by tonight, or say now so someone else can do them.
