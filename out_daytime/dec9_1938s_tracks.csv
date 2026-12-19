@@ -1,0 +1,3 @@
+track_id,start_s,end_s,n_detections,type_guess,confidence,notes
+T1,1938.019495000,1964.987730000,810,unknown,,Clearer aircraft silhouette; moves right/down in image. Direct observation coverage: 100%.
+T2,1938.019495000,1964.987730000,810,unknown,,Fainter feature consistent with aircraft; moves left/up in image; identity unverified. Direct observation coverage: 100%.

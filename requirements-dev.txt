@@ -2,6 +2,9 @@
 -r requirements.txt
 # Optional at runtime, used by the annotated video tests.
 Pillow>=10.1
+# Optional at runtime, exercised by the daytime camera tests.
+av>=19.1
+opencv-python-headless>=5.1
 pytest>=9.1.1
 # upper bound: a new ruff minor can promote new rules into E/F/W/B
 ruff>=0.16.9,<0.18

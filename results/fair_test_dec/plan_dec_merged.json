@@ -1,0 +1,35 @@
+{
+ "days": [
+  [
+   "/home/aadyanth/dec_work/merged/20261208",
+   "dec08",
+   "2026-12-08T06:00Z",
+   "2026-12-09T06:00Z"
+  ],
+  [
+   "/home/aadyanth/dec_work/merged/20261209",
+   "dec09",
+   "2026-12-09T06:00Z",
+   "2026-12-10T06:00Z"
+  ]
+ ],
+ "airports": "/home/aadyanth/faa/FAACIFP18",
+ "types": "/home/aadyanth/dec_work/types.csv",
+ "rehearsal": false,
+ "danger_ft": 850.0,
+ "questions": [
+  [
+   "autopilot",
+   "current"
+  ],
+  [
+   "roads",
+   "autopilot"
+  ],
+  [
+   "autopilot",
+   "autopilot at 1,000 ft"
+  ]
+ ],
+ "code": "40ba3acae5fe9825"
+}

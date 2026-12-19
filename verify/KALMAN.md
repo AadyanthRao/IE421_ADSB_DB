@@ -199,3 +199,8 @@ like airplanes. Worth another look with more recordings.
 `verify/fresh_test.py`: first `choose` the days, before looking at them, then
 `score` them once. It refuses days already used, a second scoring, and code that
 changed in between.
+
+**Run on Dec 19** on Dec 8 + Dec 9: `autopilot` is better than `current` (false
+warnings 39.1% to 25.5%, difference −13.6 points, 95% interval −19.7 to −7.9);
+`roads` against `autopilot` and 850 ft against 1,000 ft are not proven. Result,
+limits and how to reproduce: [`docs/fair-test-result.md`](../docs/fair-test-result.md).
