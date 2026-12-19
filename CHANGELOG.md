@@ -8,6 +8,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 ## [Unreleased]
 
 ### Added
+- `tools/acoustic_check.py`: checks ADS-B tracks against a sound recording by
+  predicting each nearby aircraft's Doppler pitch sweep at the microphone (sound
+  emission time solved per frame) and looking for it in a whitened spectrogram. z
+  compares with the recording slid in time (the aircraft's own sweep blanked out);
+  aircraft are taken best first, so a ghost can't borrow a real sweep; hovering ones are
+  "can't judge". Reads our Parquet or a tracks CSV; `probe` reads a phone clip's time and
+  place tags. `tools/adsblol_tracks.py` cuts adsb.lol's daily archive to one place and
+  time as that CSV. Tested on synthetic recordings and a fake archive. Future work, not
+  part of the fair test (`docs/acoustic-check.md`).
 - `verify/fresh_test.py` answers also report entry-level catch (new minus old,
   500 pair resamples, seed 5), whether it agrees with the row verdict, and rows
   tied at each cut. Draft plan: `docs/FAIR_TEST_PLAN_DRAFT.md`. Needs team OK.
