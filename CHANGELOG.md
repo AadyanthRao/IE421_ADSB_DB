@@ -15,6 +15,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   the fair-test evidence); `record_video.mjs` makes a frame-exact video. No
   address or registration is written. On Dec 9 its warnings are byte-identical
   to `live/live_warnings.py` and its 187 close approaches are the fair test's.
+- `monitor/summary.html`: a one-page summary of a replay (lead-time histogram,
+  outcomes, how often a stated chance came true, activity through the recording,
+  closest approaches), every number counted in the browser from the same file.
+  The monitor now separates warnings that began with the pair already close
+  from warnings that came true, and never states an outcome before it is known.
 - The fair test was run once on unseen Dec 8 + Dec 9 recordings (plan frozen at
   `44aefa1`, fingerprint `40ba3acae5fe9825`): `autopilot` beats `current` (false
   warnings 39.1% to 25.5%); `roads` and the 850 ft limit are not proven. Plans

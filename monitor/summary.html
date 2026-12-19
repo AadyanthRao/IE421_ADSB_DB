@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Close-Approach Monitor: summary</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Close-Approach Monitor, summary of one recording: what happened, and how well the warnings did.
+  One file, no network. Reads the same data file as monitor.html: ?data=PATH/replay.js
+  (default: replay.js next to this page), a script that sets window.REPLAY (monitor/build_replay.py).
+
+  Every number on the page is counted here, in the browser, from that file. compute() makes one
+  object, window.summaryNumbers, and render() draws only from it. Each drawn value also carries
+  data-k (which number) and data-v (its value) so the page can be checked against a recount.
+  ?numbers=1 also writes that object, as JSON, into <pre id="numbers"> at the end of the page.
+-->
+<style>
+:root {
+  --bg: #191919; --panel: #222; --panel2: #2a2a2a; --text: #efefef; --muted: #9c9c9c; --faint: #6f6f6f;
+  --line: #333; --grid: #2e2e2e; --accent: #338ced; --warn: #e8a23a; --danger: #e5534b; --not: #808080; --already: #c6c6c6; --unk: #7a7a7a;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 13px/1.45 var(--font); font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+#page { max-width: 1280px; margin: 0 auto; padding: 20px 24px 40px; }
+.muted { color: var(--muted); }
+
+header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 14px;
+  border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 2px; }
+h1 span { color: var(--muted); font-weight: 400; }
+#rec { color: var(--muted); font-size: 13px; }
+#rec b { color: var(--text); font-weight: 600; }
+#rec .live { color: var(--text); }
+.btn { display: inline-block; white-space: nowrap; color: var(--text); background: var(--panel2); border: 1px solid #3d3d3d;
+  border-radius: 4px; padding: 5px 12px; }
+.btn:hover { border-color: #5a5a5a; text-decoration: none; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px 16px; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.full { margin-top: 16px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+.lede { color: var(--muted); font-size: 12px; margin: 0 0 10px; max-width: 86ch; }
+.lede b, .note b, .side b { color: var(--text); font-weight: 600; }
+.note { color: var(--muted); font-size: 12px; margin: 10px 0 0; max-width: 100ch; }
+h3 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+
+#notes { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 16px; align-items: start; padding: 10px 16px; }
+#notes ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 28px; color: var(--muted); font-size: 12px; }
+#notes li b { color: var(--text); font-weight: 600; }
+#notes h3 { margin: 1px 0 0; }
+
+#tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px 12px; min-width: 0; }
+.tile .k { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.tile .v { font-size: 30px; font-weight: 600; line-height: 1.2; margin: 4px 0 2px; white-space: nowrap; }
+.tile .v small { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+.tile .d { font-size: 12px; color: var(--muted); }
+
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { font-family: var(--font); font-variant-numeric: tabular-nums; }
+.tx { fill: var(--text); font-size: 12px; }
+.tm { fill: var(--muted); font-size: 11px; }
+.tb { fill: var(--text); font-size: 12px; font-weight: 600; }
+.halo { paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
+.gl { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+.ax { stroke: #4a4a4a; stroke-width: 1; shape-rendering: crispEdges; }
+.ref { stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 5 4; fill: none; }
+.med { stroke: var(--text); stroke-width: 1.25; stroke-dasharray: 2 3; }
+.f-accent { fill: var(--accent); } .f-warn { fill: var(--warn); } .f-danger { fill: var(--danger); } .f-not { fill: var(--not); } .f-already { fill: var(--already); }
+.f-unk { fill: url(#hatch); stroke: var(--unk); stroke-width: 1; stroke-dasharray: 3 2; }
+.hatchline { stroke: var(--unk); stroke-width: 1.4; }
+[data-tip] { cursor: default; }
+.hit { fill: transparent; }
+.sw { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; margin-right: 6px; flex: none; }
+
+.side { display: flex; gap: 28px; flex-wrap: wrap; margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+.side .big { font-size: 18px; font-weight: 600; color: var(--text); margin-right: 6px; }
+.obar { margin-top: 12px; }
+.obar .hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; }
+.obar .hd b { font-weight: 600; }
+.okey { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; margin-top: 6px; font-size: 12px; }
+.okey div { color: var(--muted); }
+.okey b { color: var(--text); font-weight: 600; }
+.why { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.why dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 0; font-size: 12px; }
+.why dt { text-align: right; font-weight: 600; }
+.why dd { margin: 0; color: var(--muted); }
+.key { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 0 0 6px; align-items: center; }
+.key svg { display: inline-block; width: auto; vertical-align: -2px; margin-right: 6px; }
+
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 400; color: var(--muted); font-size: 12px; padding: 4px 12px 5px 0; border-bottom: 1px solid var(--line); vertical-align: bottom; }
+td { padding: 5px 12px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th.num, td.num { text-align: right; }
+th:last-child, td:last-child { padding-right: 0; }
+td small { display: block; color: var(--muted); font-size: 12px; }
+td i { font-style: normal; color: var(--muted); }
+#closest tbody tr:hover { background: #282828; }
+#closest td.rank { color: var(--muted); width: 28px; }
+.verdict { font-weight: 600; white-space: nowrap; }
+.mark { display: inline-block; vertical-align: -1px; margin-right: 5px; }
+.empty { color: var(--muted); padding: 18px 0 6px; }
+
+#tip { position: fixed; pointer-events: none; background: #2c2c2c; border: 1px solid #444; border-radius: 4px; padding: 6px 8px;
+  font-size: 12px; max-width: 320px; z-index: 5; color: var(--text); }
+#tip b { font-weight: 600; display: block; }
+#tip span { color: var(--muted); }
+#fatal { max-width: 640px; margin: 80px auto; padding: 18px 20px; }
+#fatal h2 { margin-bottom: 8px; }
+#fatal code, .lede code { background: #2c2c2c; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+footer { color: var(--faint); font-size: 12px; margin-top: 18px; }
+#numbers { display: none; }
+
+@media (max-width: 1000px) {
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+  #tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #notes { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  #notes ul { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  :root { --bg: #fff; --panel: #fff; --panel2: #fff; --text: #111; --muted: #555; --faint: #777; --line: #c8c8c8; --grid: #e4e4e4;
+    --accent: #1f6fd0; --not: #8c8c8c; --already: #cfcfcf; --unk: #8a8a8a; }
+  body { font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #page { max-width: none; padding: 0; }
+  .panel, .tile { break-inside: avoid; page-break-inside: avoid; }
+  .grid2 { gap: 10px; margin-top: 10px; } .full, #tiles { margin-top: 10px; } #tiles { gap: 10px; }
+  #tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .tile { padding: 8px 10px; } .tile .v { font-size: 20px; white-space: normal; } .tile .v small { margin-left: 4px; font-size: 11px; }
+  td:last-child { white-space: nowrap; }
+  .ax { stroke: #999; }
+  #tip { display: none !important; }
+  .btn { border-color: #999; }
+  #closest tbody tr:hover { background: none; }
+  a { color: #1f6fd0; }
+  @page { margin: 12mm; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path class="hatchline" d="M0 0V6"/></pattern>
+</defs></svg>
+<div id="page" hidden>
+  <header>
+    <div>
+      <h1 id="title">Close-Approach Monitor <span>&middot; summary</span></h1>
+      <div id="rec"></div>
+    </div>
+    <a class="btn" id="back" href="monitor.html">Open the monitor &rarr;</a>
+  </header>
+
+  <section class="panel" id="notes">
+    <h3>Read this first</h3>
+    <ul id="notesList"></ul>
+  </section>
+
+  <section id="tiles"></section>
+
+  <div class="grid2">
+    <section class="panel" id="secLead"></section>
+    <section class="panel" id="secOutcome"></section>
+  </div>
+  <div class="grid2">
+    <section class="panel" id="secRel"></section>
+    <section class="panel" id="secSize"></section>
+  </div>
+  <section class="panel full" id="secTime"></section>
+  <section class="panel full" id="secClosest"></section>
+  <section class="panel full" id="secFair"></section>
+  <footer id="foot"></footer>
+</div>
+<div class="panel" id="fatal" hidden><h2 id="fatalTitle"></h2><div id="fatalText" class="muted"></div></div>
+<div id="tip" hidden></div>
+
+<script>
+(function () {
+'use strict';
+
+var QS = new URLSearchParams(location.search);
+var DATA_SRC = QS.get('data') || 'replay.js';
+var BIN_S = 600;          // "Through the recording": 10-minute bins on the UTC clock
+var LEAD_STEP = 30, LEAD_TOP = 300;
+var TOP_N = 15;
+var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+var SIZE_ORDER = ['light', 'medium', 'large', 'heavy', 'helicopter', 'unknown'];
+var WHY = {               // warnings[].unknown_why, in plain words
+  not_seen: 'an aircraft was no longer received at a moment when the pair could have been close',
+  recording_ends: 'the recording ended before the five minutes were up',
+  too_soon: 'not decided yet: five minutes had not passed when the file was written'
+};
+var OUT = [
+  { k: 'came_close', name: 'Came close', cls: 'f-danger' },
+  { k: 'already_close', name: 'Already within the limits when warned', short: 'Already within the limits', cls: 'f-already' },
+  { k: 'did_not', name: 'Did not come close', cls: 'f-not' },
+  { k: 'unknown', name: 'Outcome not known', cls: 'f-unk' }
+];
+var LIVE_EVERY_MS = 30000;
+function outcomeOf(w) { var o = w.outcome; return o === 'came_close' || o === 'already_close' || o === 'did_not' ? o : 'unknown'; }
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function num(n) { return Math.round(n).toLocaleString('en-US'); }
+function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+function pct(x) { return x == null ? 'n/a' : (x * 100).toFixed(1) + '%'; }
+function share(n, d) { return d ? n / d : null; }
+function secs(x) { return x == null ? 'n/a' : (Math.round(x) === x ? num(x) : x.toFixed(1)) + ' s'; }
+function median(v) {
+  if (!v.length) return null;
+  var s = v.slice().sort(function (a, b) { return a - b; }), h = s.length >> 1;
+  return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
+}
+
+// ------------------------------------------------------------------ count: everything the page shows
+function compute(R) {
+  var m = R.meta || {}, A = R.aircraft || [], W = R.warnings || [], CL = R.close || [];
+  var t0 = +m.t0 || 0, dur = +m.duration_s || 0;
+  var danger = m.danger || {};
+  function hms(t, noSec) {
+    var d = new Date((t0 + t) * 1000);
+    return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + (noSec ? '' : ':' + pad2(d.getUTCSeconds()));
+  }
+  function acText(i) {
+    var a = A[i];
+    if (!a) return { label: 'aircraft ' + i, type: null };
+    var label = a.label;
+    if (!label || /private/i.test(label)) label = a.model || a.type || 'Type not known';   // no airline call sign: by type only
+    return { label: label, type: a.type && a.type !== label ? a.type : null };
+  }
+  function sizeOf(i) { var a = A[i]; return a && typeof a.size === 'string' && a.size ? a.size : 'unknown'; }
+  function sizeRank(s) { var r = SIZE_ORDER.indexOf(s); return r < 0 ? SIZE_ORDER.length : r; }
+
+  // --- close approaches and how far ahead they were warned
+  var warned = 0, leads = [], noLead = 0, i, c, w;
+  var leadBins = [];
+  for (i = 0; i < LEAD_TOP / LEAD_STEP; i++) leadBins.push({ lo: i * LEAD_STEP, hi: (i + 1) * LEAD_STEP, label: i * LEAD_STEP + ' to ' + (i + 1) * LEAD_STEP + ' s', n: 0 });
+  leadBins.push({ lo: LEAD_TOP, hi: null, label: LEAD_TOP + ' s or more', n: 0 });
+  for (i = 0; i < CL.length; i++) {
+    c = CL[i];
+    if (!c.warned_before) continue;
+    warned++;
+    if (c.lead_s == null) { noLead++; continue; }
+    leads.push(c.lead_s);
+    leadBins[Math.min(leadBins.length - 1, Math.max(0, Math.floor(c.lead_s / LEAD_STEP)))].n++;
+  }
+
+  // --- outcomes: of warnings, and of warned pairs (came close > already close > not known > did not)
+  var oW = { came_close: 0, already_close: 0, did_not: 0, unknown: 0, total: W.length }, why = {}, pairs = {}, key;
+  for (i = 0; i < W.length; i++) {
+    w = W[i];
+    var o = outcomeOf(w);
+    oW[o]++;
+    if (o === 'unknown') { var y = w.unknown_why || 'not_stated'; why[y] = (why[y] || 0) + 1; }
+    key = Math.min(w.a, w.b) + '-' + Math.max(w.a, w.b);
+    var p = pairs[key] || (pairs[key] = { came_close: 0, already_close: 0, did_not: 0, unknown: 0 });
+    p[o]++;
+  }
+  var oP = { came_close: 0, already_close: 0, did_not: 0, unknown: 0, total: 0 };
+  for (key in pairs) {
+    oP.total++;
+    oP[pairs[key].came_close ? 'came_close' : pairs[key].already_close ? 'already_close' : pairs[key].unknown ? 'unknown' : 'did_not']++;
+  }
+  var whyRows = [];
+  ['not_seen', 'recording_ends'].forEach(function (k) { if (!(k in why)) why[k] = 0; });
+  Object.keys(why).forEach(function (k) { whyRows.push({ why: k, text: WHY[k] || (k === 'not_stated' ? 'no reason given in the file' : k.replace(/_/g, ' ')), n: why[k] }); });
+  whyRows.sort(function (a, b) { return b.n - a.n || (a.why < b.why ? -1 : 1); });
+
+  // --- reliability: by the chance at the warning's first moment
+  var rel = [];
+  for (i = 0; i < 5; i++) rel.push({ lo: i * 20, hi: (i + 1) * 20, label: i * 20 + ' to ' + (i + 1) * 20 + '%', came_close: 0, already_close: 0, did_not: 0, unknown: 0 });
+  rel.push({ lo: null, hi: null, label: 'off the chart', came_close: 0, already_close: 0, did_not: 0, unknown: 0 });
+  for (i = 0; i < W.length; i++) {
+    w = W[i];
+    var ch = w.chance && w.chance.length ? w.chance[0] : null;
+    var b = ch == null ? 5 : Math.min(4, Math.max(0, Math.floor(Math.round(ch * 1000) / 200)));
+    rel[b][outcomeOf(w)]++;
+  }
+  rel.forEach(function (r) { r.known = r.came_close + r.did_not; r.share = share(r.came_close, r.known); });
+
+  // --- through the recording: 10-minute bins on the UTC clock
+  var base = Math.floor(t0 / BIN_S) * BIN_S, nb = Math.max(1, Math.ceil((t0 + dur - base) / BIN_S));
+  function bin(t) { return Math.min(nb - 1, Math.max(0, Math.floor((t0 + t - base) / BIN_S))); }
+  var tb = [];
+  for (i = 0; i < nb; i++) {
+    var from = Math.max(base + i * BIN_S, t0), to = Math.min(base + (i + 1) * BIN_S, t0 + dur);
+    tb.push({ start: hms(base + i * BIN_S - t0, true), from_utc: hms(from - t0), to_utc: hms(to - t0), seconds: to - from, aircraft: 0, warnings: 0, close: 0 });
+  }
+  var seen = new Int32Array(nb).fill(-1), j, k;
+  for (i = 0; i < A.length; i++) {
+    var ts = A[i].t || [];
+    for (j = 0; j < ts.length; j++) { k = bin(ts[j]); if (seen[k] !== i) { seen[k] = i; tb[k].aircraft++; } }
+  }
+  for (i = 0; i < W.length; i++) tb[bin(W[i].start)].warnings++;
+  for (i = 0; i < CL.length; i++) tb[bin(CL[i].enter)].close++;
+
+  // --- who was involved: close approaches by the sizes of the two aircraft
+  var allUnknown = true;
+  for (i = 0; i < A.length; i++) if (sizeOf(i) !== 'unknown') { allUnknown = false; break; }
+  var sz = {};
+  for (i = 0; i < CL.length; i++) {
+    c = CL[i];
+    var s2 = [sizeOf(c.a), sizeOf(c.b)].sort(function (x, y) { return sizeRank(x) - sizeRank(y) || (x < y ? -1 : x > y ? 1 : 0); });
+    key = s2[0] + ' + ' + s2[1];
+    var r = sz[key] || (sz[key] = { pair: key, rank: sizeRank(s2[0]) * 100 + sizeRank(s2[1]), n: 0, warned: 0 });
+    r.n++; if (c.warned_before) r.warned++;
+  }
+  var sizeRows = Object.keys(sz).map(function (q) { return sz[q]; });
+  sizeRows.sort(function (a, b) { return b.n - a.n || a.rank - b.rank || (a.pair < b.pair ? -1 : 1); });
+  sizeRows.forEach(function (q) { q.warned_share = share(q.warned, q.n); delete q.rank; });
+
+  // --- the closest approaches
+  var order = CL.map(function (x, q) { return q; });
+  order.sort(function (x, y) {
+    var a = CL[x], b2 = CL[y];
+    return a.min_dist_nm - b2.min_dist_nm || Math.abs(a.dz_at_min_ft) - Math.abs(b2.dz_at_min_ft) || a.enter - b2.enter || x - y;
+  });
+  var dataQ = QS.get('data') ? 'data=' + encodeURIComponent(QS.get('data')) + '&' : '';
+  var closest = order.slice(0, TOP_N).map(function (q) {
+    c = CL[q];
+    return { utc: hms(c.enter), enter: c.enter, a: c.a, b: c.b, a_text: acText(c.a), b_text: acText(c.b),
+      min_dist_nm: c.min_dist_nm, dz_ft: Math.abs(c.dz_at_min_ft), warned: !!c.warned_before, lead_s: c.warned_before ? c.lead_s : null,
+      href: 'monitor.html?' + dataQ + 't=' + c.enter + '&pair=' + c.a + '-' + c.b };
+  });
+
+  return {
+    data: DATA_SRC, title: m.title || 'Close-Approach Monitor', recording_utc: m.recording_utc || [], duration_s: dur,
+    danger_nm: danger.nm, danger_ft: danger.ft, horizon_s: m.horizon_s, step_s: m.step_s, threshold: m.threshold,
+    aircraft: A.length,
+    live: m.live === true ? { window_s: R.summary && R.summary.window_s != null ? R.summary.window_s : null, updated_utc: m.updated_utc || null } : null,
+    tiles: { close: CL.length, warned: warned, warned_share: share(warned, CL.length), not_warned: CL.length - warned,
+      median_lead_s: median(leads), warnings: W.length, pairs: oP.total, pairs_unknown: oP.unknown, pairs_unknown_share: share(oP.unknown, oP.total) },
+    lead: { bins: leadBins, n: leads.length, median_s: median(leads), not_warned: CL.length - warned, warned_no_lead: noLead },
+    outcome: { pairs: oP, warnings: oW, why: whyRows,
+      has_already: oW.already_close > 0 || !!(R.summary && 'warnings_already_close' in R.summary) },
+    reliability: rel,
+    time: { bin_s: BIN_S, bins: tb },
+    sizes: { all_unknown: allUnknown, rows: sizeRows },
+    closest: closest,
+    fair_test: (R.evidence && R.evidence.fair_test) || [],
+    built: { generated_utc: m.generated_utc || null, commit: m.commit || null }
+  };
+}
+
+// ------------------------------------------------------------------ drawing helpers
+function kv(k, v) { return ' data-k="' + esc(k) + '" data-v="' + esc(v == null ? 'null' : v) + '"'; }
+function tipAttr(head, body) { return ' data-tip="' + esc(head) + '" data-tip2="' + esc(body || '') + '"'; }
+function T(x, y, s, cls, anchor) { return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" class="' + cls + '"' + (anchor ? ' text-anchor="' + anchor + '"' : '') + '>' + esc(s) + '</text>'; }
+function L(x1, y1, x2, y2, cls) { return '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" class="' + cls + '"/>'; }
+/** A rectangle with each corner rounded by its own radius: top-left, top-right, bottom-right, bottom-left. */
+function rr(x, y, w, h, tl, tr, br, bl) {
+  var lim = Math.min(w / 2, h / 2);
+  tl = Math.min(tl, lim); tr = Math.min(tr, lim); br = Math.min(br, lim); bl = Math.min(bl, lim);
+  function f(v) { return v.toFixed(2); }
+  return 'M' + f(x + tl) + ' ' + f(y) + 'H' + f(x + w - tr) + (tr ? 'Q' + f(x + w) + ' ' + f(y) + ' ' + f(x + w) + ' ' + f(y + tr) : '') +
+    'V' + f(y + h - br) + (br ? 'Q' + f(x + w) + ' ' + f(y + h) + ' ' + f(x + w - br) + ' ' + f(y + h) : '') +
+    'H' + f(x + bl) + (bl ? 'Q' + f(x) + ' ' + f(y + h) + ' ' + f(x) + ' ' + f(y + h - bl) : '') +
+    'V' + f(y + tl) + (tl ? 'Q' + f(x) + ' ' + f(y) + ' ' + f(x + tl) + ' ' + f(y) : '') + 'Z';
+}
+/** A vertical bar standing on the baseline y0: square at the foot, 4 px rounded at the top. */
+function vbar(x, y0, w, h, cls, extra) { return h <= 0 ? '' : '<path d="' + rr(x, y0 - h, w, h, Math.min(4, h), Math.min(4, h), 0, 0) + '" class="' + cls + '"' + (extra || '') + '/>'; }
+/** Round steps for a count axis: {top, step}. */
+function axis(max, whole) {
+  if (!(max > 0)) return { top: 1, step: 1 };
+  var p = Math.pow(10, Math.floor(Math.log10(max))), c = [1, 2, 5, 10], step = p;
+  for (var i = 0; i < c.length; i++) { step = c[i] * p; if (max / step <= 4) break; }
+  if (max / step < 2 && step / 2 >= (whole ? 1 : 0)) step = (step / 2 >= 1 || !whole) ? step / 2 : step;
+  if (whole) step = Math.max(1, Math.round(step));
+  return { top: Math.ceil(max / step - 1e-9) * step, step: step };
+}
+function swatch(cls) { return '<svg class="sw" viewBox="0 0 12 12"><rect x="0.5" y="0.5" width="11" height="11" rx="2" class="' + cls + '"/></svg>'; }
+
+// ------------------------------------------------------------------ the page
+var N = null;
+
+function dangerText() { return N.danger_nm + ' NM and ' + num(N.danger_ft) + ' ft'; }
+function horizonText() { return N.horizon_s ? (N.horizon_s % 60 ? N.horizon_s + ' s' : (N.horizon_s / 60 === 5 ? 'five' : N.horizon_s / 60) + ' minutes') : 'five minutes'; }
+
+function renderHeader() {
+  document.title = N.title + ': summary';
+  $('title').innerHTML = esc(N.title) + ' <span>&middot; summary</span>';
+  var a = N.recording_utc[0], b = N.recording_utc[1], txt = '';
+  if (a && b) {
+    var d = +a.slice(8, 10) + ' ' + MONTHS[+a.slice(5, 7) - 1] + ' ' + a.slice(0, 4);
+    var same = a.slice(0, 10) === b.slice(0, 10);
+    var h = Math.floor(N.duration_s / 3600), mi = Math.round((N.duration_s % 3600) / 60);
+    if (mi === 60) { h++; mi = 0; }
+    txt = (N.live ? 'Live &middot; ' : 'Recorded ') + '<b>' + esc(d) + '</b>, <b>' + esc(a.slice(11, 19)) + ' to ' + (same ? '' : esc(+b.slice(8, 10) + ' ' + MONTHS[+b.slice(5, 7) - 1] + ' ')) + esc(b.slice(11, 19)) + ' UTC</b>' +
+      ' &middot; ' + (h ? h + ' h ' : '') + mi + ' min &middot; ' + num(N.aircraft) + ' aircraft';
+  }
+  if (N.live) {
+    var u = N.live.updated_utc ? String(N.live.updated_utc).slice(11, 19) : null;
+    txt = '<span class="live"' + kv('live', (N.live.window_s == null ? '' : N.live.window_s) + '|' + (u || '')) + '>Live window: ' +
+      (N.live.window_s == null ? 'length not stated' : 'last ' + (Math.round(N.live.window_s / 6) / 10) + ' minutes') +
+      ', updated ' + (u ? esc(u) + ' UTC' : 'time not stated') + '</span>' + (txt ? ' &middot; ' + txt.replace('Live &middot; ', '') : '') +
+      ' &middot; this page re-reads the file every ' + LIVE_EVERY_MS / 1000 + ' s';
+  }
+  $('rec').innerHTML = txt;
+  $('back').href = 'monitor.html' + (QS.get('data') ? '?data=' + encodeURIComponent(QS.get('data')) : '');
+  $('notesList').innerHTML =
+    '<li><b>Close does not mean unsafe.</b> A close approach is a pair within ' + esc(dangerText()) + ' at the same moment. The data cannot show whether any rule was broken.</li>' +
+    '<li><b>Outcome not known is common</b> and is not counted either way: neither as a warning that came true nor as a false one.</li>' +
+    '<li><b>Chance</b> is the monitor&rsquo;s score read off a chart fitted on two other days.</li>' +
+    '<li><b>Aircraft without an airline call sign</b> are shown by type only.</li>';
+  $('foot').innerHTML = 'Every number on this page is counted in the browser from <code>' + esc(N.data) + '</code>.' +
+    (N.built.generated_utc ? ' File written ' + esc(N.built.generated_utc) + (N.built.commit ? ', commit ' + esc(String(N.built.commit).slice(0, 10)) : '') + '.' : '');
+}
+
+function renderTiles() {
+  var t = N.tiles;
+  function tile(k, label, v, small, def, icon) {
+    return '<div class="tile"><div class="k">' + (icon || '') + esc(label) + '</div><div class="v"' + kv('tile.' + k, t[k]) + '>' + v + (small ? '<small>' + small + '</small>' : '') + '</div><div class="d">' + def + '</div></div>';
+  }
+  $('tiles').innerHTML =
+    tile('close', 'Close approaches', num(t.close), '', 'Times a pair came within ' + esc(dangerText()) + ', having been outside.', swatch('f-danger')) +
+    tile('warned', 'Warned beforehand', num(t.warned) + '<small>of ' + num(t.close) + '</small>', '<span' + kv('tile.warned_share', t.warned_share == null ? null : (t.warned_share * 100).toFixed(1)) + '>' + pct(t.warned_share) + '</span>', 'Close approaches with a warning on for the pair before it came close.', swatch('f-warn')) +
+    tile('median_lead_s', 'Median warning lead', t.median_lead_s == null ? 'n/a' : secs(t.median_lead_s), '', 'From the warning starting to the pair coming close; half were longer.') +
+    tile('pairs', 'Warned pairs', num(t.pairs), num(t.warnings) + ' warnings', 'Pairs of aircraft given at least one warning.', swatch('f-warn')) +
+    tile('pairs_unknown_share', 'Outcome not known', pct(t.pairs_unknown_share), '<span' + kv('tile.pairs_unknown', t.pairs_unknown) + '>' + num(t.pairs_unknown) + '</span> of ' + num(t.pairs) + ' pairs', 'Warned pairs for which the data cannot say whether they came close.', swatch('f-unk'));
+  // the share tile carries the percentage as shown
+  var el = $('tiles').querySelector('[data-k="tile.pairs_unknown_share"]');
+  el.setAttribute('data-v', t.pairs_unknown_share == null ? 'null' : (t.pairs_unknown_share * 100).toFixed(1));
+}
+
+function renderLead() {
+  var d = N.lead, html = '<h2>How far ahead did the warning come?</h2>' +
+    '<p class="lede">Close approaches that were warned beforehand, by the time from the start of the warning to the moment the pair came within ' + esc(dangerText()) + '.</p>';
+  html += '<div class="side"><span><span class="big"' + kv('lead.n', d.n) + '>' + num(d.n) + '</span>warned beforehand, in the chart</span>' +
+    '<span><span class="big"' + kv('lead.not_warned', d.not_warned) + '>' + num(d.not_warned) + '</span>not warned, not in the chart</span>' +
+    (d.warned_no_lead ? '<span><span class="big">' + num(d.warned_no_lead) + '</span>warned, lead not recorded</span>' : '') + '</div>';
+  if (!d.n) { $('secLead').innerHTML = html + '<p class="empty">' + (N.tiles.close ? 'No close approach in this recording was warned beforehand.' : 'There were no close approaches in this recording.') + '</p>'; return; }
+  var Wd = 576, H = 276, pl = 38, pr = 10, pt = 38, pb = 44, pw = Wd - pl - pr, ph = H - pt - pb, y0 = pt + ph;
+  var nb = d.bins.length, slot = pw / nb, mx = 0, i;
+  for (i = 0; i < nb; i++) mx = Math.max(mx, d.bins[i].n);
+  var ax = axis(mx, true), s = '';
+  for (var v = 0; v <= ax.top + 1e-9; v += ax.step) {
+    var y = y0 - v / ax.top * ph;
+    if (v) s += L(pl, y, pl + pw, y, 'gl');
+    s += T(pl - 6, y + 4, num(v), 'tm', 'end');
+  }
+  for (i = 0; i < nb; i++) {
+    var b = d.bins[i], x = pl + i * slot + 1, w = slot - 2, h = b.n / ax.top * ph;
+    s += vbar(x, y0, w, h, 'f-warn', kv('lead.' + i, b.n));
+    if (b.n) s += T(x + w / 2, y0 - h - 5, num(b.n), 'tx halo', 'middle');
+    s += '<rect class="hit" x="' + (pl + i * slot).toFixed(1) + '" y="' + pt + '" width="' + slot.toFixed(1) + '" height="' + ph + '"' +
+      tipAttr(num(b.n) + (b.n === 1 ? ' close approach' : ' close approaches'), 'warned ' + (b.hi == null ? b.lo + ' s or more' : b.lo + ' to just under ' + b.hi + ' s') + ' before the pair came close (' + pct(share(b.n, d.n)) + ' of those warned)') + '/>';
+    if (i < nb - 1) s += T(pl + i * slot, y0 + 16, String(b.lo), 'tm', 'middle');
+    else { s += T(pl + i * slot, y0 + 16, String(b.lo), 'tm', 'middle'); s += T(pl + (i + .5) * slot + 10, y0 + 16, 'or more', 'tm', 'middle'); }
+  }
+  s += L(pl, y0, pl + pw, y0, 'ax');
+  s += T(pl + pw / 2, H - 6, 'warning lead: seconds from the start of the warning to the close approach (s)', 'tm', 'middle');
+  s += T(pl - 30, 10, 'close approaches', 'tm');
+  if (d.median_s != null) {
+    var xm = d.median_s >= LEAD_TOP ? pl + (nb - .5) * slot : pl + d.median_s / LEAD_STEP * slot;
+    s += L(xm, pt - 8, xm, y0, 'med');
+    var right = xm > pl + pw - 90;
+    s += '<text x="' + (xm + (right ? -5 : 5)).toFixed(1) + '" y="' + (pt - 10) + '" class="tb halo"' + (right ? ' text-anchor="end"' : '') + kv('lead.median', d.median_s) + '>median ' + esc(secs(d.median_s)) + '</text>';
+  }
+  $('secLead').innerHTML = html + '<svg viewBox="0 0 ' + Wd + ' ' + H + '" role="img" aria-label="Histogram of warning lead in seconds">' + s + '</svg>';
+}
+
+function segBar(name, o, what, id) {
+  var Wd = 576, H = 20, gap = 2, parts = OUT.filter(function (q) { return o[q.k] > 0; });
+  var html = '<div class="obar"><div class="hd"><b>' + esc(name) + '</b><span class="muted"><span' + kv(id + '.total', o.total) + '>' + num(o.total) + '</span> ' + esc(what) + '</span></div>';
+  if (!o.total) return html + '<p class="empty" style="padding:4px 0">None in this recording.</p></div>';
+  var avail = Wd - gap * (parts.length - 1), x = 0, s = '', minW = 3, widths = parts.map(function (q) { return o[q.k] / o.total * avail; });
+  // keep a sliver for a very small part, taken from the largest
+  var big = widths.indexOf(Math.max.apply(null, widths));
+  widths.forEach(function (w, i) { if (w < minW && i !== big) { widths[big] -= minW - w; widths[i] = minW; } });
+  parts.forEach(function (q, i) {
+    var w = widths[i], first = i === 0, last = i === parts.length - 1, inset = q.k === 'unknown' ? .5 : 0;
+    s += '<path d="' + rr(x + inset, inset, w - 2 * inset, H - 2 * inset, first ? 4 : 0, last ? 4 : 0, last ? 4 : 0, first ? 4 : 0) + '" class="' + q.cls + '"' + kv(id + '.' + q.k, o[q.k]) +
+      tipAttr(q.name + ': ' + num(o[q.k]) + ' of ' + num(o.total) + ' ' + what + ' (' + pct(share(o[q.k], o.total)) + ')', outcomeDef(q.k)) + '/>';
+    x += w + gap;
+  });
+  html += '<svg viewBox="0 0 ' + Wd + ' ' + H + '" role="img" aria-label="' + esc(name) + ' by outcome">' + s + '</svg><div class="okey">';
+  OUT.forEach(function (q) {
+    if (q.k === 'already_close' && !N.outcome.has_already) return;
+    html += '<div' + tipAttr(q.name, outcomeDef(q.k)) + '>' + swatch(q.cls) + esc(q.short || q.name) + ' <b>' + num(o[q.k]) + '</b> &middot; ' + pct(share(o[q.k], o.total)) + '</div>';
+  });
+  return html + '</div></div>';
+}
+function outcomeDef(k) {
+  return k === 'came_close' ? (N.outcome.has_already ? 'Came within ' : 'Seen within ') + dangerText() + ' between the start of the warning and ' + horizonText() + ' after its last moment.'
+    : k === 'already_close' ? 'The pair had already been seen within ' + dangerText() + ' when the warning began, so this was not a forecast that came true.'
+    : k === 'did_not' ? 'Certainly stayed outside ' + dangerText() + ' for that whole time.'
+    : 'The data cannot say: an aircraft was not received when the pair could have been close, or the recording ended first. Not counted either way.';
+}
+function renderOutcome() {
+  var o = N.outcome, html = '<h2>What happened after a warning?</h2>' +
+    '<p class="lede">A pair can be warned more than once. A pair takes the first of these that any of its warnings has: came close' + (o.has_already ? ', already within the limits' : '') + ', not known, did not.</p>';
+  html += segBar('Warned pairs', o.pairs, 'pairs', 'outcome.pairs') + segBar('Warnings', o.warnings, 'warnings', 'outcome.warnings');
+  html += '<div class="why"><h3>Why the outcome of a warning is not known</h3>';
+  if (!o.warnings.unknown) html += '<p class="muted" style="margin:0">' + (o.warnings.total ? 'Every warning in this recording has a known outcome.' : 'There were no warnings in this recording.') + '</p>';
+  else {
+    html += '<dl>';
+    o.why.forEach(function (r) { html += '<dt' + kv('outcome.why.' + r.why, r.n) + '>' + num(r.n) + '</dt><dd>' + esc(r.text) + '</dd>'; });
+    html += '</dl>';
+  }
+  $('secOutcome').innerHTML = html + '</div>';
+}
+
+function renderRel() {
+  var rel = N.reliability, tot = 0, already = 0;
+  rel.forEach(function (r) { tot += r.known + r.unknown + r.already_close; already += r.already_close; });
+  var html = '<h2>When the monitor said X, how often did the pair come close?</h2>' +
+    '<p class="lede">Each warning is placed by the chance the monitor gave at its <b>first moment</b>. The bar is the share that came close among warnings with a <b>known</b> outcome.</p>';
+  if (!tot) { $('secRel').innerHTML = html + '<p class="empty">There were no warnings in this recording.</p>'; return; }
+  html += '<div class="key"><span>' + swatch('f-danger') + 'share that came close</span>' +
+    '<span><svg width="26" height="12" viewBox="0 0 26 12"><path d="M1 11L25 1" class="ref"/></svg>said = happened</span></div>';
+  var Wd = 576, H = 300, pl = 40, pr = 8, pt = 16, pb = 78, gapX = 22, slot = (Wd - pl - pr - gapX) / 6, pw = slot * 5, ph = H - pt - pb, y0 = pt + ph, s = '', i, v;
+  for (v = 0; v <= 100; v += 20) {
+    var y = y0 - v / 100 * ph;
+    if (v) { s += L(pl, y, pl + pw, y, 'gl'); s += L(pl + pw + gapX, y, pl + pw + gapX + slot, y, 'gl'); }
+    s += T(pl - 6, y + 4, v + '%', 'tm', 'end');
+    s += T(pl + v / 100 * pw, y0 + 16, v + '%', 'tm', 'middle');
+  }
+  s += '<path d="M' + pl + ' ' + y0 + 'L' + (pl + pw) + ' ' + pt + '" class="ref"/>';
+  var bw = 34;
+  for (i = 0; i < rel.length; i++) {
+    var r = rel[i], cx = i < 5 ? pl + (i + .5) * slot : pl + pw + gapX + slot / 2, x0 = cx - slot / 2;
+    if (r.share != null) {
+      var h = r.share * ph;
+      s += vbar(cx - bw / 2, y0, bw, Math.max(h, r.share > 0 ? 1 : 0), 'f-danger', kv('rel.' + i + '.share', (r.share * 100).toFixed(1)));
+      s += T(cx, y0 - h - 6, pct(r.share), 'tx halo', 'middle');
+    } else s += '<text x="' + cx.toFixed(1) + '" y="' + (y0 - (i === 0 ? 42 : 8)) + '" class="tm halo" text-anchor="middle"' + kv('rel.' + i + '.share', null) + '>' + (r.unknown + r.already_close ? 'none known' : 'no warnings') + '</text>';
+    s += '<text x="' + cx.toFixed(1) + '" y="' + (y0 + 40) + '" class="tx" text-anchor="middle"' + kv('rel.' + i + '.known', r.known) + '>' + num(r.known) + '</text>';
+    s += '<text x="' + cx.toFixed(1) + '" y="' + (y0 + 58) + '" class="tm" text-anchor="middle"' + kv('rel.' + i + '.unknown', r.unknown) + '>' + num(r.unknown) + '</text>';
+    s += '<rect class="hit" x="' + x0.toFixed(1) + '" y="' + pt + '" width="' + slot.toFixed(1) + '" height="' + (ph + 62) + '"' +
+      tipAttr((i < 5 ? 'Monitor said ' + r.lo + ' to ' + r.hi + '%' : 'Monitor said: high, off the chart') + (r.share == null ? '' : ': ' + pct(r.share) + ' came close'),
+        num(r.came_close) + ' came close and ' + num(r.did_not) + ' did not, of ' + num(r.known) + ' warnings with a known outcome. ' + num(r.unknown) + ' more with outcome not known are left out' + (N.outcome.has_already ? ', and ' + num(r.already_close) + ' already within the limits when warned' : '') + '.' + (i === 5 ? ' The score was above the highest the chance chart covers.' : '')) + '/>';
+  }
+  s += L(pl, y0, pl + pw, y0, 'ax') + L(pl + pw + gapX, y0, pl + pw + gapX + slot, y0, 'ax');
+  s += T(pl + pw + gapX + slot / 2, y0 + 16, 'off the chart', 'tm', 'middle');
+  s += T(pl - 6, y0 + 40, 'known', 'tm', 'end') + T(pl - 6, y0 + 58, 'not kn.', 'tm', 'end');
+  s += T(pl + pw / 2, H - 4, 'chance the monitor gave at the first moment of the warning (%)', 'tm', 'middle');
+  html += '<svg viewBox="0 0 ' + Wd + ' ' + H + '" role="img" aria-label="Share of warnings that came close, by the chance the monitor gave">' + s + '</svg>';
+  html += '<p class="note">The two rows under the bars count the warnings in each group with a known outcome and with outcome not known. <b>Not-known outcomes are left out of the bars</b>; if they differ from the known ones, the true shares differ too.' +
+    (N.outcome.has_already ? ' Also left out, above and below the line: <b' + kv('rel.already_close', already) + '>' + num(already) + '</b> ' + (already === 1 ? 'warning that began' : 'warnings that began') + ' with the pair already within the limits, which forecast nothing.' : '') + ' This is <b>one recording</b>, and a group with few known warnings is rough.</p>';
+  $('secRel').innerHTML = html;
+}
+
+function renderTime() {
+  var bins = N.time.bins, nb = bins.length;
+  var html = '<h2>Through the recording</h2><p class="lede">Ten-minute bins on the UTC clock, one time axis for all three. ' +
+    'A bin is shorter where the recording starts or ends inside it.</p>';
+  var Wd = 1216, pl = 38, pr = 10, pw = Wd - pl - pr, slot = pw / nb, bw = Math.max(1, Math.min(26, slot - 2));
+  var every = Math.max(1, Math.ceil(46 / slot)), labels = slot >= 26;
+  var defs = [
+    { k: 'aircraft', name: 'Aircraft heard', unit: 'aircraft with at least one position in the bin', cls: 'f-accent', one: 'aircraft heard', many: 'aircraft heard' },
+    { k: 'warnings', name: 'Warnings started', unit: 'warnings that began in the bin', cls: 'f-warn', one: 'warning started', many: 'warnings started' },
+    { k: 'close', name: 'Close approaches', unit: 'pairs that came within ' + dangerText() + ' in the bin', cls: 'f-danger', one: 'close approach began', many: 'close approaches began' }
+  ];
+  defs.forEach(function (d, di) {
+    var last = di === defs.length - 1, pt = 34, ph = 78, pb = last ? 34 : 8, H = pt + ph + pb, y0 = pt + ph, mx = 0, i, s = '';
+    for (i = 0; i < nb; i++) mx = Math.max(mx, bins[i][d.k]);
+    var ax = axis(mx, true);
+    if (ax.top / ax.step > 3) ax.step *= 2;
+    for (var v = 0; v <= ax.top + 1e-9; v += ax.step) {
+      var y = y0 - v / ax.top * ph;
+      if (v) s += L(pl, y, pl + pw, y, 'gl');
+      s += T(pl - 6, y + 4, num(v), 'tm', 'end');
+    }
+    s += T(0, 13, d.name, 'tb') + '<text x="' + (d.name.length * 7.3 + 10).toFixed(0) + '" y="13" class="tm">' + esc(d.unit) + '</text>';
+    for (i = 0; i < nb; i++) {
+      var b = bins[i], cx = pl + (i + .5) * slot, h = b[d.k] / ax.top * ph;
+      s += vbar(cx - bw / 2, y0, bw, b[d.k] ? Math.max(h, 1) : 0, d.cls, kv('time.' + i + '.' + d.k, b[d.k]));
+      if (labels) s += T(cx, y0 - h - 4, num(b[d.k]), b[d.k] ? 'tx halo' : 'tm', 'middle');
+      s += '<rect class="hit" x="' + (pl + i * slot).toFixed(1) + '" y="' + (pt - 12) + '" width="' + slot.toFixed(1) + '" height="' + (ph + 12) + '"' +
+        tipAttr(num(b[d.k]) + ' ' + (b[d.k] === 1 ? d.one : d.many), b.from_utc + ' to ' + b.to_utc + ' UTC' + (b.seconds < N.time.bin_s ? ' (a short bin: ' + Math.round(b.seconds / 6) / 10 + ' min)' : '')) + '/>';
+      if (last && i % every === 0) s += T(cx, y0 + 16, b.start, 'tm', 'middle');
+    }
+    s += L(pl, y0, pl + pw, y0, 'ax');
+    if (last) s += T(pl + pw, H - 2, 'time each 10-minute bin starts (UTC)', 'tm', 'end');
+    html += '<svg viewBox="0 0 ' + Wd + ' ' + H + '" role="img" aria-label="' + esc(d.name) + ' in each ten minutes"' + (di ? ' style="margin-top:6px"' : '') + '>' + s + '</svg>';
+  });
+  $('secTime').innerHTML = html;
+}
+
+function renderSize() {
+  var d = N.sizes, html = '<h2>Who was involved?</h2>';
+  if (!N.tiles.close) { $('secSize').innerHTML = html + '<p class="empty">There were no close approaches in this recording.</p>'; return; }
+  if (d.all_unknown) {
+    $('secSize').innerHTML = html + '<p class="lede">Close approaches by the sizes of the two aircraft.</p><p class="empty"' + kv('size.all_unknown', 'true') + '>No aircraft-types table was supplied when this file was built, so the size of every aircraft is unknown and the ' + num(N.tiles.close) + ' close approaches cannot be split by size.</p>';
+    return;
+  }
+  html += '<p class="lede">Close approaches by the sizes of the two aircraft, with how many of each were warned beforehand.</p>';
+  var rows = d.rows, Wd = 576, rh = 26, pt = 20, lab = 150, rightCol = 176, bx = lab, bwMax = Wd - lab - rightCol - 40, H = pt + rows.length * rh + 4, mx = 0, s = '';
+  rows.forEach(function (r) { mx = Math.max(mx, r.n); });
+  s += T(0, 11, 'sizes of the two aircraft', 'tm') + T(bx, 11, 'close approaches', 'tm') + T(Wd, 11, 'warned beforehand', 'tm', 'end');
+  rows.forEach(function (r, i) {
+    var y = pt + i * rh, w = Math.max(r.n / mx * bwMax, 2), bh = 14;
+    s += T(0, y + 16, r.pair, 'tx');
+    s += '<path d="' + rr(bx, y + 5, w, bh, 0, 4, 4, 0) + '" class="f-danger"' + kv('size.' + r.pair + '.n', r.n) + '/>';
+    s += T(bx + w + 6, y + 16, num(r.n), 'tx');
+    s += '<text x="' + Wd + '" y="' + (y + 16) + '" class="tm" text-anchor="end"' + kv('size.' + r.pair + '.warned', r.warned) + '>' + num(r.warned) + ' of ' + num(r.n) + ' &#183; ' + pct(r.warned_share) + '</text>';
+    s += '<rect class="hit" x="0" y="' + y + '" width="' + Wd + '" height="' + rh + '"' +
+      tipAttr(r.pair + ': ' + num(r.n) + (r.n === 1 ? ' close approach' : ' close approaches'), pct(share(r.n, N.tiles.close)) + ' of all ' + num(N.tiles.close) + '. ' + num(r.warned) + ' warned beforehand (' + pct(r.warned_share) + ').') + '/>';
+  });
+  s += L(bx, pt, bx, H - 2, 'ax');
+  html += '<svg viewBox="0 0 ' + Wd + ' ' + H + '" role="img" aria-label="Close approaches by the sizes of the two aircraft">' + s + '</svg>';
+  html += '<p class="note">Sizes come from the aircraft-types table given when the file was built; &ldquo;unknown&rdquo; is an aircraft that table does not cover.</p>';
+  $('secSize').innerHTML = html;
+}
+
+function renderClosest() {
+  var rows = N.closest, html = '<h2>The closest approaches</h2>';
+  if (!rows.length) { $('secClosest').innerHTML = html + '<p class="empty">There were no close approaches in this recording.</p>'; return; }
+  html += '<p class="lede">The ' + (rows.length < TOP_N ? num(rows.length) : TOP_N) + ' close approaches with the smallest distance between the two aircraft, of ' + num(N.tiles.close) + '. Equal distances are ordered by the smaller height gap. Each row opens the monitor at that moment.</p>';
+  function ac(t) { return esc(t.label) + (t.type ? ' <i>&middot; ' + esc(t.type) + '</i>' : ''); }
+  html += '<table id="closest"><thead><tr><th></th><th>Came close at (UTC)</th><th>Aircraft</th><th>Aircraft</th><th class="num">Closest distance (NM)</th><th class="num">Height gap then (ft)</th><th class="num">Warned how long before</th><th></th></tr></thead><tbody>';
+  rows.forEach(function (r, i) {
+    var v = [r.utc, r.a_text.label + (r.a_text.type ? ' · ' + r.a_text.type : ''), r.b_text.label + (r.b_text.type ? ' · ' + r.b_text.type : ''), r.min_dist_nm.toFixed(2), r.dz_ft, r.warned ? (r.lead_s == null ? 'warned' : r.lead_s) : 'not warned'].join('|');
+    html += '<tr' + kv('closest.' + i, v) + '><td class="rank">' + (i + 1) + '</td><td><a href="' + esc(r.href) + '">' + esc(r.utc) + '</a></td><td>' + ac(r.a_text) + '</td><td>' + ac(r.b_text) + '</td>' +
+      '<td class="num">' + r.min_dist_nm.toFixed(2) + ' NM</td><td class="num">' + num(r.dz_ft) + ' ft</td>' +
+      '<td class="num">' + (r.warned ? (r.lead_s == null ? 'warned' : num(r.lead_s) + ' s') : '<span class="muted">not warned</span>') + '</td>' +
+      '<td class="num"><a href="' + esc(r.href) + '" aria-label="Open the monitor at ' + esc(r.utc) + '">open &rarr;</a></td></tr>';
+  });
+  $('secClosest').innerHTML = html + '</tbody></table>';
+}
+
+var ICON = {
+  yes: '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.4 4.8 9.2 10 3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  unknown: '<svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="#9c9c9c" stroke-width="1.4" stroke-dasharray="2.2 1.8"/></svg>'
+};
+function renderFair() {
+  var rows = N.fair_test, html = '<h2>Is one way of warning better than another? The fair test</h2>';
+  function pts(x) { return (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toFixed(1); }
+  if (!rows.length) { $('secFair').innerHTML = html + '<p class="empty">No fair-test results were supplied with this recording.</p>'; return; }
+  html += '<p class="lede">Each row compares two ways of deciding when to warn, on a recording that neither had been tuned on. These rows come with the data file; they are the test&rsquo;s result, not a count from this recording.</p>';
+  html += '<table id="fair"><thead><tr><th>Question</th><th class="num">False warnings, old &rarr; new</th><th class="num">Difference (low to high)</th><th>Verdict</th></tr></thead><tbody>';
+  rows.forEach(function (r, i) {
+    var v = String(r.verdict || ''), good = /better/i.test(v) && !/not/i.test(v);
+    html += '<tr' + kv('fair.' + i, [(r.false_old * 100).toFixed(1), (r.false_new * 100).toFixed(1), pts(r.difference), pts(r.low), pts(r.high), v].join('|')) + '><td>Does <b>' + esc(r['new']) + '</b> give fewer false warnings than <b>' + esc(r.old) + '</b>?</td>' +
+      '<td class="num">' + (r.false_old * 100).toFixed(1) + '% &rarr; ' + (r.false_new * 100).toFixed(1) + '%</td>' +
+      '<td class="num">' + pts(r.difference) + ' points <i>(' + pts(r.low) + ' to ' + pts(r.high) + ')</i></td>' +
+      '<td class="verdict"><span class="mark">' + (good ? ICON.yes : ICON.unknown) + '</span>' + esc(v) + '</td></tr>';
+  });
+  html += '</tbody></table><p class="note">The figure is the share of warned moments (one every 5 s) after which the pair did not come within 1 NM and 850 ft in the next five minutes, with both ways catching the same share of the dangerous moments. It is one morning of traffic.</p>' +
+    '<p class="note">The difference is new minus old, in percentage points; the low-to-high range is the test&rsquo;s interval. A range that includes zero is reported as not proven.</p>';
+  $('secFair').innerHTML = html;
+}
+
+function wireTips() {
+  var tip = $('tip');
+  function hide() { tip.hidden = true; }
+  function show(e) {
+    var el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+    if (!el) { hide(); return; }
+    var h = el.getAttribute('data-tip'), b = el.getAttribute('data-tip2');
+    tip.innerHTML = '<b>' + esc(h) + '</b>' + (b ? '<span>' + esc(b) + '</span>' : '');
+    tip.hidden = false;
+    var r = tip.getBoundingClientRect(), x = e.clientX + 14, y = e.clientY + 16;
+    if (x + r.width > innerWidth - 8) x = Math.max(8, e.clientX - r.width - 12);
+    if (y + r.height > innerHeight - 8) y = Math.max(8, e.clientY - r.height - 12);
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  document.addEventListener('mousemove', show);
+  document.addEventListener('mouseover', show);
+  document.addEventListener('mouseleave', hide);
+  window.addEventListener('scroll', hide, { passive: true });
+}
+
+function fatal(title, text) {
+  $('fatalTitle').textContent = title;
+  $('fatalText').innerHTML = text;
+  $('fatal').hidden = false;
+}
+
+function start() {
+  var R = window.REPLAY;
+  try {
+    if (!R || !R.meta) throw new Error('window.REPLAY is missing or incomplete');
+    N = compute(R);
+    /** Exactly what the page is drawn from; nothing else is shown. */
+    window.summaryNumbers = N;
+    renderHeader(); renderTiles(); renderLead(); renderOutcome(); renderRel(); renderSize(); renderTime(); renderClosest(); renderFair();
+  } catch (err) {
+    fatal('The data file could not be used', 'Loaded <code>' + esc(DATA_SRC) + '</code> but: ' + esc(err.message));
+    return;
+  }
+  $('fatal').hidden = true;
+  $('page').hidden = false;
+  if (!wired) { wired = true; wireTips(); }
+  if (QS.get('numbers') === '1') {
+    var pre = $('numbers') || document.body.appendChild(document.createElement('pre'));
+    pre.id = 'numbers'; pre.textContent = JSON.stringify(N);
+  }
+  // a live window is rewritten in place: read it again, and draw again from what it then holds
+  if (N.live && !timer) timer = setInterval(function () { load(true); }, LIVE_EVERY_MS);
+}
+
+var wired = false, timer = null, sc = null;
+function load(again) {
+  var old = sc;
+  sc = document.createElement('script');
+  sc.src = DATA_SRC + (again ? (DATA_SRC.indexOf('?') < 0 ? '?' : '&') + 'reread=' + Date.now() : '');
+  sc.onload = function () { if (old) old.remove(); start(); };
+  sc.onerror = again ? function () { sc.remove(); sc = old; } : onMissing;   // a file caught mid-write: keep what is shown, try again next time
+  document.head.appendChild(sc);
+}
+function onMissing() {
+  fatal('No data file found', 'This page shows a recording written by <code>monitor/build_replay.py</code>. It looked for <code>' + esc(DATA_SRC) +
+    '</code> and could not load it. Put <code>replay.js</code> beside this page, or name one: <code>summary.html?data=PATH/replay.js</code>.');
+}
+load(false);
+})();
+</script>
+</body>
+</html>

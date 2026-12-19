@@ -9,6 +9,19 @@
   One file, no network. Data comes from a script chosen by ?data=PATH/replay.js
   (default: replay.js next to this page) that sets window.REPLAY.
   ?capture=1 switches to capture mode for making a video: see window.monitor at the end of the script.
+  ?t=SECONDS opens at that moment (seconds from meta.t0); ?w=INDEX selects that warning;
+  ?pair=A-B (two aircraft indices) selects that pair's warning on at t, or else the nearest one, or, if the
+  pair was never warned, centres on the two aircraft and rings them.
+  When meta.live is true the data file is read again every 5 s (see "live" in the script).
+
+  Words used on the page, all a function of the clock:
+    close now      the pair was SEEN inside the limits at some second of the 5 s up to this step
+                   (close[].inside and warnings[].inside); never the engine's carried-forward estimate.
+    came close     a warning began while the pair was outside, and the pair was then seen inside; said
+                   only from the second it was seen inside.
+    already close  the pair was inside when the warning began; a state of its own, not a hit, not a miss.
+    did not / not known   said only once knowable: 300 s (meta.horizon_s) after the last warned moment,
+                   or at the end of the recording.
 -->
 <style>
 :root {
@@ -49,6 +62,13 @@ h2 .n { color: var(--text); letter-spacing: 0; }
 #top .stat b { font-size: 16px; font-weight: 600; }
 #top .stat span { font-size: 11px; color: var(--muted); }
 #evBtn { white-space: nowrap; }
+#sumLink { color: var(--text); text-decoration: none; border: 1px solid #3d3d3d; border-radius: 4px; padding: 4px 10px; background: var(--panel2); white-space: nowrap; }
+#sumLink:hover { border-color: #5a5a5a; }
+#sumLink:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#liveBtn { white-space: nowrap; border-color: var(--accent); }
+#recdate.stale { color: var(--warn); }
+#speedNote { color: var(--text); font-size: 12px; }
+#mapEmpty { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); color: var(--muted); font-size: 15px; text-align: center; pointer-events: none; }
 
 /* ---------- main ---------- */
 main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-height: 0; }
@@ -90,6 +110,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-height: 0
 .row .l3 em, .row .l1 em { font-style: normal; color: var(--text); }
 .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .chip svg { flex: none; }
+.row .tag { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.row .tag svg { flex: none; }
 #capture-note { display: none; }
 
 #pairSec { flex: 0 0 auto; }
@@ -192,12 +214,13 @@ body.capture ::-webkit-scrollbar { display: none; }
 <body>
 <header id="top">
   <div class="brand"><div id="title">Close-Approach Monitor</div><div id="recdate"></div></div>
-  <div class="clock"><span id="clock">--:--:--</span><span class="unit">UTC</span><span id="elapsed" class="muted"></span></div>
+  <div class="clock"><span id="clock">--:--:--</span><span class="unit">UTC</span><span id="elapsed" class="muted"></span><button id="liveBtn" hidden title="Go to the newest moment and stay there">Back to live</button></div>
   <div class="stats">
     <div class="stat"><b id="stAircraft">0</b><span>aircraft heard now</span></div>
     <div class="stat"><b id="stWarn">0</b><span>warnings active</span></div>
-    <div class="stat"><b id="stClose">0</b><span>pairs close now</span></div>
+    <div class="stat" id="stCloseBox"><b id="stClose">0</b><span>pairs close now</span></div>
   </div>
+  <a id="sumLink" href="summary.html" title="The whole recording on one page">Summary</a>
   <button id="evBtn" aria-expanded="false">How well does this work?</button>
 </header>
 
@@ -211,6 +234,7 @@ body.capture ::-webkit-scrollbar { display: none; }
     <div id="legend"></div>
     <div id="tip" hidden></div>
     <div id="caption" hidden></div>
+    <div id="mapEmpty" hidden></div>
     <aside id="evidence" hidden></aside>
   </section>
 
@@ -230,7 +254,7 @@ body.capture ::-webkit-scrollbar { display: none; }
     </section>
     <section id="scoreSec">
       <h2><span>Scoreboard for this recording</span></h2>
-      <table id="score"><thead><tr><th></th><th>So far</th><th>Whole recording</th></tr></thead><tbody id="scoreBody"></tbody></table>
+      <table id="score"><thead><tr><th></th><th>So far</th><th id="scoreAll">Whole recording</th></tr></thead><tbody id="scoreBody"></tbody></table>
     </section>
   </aside>
 </main>
@@ -238,7 +262,7 @@ body.capture ::-webkit-scrollbar { display: none; }
 <footer id="transport">
   <div id="controls">
     <button id="playBtn" title="Play or pause (space)"></button>
-    <span class="lbl">Speed</span><span class="seg" id="speeds"></span>
+    <span class="lbl">Speed</span><span class="seg" id="speeds"></span><span id="speedNote" hidden></span>
     <span class="seg"><button id="prevBtn" title="Previous warning ( [ )">&#9664; Warning</button><button id="nextBtn" title="Next warning ( ] )">Warning &#9654;</button></span>
     <span id="keys"><kbd>space</kbd> play / pause &nbsp; <kbd>&larr;</kbd> <kbd>&rarr;</kbd> 5 s &nbsp; <kbd>[</kbd> <kbd>]</kbd> previous / next warning</span>
     <span id="tlLegend"></span>
@@ -272,6 +296,10 @@ var GAP_S = 30;          // never join two positions further apart in time than 
 var EP_GAP = 120;        // warnings for the same pair this close together are shown as one run
 var TRAIL_S = 60;
 var SPEEDS = [1, 10, 30, 60, 120];
+var LIVE_EVERY_MS = 5000;   // a live data file (meta.live) is read again this often
+var LIVE_STALE_S = 15;      // unchanged for this long: say so
+var NO_NAME = 'Type not known';
+function qsNum(name) { var v = QS.get(name); return v != null && v !== '' && isFinite(+v) ? +v : null; }
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -295,7 +323,9 @@ var D = null;            // prepared data
 var S = {                // state: everything drawn is a function of this
   t: 0, k: -1, sel: null, playing: false, speed: 60,
   ep: null, follow: true, view: null, viewOverride: null, pairSpan: 20,
-  shownPlaying: null, shownSpeed: null
+  pin: null,             // {a, b}: two aircraft to centre on and ring when the pair has no warning (?pair=)
+  shownPlaying: null, shownSpeed: null,
+  live: false, liveFollow: true, liveChanged: 0, liveStale: false
 };
 
 function lastLE(arr, v) {            // index of last element <= v, or -1
@@ -309,6 +339,7 @@ function prepare(raw) {
   if (meta.max_gap_s > 0) GAP_S = meta.max_gap_s;
   var nSteps = Math.floor(dur / step) + 1;
   var v = meta.view;
+  raw.aircraft.forEach(function (a0) { if (a0.label === 'Private aircraft') a0.label = NO_NAME; });   // files written before the word was dropped
   var lat0 = (v.lat_min + v.lat_max) / 2, lon0 = (v.lon_min + v.lon_max) / 2;
   var cos0 = Math.cos(lat0 * Math.PI / 180);
   var d = { step: step, dur: dur, nSteps: nSteps, lat0: lat0, lon0: lon0, cos0: cos0, n: raw.aircraft.length };
@@ -356,15 +387,18 @@ function prepare(raw) {
   d.seen = new Int32Array(d.n); d.frame = 0; d.named = new Int32Array(d.n);
   d.status = new Uint8Array(d.n);     // 0 nothing, 1 in an active warning, 2 inside the danger volume
 
-  // warnings and close approaches active at each step (first and last step both included)
+  // What is on at each step. A step stands for the 5 s up to and including its own second, as an aircraft's
+  // sample does (its last position heard in those 5 s). So something that lasts from second `from` to second
+  // `to` is on at every step from the first one at or after `from` to the first one at or after `to`:
+  // exactly the steps whose 5 s hold one of its seconds. Nothing is shown at a step it did not touch.
   function spans(n, from, to) {
     var c = new Int32Array(nSteps + 1), x, kk, order = [], lo = new Int32Array(n), hi = new Int32Array(n);
     for (x = 0; x < n; x++) order.push(x);
     order.sort(function (p1, p2) { return from(p1) - from(p2) || p1 - p2; });
     for (x = 0; x < n; x++) {
-      lo[x] = clamp(Math.ceil(from(x) / step - 1e-9), 0, nSteps - 1);
-      hi[x] = clamp(Math.floor(to(x) / step + 1e-9), 0, nSteps - 1);
-      if (hi[x] < lo[x]) hi[x] = lo[x];          // shorter than one step: show it at the next step
+      lo[x] = Math.max(0, Math.ceil(from(x) / step - 1e-9));
+      hi[x] = Math.min(nSteps - 1, Math.ceil(to(x) / step - 1e-9));
+      if (lo[x] > nSteps - 1) { hi[x] = lo[x] - 1; continue; }     // wholly after the last step: never "now" at any step
       for (kk = lo[x]; kk <= hi[x]; kk++) c[kk + 1]++;
     }
     var of2 = new Int32Array(nSteps + 1);
@@ -379,36 +413,54 @@ function prepare(raw) {
   W.forEach(function (w, ix) { wLast[ix] = w.t && w.t.length ? w.t[w.t.length - 1] : w.end; });
   d.wLast = wLast;
   d.w = spans(W.length, function (ix) { return W[ix].start; }, function (ix) { return wLast[ix]; });
-  // "close now" means seen inside the danger volume at this moment: one event can leave and come back
+  d.key = function (p1, p2) { return p1 < p2 ? p1 * d.n + p2 : p2 * d.n + p1; };
+  // "close now": the pair was SEEN inside the limits at some second of the 5 s up to this step. The seconds come
+  // from the close approaches (close[].inside) and, for a warned pair, from warnings[].inside, which also covers
+  // a pair that was already inside when first heard and so has no close-approach event. The engine's own
+  // carried-forward distance is never used for this.
   var ST = [];
   CL.forEach(function (c, ix) {
-    (c.inside && c.inside.length ? c.inside : [[c.enter, c.exit]]).forEach(function (se) { ST.push([se[0], se[1], ix]); });
+    (c.inside && c.inside.length ? c.inside : [[c.enter, c.exit]]).forEach(function (se) { ST.push([se[0], se[1], ix, c.a, c.b]); });
   });
+  W.forEach(function (w) { (w.inside || []).forEach(function (se) { ST.push([se[0], se[1], -1, w.a, w.b]); }); });
+  d.st = ST;
   d.c = spans(ST.length, function (ix) { return ST[ix][0]; }, function (ix) { return ST[ix][1]; });
-  for (i = 0; i < d.c.idx.length; i++) d.c.idx[i] = ST[d.c.idx[i]][2];
   d.maxActive = 0;
   for (i = 0; i < nSteps; i++) if (d.w.off[i + 1] - d.w.off[i] > d.maxActive) d.maxActive = d.w.off[i + 1] - d.w.off[i];
-  d.key = function (p1, p2) { return p1 < p2 ? p1 * d.n + p2 : p2 * d.n + p1; };
 
-  // per pair: when it was first warned, how it turned out, and when that was known.
-  // A pair came close if any of its warnings did; failing that it is "not known" if any is; else it did not.
-  var rank = { came_close: 3, unknown: 2, did_not: 1 }, pairs = new Map(), byPair = new Map();
+  // The clock of the last step also stands for the short tail of the recording after it (duration_s need not
+  // be a whole number of steps), so that the "so far" column ends equal to the whole-recording one.
   var lastT = (nSteps - 1) * step;
+  d.lastT = lastT; d.horizon = meta.horizon_s > 0 ? meta.horizon_s : 300;
+  d.eff = function (ts) { return ts >= lastT ? Math.max(ts, dur) : ts; };
+
+  // per pair: when it was first warned, how it turned out over the whole recording, and from when the page may
+  // say so (`known`):
+  //   came close     from the second it was seen inside (the earliest `enter` of its came_close warnings)
+  //   already close  from the start of its first already_close warning
+  //   did not / not known   300 s (meta.horizon_s) after its last warned moment, or at the end of the recording
+  //   a warning marked unknown_why "too_soon" (live data) is never decided
+  // A pair came close if any of its warnings did; else it was already close if any was; else "not known" if any is.
+  var rank = { came_close: 4, already_close: 3, unknown: 2, did_not: 1 }, pairs = new Map(), byPair = new Map();
   d.w.order.forEach(function (ix) {
     var w = W[ix], kx = d.key(w.a, w.b), pr = pairs.get(kx);
-    if (!pr) { pr = { first: w.start, outcome: 'did_not', closeAt: Infinity, lastEnd: -Infinity }; pairs.set(kx, pr); byPair.set(kx, []); }
+    if (!pr) { pr = { first: w.start, outcome: 'did_not', closeAt: Infinity, alreadyAt: Infinity, lastEnd: -Infinity, soon: false }; pairs.set(kx, pr); byPair.set(kx, []); }
     byPair.get(kx).push(ix);
     if (w.start < pr.first) pr.first = w.start;
     if (wLast[ix] > pr.lastEnd) pr.lastEnd = wLast[ix];
     var oc = rank[w.outcome] ? w.outcome : 'unknown';
     if (rank[oc] > rank[pr.outcome]) pr.outcome = oc;
-    if (oc === 'came_close') pr.closeAt = Math.min(pr.closeAt, Math.max(w.start, w.enter != null ? w.enter : wLast[ix]));
+    if (oc === 'came_close') pr.closeAt = Math.min(pr.closeAt, w.enter != null ? Math.max(w.start, w.enter) : wLast[ix]);
+    if (oc === 'already_close') pr.alreadyAt = Math.min(pr.alreadyAt, w.start);
+    if (oc === 'unknown' && w.unknown_why === 'too_soon') pr.soon = true;
   });
   d.pairs = [];
   pairs.forEach(function (pr) {
-    pr.known = pr.outcome === 'came_close' ? pr.closeAt : Math.min(pr.lastEnd + step, lastT);
+    pr.known = pr.outcome === 'came_close' ? pr.closeAt : pr.outcome === 'already_close' ? pr.alreadyAt
+             : pr.soon ? Infinity : Math.min(pr.lastEnd + d.horizon, lastT);
     d.pairs.push(pr);
   });
+  d.byPair = byPair;
 
   // runs: a pair's warnings that follow each other closely are shown together in the detail panel
   d.eps = [];
@@ -436,7 +488,8 @@ function median(a) {
 }
 
 function tally(raw, d, ts) {          // the scoreboard as it stood at time ts, counted from the lists
-  var CL = raw.close || [], o = { close: 0, warned: 0, leads: [], pairs: 0, came: 0, not: 0, unknown: 0, open: 0 };
+  var CL = raw.close || [], o = { close: 0, warned: 0, leads: [], pairs: 0, came: 0, already: 0, not: 0, unknown: 0, open: 0 };
+  ts = d.eff(ts);
   for (var i = 0; i < CL.length; i++) {
     var c = CL[i];
     if (c.enter <= ts) { o.close++; if (c.warned_before) { o.warned++; if (c.lead_s != null) o.leads.push(c.lead_s); } }
@@ -445,8 +498,9 @@ function tally(raw, d, ts) {          // the scoreboard as it stood at time ts, 
     var p = d.pairs[i];
     if (p.first > ts) continue;
     o.pairs++;
-    if (p.known > ts) o.open++;
+    if (p.known === Infinity || p.known > ts) o.open++;     // Infinity: a live warning still too soon to decide
     else if (p.outcome === 'came_close') o.came++;
+    else if (p.outcome === 'already_close') o.already++;
     else if (p.outcome === 'did_not') o.not++;
     else o.unknown++;
   }
@@ -465,7 +519,8 @@ function epSeries(ep) {               // the run's samples, end to end, built on
       E.t.push(w.t[q]); E.p.push(w.p[q]); E.chance.push(w.chance[q]); E.dist.push(w.dist[q]); E.dz.push(Math.abs(w.dz[q]));
       if (w.dist[q] > E.maxDist) E.maxDist = w.dist[q];
     }
-    if (w.enter != null && E.enters.indexOf(w.enter) < 0) E.enters.push(w.enter);
+    // the moment a forecast came true; a warning that began with the pair inside has no such moment
+    if (w.outcome === 'came_close' && w.enter != null && E.enters.indexOf(w.enter) < 0) E.enters.push(w.enter);
   });
   E.enters.sort(function (x, y) { return x - y; });
   if (E.enters.length) E.tEnd = Math.max(E.tEnd, E.enters[E.enters.length - 1]);
@@ -508,16 +563,19 @@ function typeLine(a) {
   var bits = [];
   if (a.type && a.type !== a.label) bits.push(a.type);
   bits.push(sizeWord(a));
-  if (a.private) bits.push('private');
   return bits.join(' · ');
 }
+// `private` in the file means only: labelled with its type, not with a call sign (see build_replay.py)
+function modelLine(a) { return a.private ? 'shown by type only' : a.model ? a.model : 'model unknown'; }
 function dangerText() { return R.meta.danger.nm + ' NM and ' + num(R.meta.danger.ft) + ' ft'; }
+function speedText(x) { return (x >= 10 ? num(x) : (Math.round(x * 10) / 10).toString()) + '× real time'; }
 
 // small inline marks so status is never colour alone
 var ICON = {
   warn: '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1.2 11.2 10.6H.8Z" fill="none" stroke="#e8a23a" stroke-width="1.6" stroke-linejoin="round"/><path d="M6 4.6v3" stroke="#e8a23a" stroke-width="1.4"/><circle cx="6" cy="9" r=".8" fill="#e8a23a"/></svg>',
   danger: '<svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="#e5534b" stroke-width="1.6"/><circle cx="6" cy="6" r="2" fill="#e5534b"/></svg>',
   calm: '<svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="#7f9a88" stroke-width="1.6"/><path d="M3.6 6h4.8" stroke="#7f9a88" stroke-width="1.6"/></svg>',
+  already: '<svg width="12" height="12" viewBox="0 0 12 12"><rect x="1.6" y="1.6" width="8.8" height="8.8" fill="none" stroke="#8fa3b8" stroke-width="1.6"/><rect x="4.4" y="4.4" width="3.2" height="3.2" fill="#8fa3b8"/></svg>',
   unknown: '<svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="#9c9c9c" stroke-width="1.4" stroke-dasharray="2.2 1.8"/></svg>',
   yes: '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.4 4.8 9.2 10 3.2" fill="none" stroke="#efefef" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   wait: '<svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="#9c9c9c" stroke-width="1.4"/><path d="M6 3.4V6l1.8 1.2" fill="none" stroke="#9c9c9c" stroke-width="1.4"/></svg>',
@@ -550,6 +608,8 @@ function layout() {
 function fitView() {
   var v = R.meta.view;
   var wNM = (v.lon_max - v.lon_min) * 60 * D.cos0, hNM = (v.lat_max - v.lat_min) * 60;
+  if (!(wNM > 0)) wNM = 60;            // nothing was heard: the view has no size, so show 60 NM
+  if (!(hNM > 0)) hNM = 60;
   return { cx: 0, cy: 0, ppn: Math.min(map.w / wNM, map.h / hNM) * 0.97 };
 }
 function spanView(cx, cy, spanNM) { return { cx: cx, cy: cy, ppn: Math.min(map.w, map.h) / Math.max(0.5, spanNM) }; }
@@ -576,16 +636,29 @@ function pairCentre(ep, t) {
   return { x: (ax + p.x) / 2, y: (ay + p.y) / 2 };
 }
 function pairSpanFor(ep) { return clamp(epSeries(ep).maxDist * 1.9 + 4, 9, 90); }
+function pinCentre(pin, t) {          // the middle of two aircraft with no warning, and how far apart they are
+  var p = posAt(pin.a, t), ax = p.x, ay = p.y, okA = p.ok;
+  p = posAt(pin.b, t);
+  if (!okA && !p.ok) return null;
+  if (!okA) return { x: p.x, y: p.y, d: 0 };
+  if (!p.ok) return { x: ax, y: ay, d: 0 };
+  return { x: (ax + p.x) / 2, y: (ay + p.y) / 2, d: Math.hypot(p.x - ax, p.y - ay) };
+}
 function currentView() {
   if (S.viewOverride === 'fit') return fitView();
   if (S.viewOverride) return spanView(D.X(S.viewOverride.lon), D.Y(S.viewOverride.lat), S.viewOverride.span_nm);
   if (S.sel != null && S.follow) { var c = pairCentre(S.ep, S.t); return spanView(c.x, c.y, S.pairSpan); }
+  if (S.sel == null && S.pin && S.follow) { var pc = pinCentre(S.pin, S.t); if (pc) return spanView(pc.x, pc.y, clamp(pc.d * 1.9 + 4, 9, 90)); }
   if (CAPTURE || !S.view) return fitView();
   return S.view;
 }
 
 // ------------------------------------------------------------------ per-step state
-var act = { w: [], wj: [], wDanger: [], c: [], closeKeys: new Set(), run: null };
+var act = { w: [], wj: [], wDanger: [], c: [], cp: [], closeKeys: new Set(), run: null };
+function heardAt(i, ts) {             // a position of aircraft i was received in the 5 s up to ts
+  var a = D.ac[i], j = lastLE(a.t, ts);
+  return j >= 0 && ts - a.t[j] < D.step;
+}
 
 var sortJ = {};
 function byChance(x, y) {
@@ -596,12 +669,13 @@ function byChance(x, y) {
 function stepState(k) {
   var ts = k * D.step, i, e;
   D.status.fill(0);
-  act.w.length = 0; act.wj.length = 0; act.wDanger.length = 0; act.c.length = 0; act.closeKeys.clear();
-  for (e = D.c.off[k]; e < D.c.off[k + 1]; e++) {
-    var ci = D.c.idx[e], c = R.close[ci];
-    if (act.c.indexOf(ci) >= 0) continue;            // two short stretches of one event in the same step
-    act.c.push(ci); act.closeKeys.add(D.key(c.a, c.b));
-    D.status[c.a] = 2; D.status[c.b] = 2;
+  act.w.length = 0; act.wj.length = 0; act.wDanger.length = 0; act.c.length = 0; act.cp.length = 0; act.closeKeys.clear();
+  for (e = D.c.off[k]; e < D.c.off[k + 1]; e++) {    // every stretch in which a pair was seen inside, in the 5 s up to now
+    var st = D.st[D.c.idx[e]], ci = st[2], kc = D.key(st[3], st[4]);
+    if (ci >= 0 && act.c.indexOf(ci) < 0) act.c.push(ci);
+    if (act.closeKeys.has(kc)) continue;             // several stretches of one pair in the same step
+    act.closeKeys.add(kc); act.cp.push([st[3], st[4]]);
+    D.status[st[3]] = 2; D.status[st[4]] = 2;
   }
   for (e = D.w.off[k]; e < D.w.off[k + 1]; e++) act.w.push(D.w.idx[e]);
   for (i = 0; i < act.w.length; i++) { var w0 = R.warnings[act.w[i]]; sortJ[act.w[i]] = Math.max(0, lastLE(w0.t, ts)); }
@@ -609,12 +683,7 @@ function stepState(k) {
   for (i = 0; i < act.w.length; i++) {
     var wi = act.w[i], w = R.warnings[wi];
     act.wj.push(sortJ[wi]);
-    // inside the limits now: a close-approach stretch is on, or the engine's own distance and height gap say so
-    // (a pair that was already inside when first heard never "enters", so it has no close-approach event)
-    var jn = sortJ[wi], lim = R.meta.danger, kq = D.key(w.a, w.b);
-    var within = act.closeKeys.has(kq) || (w.dist[jn] != null && w.dz[jn] != null && w.dist[jn] <= lim.nm && w.dz[jn] <= lim.ft);
-    if (within) { act.closeKeys.add(kq); D.status[w.a] = 2; D.status[w.b] = 2; }
-    act.wDanger.push(within);
+    act.wDanger.push(act.closeKeys.has(D.key(w.a, w.b)));   // seen inside; the engine's estimate does not count
     if (!D.status[w.a]) D.status[w.a] = 1;
     if (!D.status[w.b]) D.status[w.b] = 1;
   }
@@ -635,18 +704,23 @@ function renderList() {
     var A = R.aircraft[w.a], B = R.aircraft[w.b], cT = chanceText(w.chance[j]);
     var ttc = w.ttc[j];
     var ttcText = ttc == null ? '' : ttc > 0 ? 'closest point in <em>' + secs(ttc) + '</em>' : 'closest point about now';
+    // the distance and height gap are the engine's, from each aircraft's last position carried forward
+    var both = heardAt(w.a, ts) && heardAt(w.b, ts);
     html += '<button class="row' + (isSelPair(w.a, w.b) ? ' sel' : '') + '" data-w="' + wi + '">' +
-      '<div class="l1"><span class="chip">' + (danger ? ICON.danger + 'Close now' : ICON.warn + 'Warning') + '</span>' +
+      '<div class="l1"><span><span class="chip">' + (danger ? ICON.danger + 'Close now' : ICON.warn + 'Warning') + '</span>' +
+      (w.outcome === 'already_close' ? '<span class="tag" title="The pair was inside the limits when this warning began, so it is not a forecast">' + ICON.already + 'already close when it began</span>' : '') + '</span>' +
       '<span class="right muted" style="font-size:12px">' + ttcText + '</span></div>' +
       '<div class="l2">' + acCell(A) + acCell(B) + '</div>' +
       '<div class="l3"><span>Chance <em>' + cT.main + '</em>' + (cT.sub ? ' (' + cT.sub + ')' : '') + '</span>' +
-      '<span class="right"><em>' + w.dist[j].toFixed(1) + ' NM</em> apart, <em>' + num(Math.abs(w.dz[j])) + ' ft</em> height gap</span></div>' +
+      (both ? '<span class="right"><em>' + w.dist[j].toFixed(1) + ' NM</em> apart, <em>' + num(Math.abs(w.dz[j])) + ' ft</em> height gap</span></div>'
+            : '<span class="right" title="One of the two was not heard in the last ' + D.step + ' s: this is the engine’s estimate from its last position, carried forward">estimated <em>' +
+              w.dist[j].toFixed(1) + ' NM</em>, <em>' + num(Math.abs(w.dz[j])) + ' ft</em> apart</span></div>') +
       '</button>';
   }
   if (!act.w.length) {
     var next = nextWarningAfter(ts);
-    html = '<div class="empty">No warnings at this moment.' +
-      (next != null ? ' The next one starts at ' + utcClock(R.meta.t0 + R.warnings[next].start) + ' UTC (press <b>]</b> to jump there).' : ' There are no more in this recording.') + '</div>';
+    html = '<div class="empty">' + (!R.warnings.length ? 'No warnings in this recording.' : 'No warnings at this moment.' +
+      (next != null ? ' The next one starts at ' + utcClock(R.meta.t0 + R.warnings[next].start) + ' UTC (press <b>]</b> to jump there).' : S.live ? '' : ' There are no more in this recording.')) + '</div>';
   }
   setHTML('list', html);
   setText('listCount', act.w.length ? String(act.w.length) : '');
@@ -667,9 +741,11 @@ function renderScore() {
     scoreRow('median warning lead', r.lead == null ? '<span class="of">none yet</span>' : secs(r.lead), secs(pick(s.median_lead_s, wh.lead)), true) +
     scoreRow('Warned pairs', num(r.pairs), num(pick(s.warning_pairs, wh.pairs))) +
     scoreRow('<span class="mark">' + ICON.danger + '</span>came close', num(r.came), num(pick(s.pairs_came_close, wh.came)), true) +
+    scoreRow('<span class="mark">' + ICON.already + '</span>already close when warned', num(r.already), num(pick(s.pairs_already_close, wh.already)), true) +
     scoreRow('<span class="mark">' + ICON.calm + '</span>did not come close', num(r.not), num(pick(s.pairs_did_not, wh.not)), true) +
-    scoreRow('<span class="mark">' + ICON.unknown + '</span>outcome not known', num(r.unknown), num(pick(s.pairs_unknown, wh.unknown)), true) +
-    scoreRow('<span class="mark">' + ICON.wait + '</span>not yet decided', num(r.open), '<span class="of">–</span>', true);
+    // live data: a pair whose warning is still "too_soon" is not yet decided in the whole window either
+    scoreRow('<span class="mark">' + ICON.unknown + '</span>outcome not known', num(r.unknown), num(wh.open ? wh.unknown : pick(s.pairs_unknown, wh.unknown)), true) +
+    scoreRow('<span class="mark">' + ICON.wait + '</span>not yet decided', num(r.open), wh.open ? num(wh.open) : '<span class="of">–</span>', true);
   setHTML('scoreBody', html);
 }
 
@@ -679,34 +755,75 @@ function pairAcHTML(i, ts) {
   var alt = heard && !isNaN(t.alt[j]) ? num(t.alt[j]) + ' ft' : 'not heard now';
   return '<div class="lab">' + esc(a.label) + '</div>' +
     '<div class="sub">' + esc(typeLine(a)) + '</div>' +
-    '<div class="sub model">' + esc(a.model && !a.private ? a.model : a.private ? 'private aircraft, shown by type only' : 'model unknown') + '</div>' +
+    '<div class="sub model">' + esc(modelLine(a)) + '</div>' +
     '<div class="sub">height now <span style="color:#efefef">' + alt + '</span></div>';
 }
 function box(icon, what, more) { return icon + '<div><div class="what">' + what + '</div><div class="more">' + more + '</div></div>'; }
-function leadTail(lead) { return lead > 0 ? ', ' + secs(lead) + ' after the first warning' : ', and was already that close when the first warning came'; }
+// What may be said at time ts about the selected run (a pair's warnings that follow each other closely), from
+// its warnings that have started by then. Nothing here looks ahead of ts:
+//   came_close     from the second the pair was seen inside (w.enter); the lead is from the start of the
+//                  earliest warning that led to that entry
+//   already_close  from the start of the warning that began with the pair inside
+//   open           until 300 s (meta.horizon_s) after the last warned moment, or the end of the recording
+//   did_not / unknown   after that
+function runOutcome(ep, ts) {
+  var o = { kind: 'open', n: 0, enter: null, lead: null, why: null, lastOn: -Infinity, knowAt: -Infinity, soon: false };
+  var already = null, unknownWhy = null, anyUnknown = false, pending = false, te = D.eff(ts);
+  for (var q = 0; q < ep.ws.length; q++) {
+    var wi = ep.ws[q], w = R.warnings[wi];
+    if (w.start > ts) continue;
+    o.n++;
+    if (D.wLast[wi] > o.lastOn) o.lastOn = D.wLast[wi];
+    o.knowAt = Math.max(o.knowAt, Math.min(D.wLast[wi] + D.horizon, D.lastT));
+    if (w.outcome === 'came_close') {
+      var en = w.enter != null ? Math.max(w.enter, w.start) : D.wLast[wi];
+      if (en > te) { pending = true; continue; }
+      if (o.enter == null || en < o.enter || (en === o.enter && en - w.start > o.lead)) { o.enter = en; o.lead = en - w.start; }
+    } else if (w.outcome === 'already_close') {
+      if (!already || w.start < already.start) already = w;
+    } else if (w.outcome !== 'did_not') {
+      anyUnknown = true; unknownWhy = w.unknown_why || null;
+      if (w.unknown_why === 'too_soon') o.soon = true;
+    }
+  }
+  if (o.enter != null) o.kind = 'came_close';
+  else if (already) { o.kind = 'already_close'; o.why = already.already_why || 'seen'; }
+  else if (pending || o.soon || ts < o.knowAt) o.kind = 'open';
+  else { o.kind = anyUnknown ? 'unknown' : 'did_not'; o.why = unknownWhy; }
+  return o;
+}
+var NOT_UNSAFE = 'Close does not mean unsafe.';
 function outcomeHTML(ep, ts) {
   if (ts < ep.start) return box(ICON.wait, 'Not warned yet', 'The first warning for this pair comes in ' + secs(ep.start - ts) + '.');
-  var cur = activeMember(ts), key = D.key(ep.a, ep.b), n;
-  if (act.closeKeys.has(key)) {         // inside right now
-    var enter = null;
-    for (n = 0; n < act.c.length; n++) { var cl = R.close[act.c[n]]; if (D.key(cl.a, cl.b) === key) enter = cl.enter; }
-    return box(ICON.danger, 'Came within ' + dangerText() + (enter != null ? leadTail(Math.round(enter - ep.start)) : ''), 'They are that close now. Close does not mean unsafe.');
+  var cur = activeMember(ts), o = runOutcome(ep, ts);
+  var came = 'Came within ' + dangerText() + ', ' + secs(o.lead) + ' after the warning began';
+  var alreadyHead = 'Already within ' + dangerText() + ' when the warning began';
+  if (act.closeKeys.has(D.key(ep.a, ep.b))) {         // seen inside in the 5 s up to now
+    return box(ICON.danger, o.kind === 'came_close' ? came : o.kind === 'already_close' ? alreadyHead : 'Within ' + dangerText(),
+               'Seen that close in the last ' + D.step + ' s. ' + NOT_UNSAFE);
   }
   if (cur) {
     var w = cur.w, j = cur.j, bits = 'First warned ' + secs(ts - ep.start) + ' ago.';
     if (w.miss_nm && w.miss_nm[j] != null && w.miss_ft && w.miss_ft[j] != null)
       bits = 'Predicted closest: ' + w.miss_nm[j].toFixed(1) + ' NM and ' + num(Math.abs(w.miss_ft[j])) + ' ft apart' +
              (w.ttc[j] > 0 ? ', in ' + secs(w.ttc[j]) : ', about now') + '. ' + bits;
+    if (o.kind === 'came_close') bits += ' The pair came within the limits ' + secs(ts - o.enter) + ' ago.';
+    else if (o.kind === 'already_close') bits += ' The pair was already within the limits when a warning began.';
     return box(ICON.warn, 'Warning active', bits);
   }
-  var last = R.warnings[latestMember(ts)];
-  if (last.outcome === 'came_close') {
-    var e = last.enter != null ? last.enter : null;
-    return box(ICON.danger, 'Came within ' + dangerText() + (e != null ? leadTail(Math.round(e - ep.start)) : ''), 'Close does not mean unsafe.');
-  }
-  if (last.outcome === 'did_not') return box(ICON.calm, 'Did not come close', 'The warning ended and the pair stayed outside ' + dangerText() + '.');
-  var why = last.unknown_why === 'recording_ends' ? 'Outcome not known: the recording ended'
-          : last.unknown_why === 'not_seen' ? 'Outcome not known: one aircraft was no longer received'
+  if (o.kind === 'came_close') return box(ICON.danger, came, NOT_UNSAFE);
+  if (o.kind === 'already_close')
+    return box(ICON.already, alreadyHead, (o.why === 'estimated'
+      ? 'Not seen at that second: the engine’s carried-forward positions put the pair inside, and it was inside when next seen. '
+      : 'So the warning was not a forecast. ') + 'Not counted as a hit or as a false warning.');
+  if (o.kind === 'open')
+    return o.soon && ts >= o.knowAt
+      ? box(ICON.wait, 'Outcome not decided yet', 'Too little time has passed since the warning.')
+      : box(ICON.wait, 'Warning ended ' + secs(ts - o.lastOn) + ' ago', 'Outcome not decided yet. It is decided ' + secs(D.horizon) +
+            ' after the last warned moment' + (o.knowAt < o.lastOn + D.horizon ? ', or when the recording ends' : '') + '.');
+  if (o.kind === 'did_not') return box(ICON.calm, 'Did not come close', 'The pair stayed outside ' + dangerText() + ' for ' + secs(D.horizon) + ' after the last warned moment.');
+  var why = o.why === 'recording_ends' ? 'Outcome not known: the recording ended'
+          : o.why === 'not_seen' ? 'Outcome not known: one aircraft was no longer received'
           : 'Outcome not known (recording ended or track lost)';
   return box(ICON.unknown, why, 'Not counted as a false warning or as a close approach: the data cannot say.');
 }
@@ -718,7 +835,7 @@ function renderPair() {
     sizeCanvas(map);
   }
   $('followBtn').hidden = !(has && !S.follow && !CAPTURE && !S.viewOverride);
-  if (!has) return;
+  if (!has) { cache.pairStatus = null; return; }
   var w = R.warnings[S.sel], ts = S.k * D.step;
   setHTML('pairA', pairAcHTML(w.a, ts));
   setHTML('pairB', pairAcHTML(w.b, ts));
@@ -897,7 +1014,7 @@ function onePair(c, pass, a, b, danger, selected) {
   } else {
     var mx = (ax + bx) / 2, my = (ay + by) / 2, far = Math.hypot(bx - ax, by - ay) > 46;
     if (far) pairGlyph(c, mx, my, danger);
-    if (!selected && (vw.ppn >= 14 || act.w.length + act.c.length <= 3)) {   // names only when there is room for them
+    if (!selected && (vw.ppn >= 14 || act.w.length + act.cp.length <= 3)) {   // names only when there is room for them
       // an aircraft in several pairs is named once
       var na = D.named[a] !== D.frame, nb = D.named[b] !== D.frame;
       D.named[a] = D.named[b] = D.frame;
@@ -941,15 +1058,32 @@ function drawMap() {
 function drawPairsLines(c) { pairsPass(c, 0); }
 function drawPairsTop(c) {
   if (S.ep) { D.named[S.ep.a] = D.frame; D.named[S.ep.b] = D.frame; }   // the selected two get their own labels
-  pairsPass(c, 1); drawSelectedTop(c);
+  else if (S.pin) { D.named[S.pin.a] = D.frame; D.named[S.pin.b] = D.frame; }
+  pairsPass(c, 1); drawSelectedTop(c); drawPin(c);
+}
+function drawPin(c) {                  // two aircraft named in the address (?pair=) that have no warning: ring and name them
+  if (S.sel != null || !S.pin) return;
+  var ids = [S.pin.a, S.pin.b], ts = S.k * D.step, px = [0, 0], py = [0, 0], txt = ['', ''], on = [false, false];
+  c.strokeStyle = C.accent; c.lineWidth = 1.5;
+  for (var n = 0; n < 2; n++) {
+    var i = ids[n], tr = D.ac[i], jj = lastLE(tr.t, ts);
+    on[n] = heard(i);
+    if (!on[n]) continue;
+    px[n] = sx(D.curX[i]); py[n] = sy(D.curY[i]);
+    txt[n] = R.aircraft[i].label + (jj >= 0 && !isNaN(tr.alt[jj]) ? '   ' + num(tr.alt[jj]) + ' ft' : '');
+    c.beginPath(); c.arc(px[n], py[n], 16, 0, 6.2832); c.stroke();
+  }
+  if (on[0] && on[1]) pairLabels(c, px[0], py[0], txt[0], px[1], py[1], txt[1], 22, 15, C.text, true);
+  else if (on[0]) label(c, txt[0], px[0] + 22, py[0] - 15, C.text, true);
+  else if (on[1]) label(c, txt[1], px[1] + 22, py[1] - 15, C.text, true);
 }
 function pairsPass(c, pass) {
   var keys = drawPairs.keys, n; keys.clear();
-  for (n = 0; n < act.c.length; n++) {
-    var cl = R.close[act.c[n]], key = D.key(cl.a, cl.b);
+  for (n = 0; n < act.cp.length; n++) {
+    var cl = act.cp[n], key = D.key(cl[0], cl[1]);
     if (keys.has(key)) continue; keys.add(key);
-    if (!heard(cl.a) || !heard(cl.b)) continue;
-    onePair(c, pass, cl.a, cl.b, true, isSelPair(cl.a, cl.b));
+    if (!heard(cl[0]) || !heard(cl[1])) continue;
+    onePair(c, pass, cl[0], cl[1], true, isSelPair(cl[0], cl[1]));
   }
   for (n = 0; n < act.w.length; n++) {
     var w = R.warnings[act.w[n]], k2 = D.key(w.a, w.b);
@@ -1025,16 +1159,16 @@ function selectedPart(c) {
   // distance and height gap now, under the pair, while a warning is on
   var cur = activeMember(ts);
   if (ha && hb && cur) {
-    label(c, cur.w.dist[cur.j].toFixed(1) + ' NM apart, ' + num(Math.abs(cur.w.dz[cur.j])) + ' ft height gap',
+    label(c, (heardAt(w.a, ts) && heardAt(w.b, ts) ? '' : 'estimated: ') + cur.w.dist[cur.j].toFixed(1) + ' NM apart, ' + num(Math.abs(cur.w.dz[cur.j])) + ' ft height gap',
           (px2[0] + px2[1]) / 2, Math.max(py2[0], py2[1]) + 40, C.text, false, 'center');
   }
 }
 
 // ------------------------------------------------------------------ timeline
-function tlX(t) { return tl.GUT + (t / D.dur) * (tl.w - tl.GUT - tl.PADR); }
+function tlX(t) { return tl.GUT + (D.dur > 0 ? t / D.dur : 0) * (tl.w - tl.GUT - tl.PADR); }
 function tlT(x) { return clamp((x - tl.GUT) / (tl.w - tl.GUT - tl.PADR), 0, 1) * D.dur; }
-var OUT_COL = { came_close: C.danger, did_not: C.calm, unknown: '#8a8a8a' };
-var OUT_H = { came_close: 1, did_not: 0.62, unknown: 0.34 };
+var OUT_COL = { came_close: C.danger, already_close: '#8fa3b8', did_not: C.calm, unknown: '#8a8a8a' };
+var OUT_H = { came_close: 1, already_close: 0.8, did_not: 0.62, unknown: 0.34 };
 
 function tlRows() {
   var h = tl.h, axis = 15, body = h - axis;
@@ -1057,7 +1191,7 @@ function buildTimelineBase() {
   c.fillText('Close approaches', 0, rows.close[0] + rows.close[1] / 2);
 
   // time axis
-  var px = (x1 - x0) / D.dur, stepS = niceStep(70, px, [60, 120, 300, 600, 900, 1800, 3600, 7200]);
+  var px = (x1 - x0) / Math.max(1, D.dur), stepS = niceStep(70, px, [60, 120, 300, 600, 900, 1800, 3600, 7200]);
   c.fillStyle = C.faint; c.textAlign = 'center'; c.textBaseline = 'top'; c.font = '10.5px ' + FONT;
   var first = Math.ceil(R.meta.t0 / stepS) * stepS - R.meta.t0;
   c.strokeStyle = '#2b2b2b'; c.beginPath();
@@ -1083,7 +1217,7 @@ function buildTimelineBase() {
     c.globalAlpha = 1;
   }
   // warning starts, by what happened; drawn least important first
-  ['unknown', 'did_not', 'came_close'].forEach(function (kind) {
+  ['unknown', 'did_not', 'already_close', 'came_close'].forEach(function (kind) {
     c.fillStyle = OUT_COL[kind];
     for (var n = 0; n < R.warnings.length; n++) {
       var w = R.warnings[n];
@@ -1287,20 +1421,31 @@ function render() {
   drawMap();
   drawTimeline();
   drawCharts();
-  var playing = S.shownPlaying != null ? S.shownPlaying : S.playing, speed = S.shownSpeed != null ? S.shownSpeed : S.speed;
+  // the transport: what it is doing, or, in a video, the real speed of the shot (setDisplay), never a button
+  // that does not match
+  var playing = S.shownPlaying != null ? S.shownPlaying : S.playing;
+  var speed = S.shownSpeed != null ? S.shownSpeed : CAPTURE ? null : S.speed;
   setHTML('playBtn', playing ? ICON.pause + '<span>Pause</span>' : ICON.play + '<span>Play</span>');
   if (cache.speed !== speed) {
     cache.speed = speed;
     Array.prototype.forEach.call($('speeds').children, function (b) { b.classList.toggle('on', +b.dataset.s === speed); });
+    var odd = speed != null && SPEEDS.indexOf(speed) < 0;
+    $('speedNote').hidden = !odd; $('speedNote').textContent = odd ? speedText(speed) : '';
   }
+  if (S.live) renderLive();
 }
 render.dirty = true;
 function redraw() { render.dirty = true; render(); }
 
 // ------------------------------------------------------------------ actions
 function seek(t) { S.t = clamp(+t || 0, 0, D.dur); render(); return S.t; }
+function userSeek(t) {                 // the user moved the clock: in live mode, stop following the newest moment
+  seek(t);
+  if (S.live) { S.liveFollow = S.t >= D.dur - 1e-6; renderLive(); }
+}
 function select(wi, opts) {
   if (wi != null && !(wi >= 0 && wi < R.warnings.length)) wi = null;
+  S.pin = null;
   S.sel = wi == null ? null : Math.floor(wi);
   S.follow = true;
   S.ep = S.sel == null ? null : D.eps[D.epOf[S.sel]];
@@ -1317,10 +1462,40 @@ function jumpWarning(dir) {            // to the first warning of the next (or p
   else { for (i = D.eps.length - 1; i >= 0; i--) if (D.eps[i].start < S.t) { target = i; break; } }
   if (target < 0 || target >= D.eps.length) return;
   S.t = D.eps[target].start; select(D.eps[target].ws[0]);
+  if (S.live) { S.liveFollow = S.t >= D.dur - 1e-6; renderLive(); }
+}
+// the pair's warning that is on at t; failing that the one nearest in time, before or after; null if it has none
+function warningOfPair(a, b, t) {
+  var list = D.byPair.get(D.key(a, b)), best = null, bd = Infinity;
+  if (!list) return null;
+  list.forEach(function (ix) {
+    var w = R.warnings[ix], dd = t < w.start ? w.start - t : t > D.wLast[ix] ? t - D.wLast[ix] : 0;
+    if (dd < bd) { bd = dd; best = ix; }
+  });
+  return best;
+}
+function openAt(o) {                   // {t, w, pair: [a, b]}: what the address can ask for
+  var t = o.t, wi = o.w != null && o.w >= 0 && o.w < R.warnings.length ? Math.floor(o.w) : null;
+  var pr = o.pair && o.pair.length === 2 && o.pair.every(function (x) { return x === Math.floor(x) && x >= 0 && x < D.n; }) && o.pair[0] !== o.pair[1] ? o.pair : null;
+  if (wi == null && pr) wi = warningOfPair(pr[0], pr[1], t != null ? t : 0);
+  if (t == null && wi != null) t = R.warnings[wi].start;
+  if (t != null) S.t = clamp(t, 0, D.dur);
+  if (wi != null) select(wi);
+  else if (pr) { select(null); S.pin = { a: pr[0], b: pr[1] }; S.follow = true; redraw(); }
+  else redraw();
+  if (S.live && t != null) S.liveFollow = S.t >= D.dur - 1e-6;
+}
+function linkHere() {                  // the address of this moment and selection
+  var u = new URL(location.href), w = S.sel != null ? R.warnings[S.sel] : null;
+  ['t', 'w', 'pair', 'capture'].forEach(function (k) { u.searchParams.delete(k); });
+  u.searchParams.set('t', String(Math.round(S.t)));
+  if (w) u.searchParams.set('pair', w.a + '-' + w.b); else if (S.pin) u.searchParams.set('pair', S.pin.a + '-' + S.pin.b);
+  return u.href;
 }
 function setPlaying(p) {
   if (CAPTURE) return;                 // in capture mode time only moves through monitor.seek()
   if (p && S.t >= D.dur) S.t = 0;
+  if (p && S.live) S.liveFollow = false;       // playing back from an earlier moment; it follows again at the end
   S.playing = p; lastFrame = 0;
   if (p) requestAnimationFrame(tick);
   render();
@@ -1330,7 +1505,7 @@ function tick(now) {
   if (!S.playing) return;
   if (lastFrame) {
     S.t += Math.min(0.5, (now - lastFrame) / 1000) * S.speed;
-    if (S.t >= D.dur) { S.t = D.dur; S.playing = false; }
+    if (S.t >= D.dur) { S.t = D.dur; S.playing = false; if (S.live) S.liveFollow = true; }
   }
   lastFrame = now;
   render();
@@ -1348,18 +1523,23 @@ function buildChrome() {
   document.title = m.title || 'Close-Approach Monitor';
   $('title').textContent = m.title || 'Close-Approach Monitor';
   var d0 = utcDate(m.t0), d1 = utcDate(m.t0 + m.duration_s);
-  $('recdate').textContent = 'Recording of ' + (d0 === d1 ? d0 : d0 + ' to ' + d1) + ', ' + utcClock(m.t0, false) + ' to ' + utcClock(m.t0 + m.duration_s, false) + ' UTC';
+  if (!S.live) $('recdate').textContent = 'Recording of ' + (d0 === d1 ? d0 : d0 + ' to ' + d1) + ', ' + utcClock(m.t0, false) + ' to ' + utcClock(m.t0 + m.duration_s, false) + ' UTC';
+  $('scoreAll').textContent = S.live ? 'Whole window' : 'Whole recording';
+  $('stCloseBox').title = 'Pairs seen within ' + dangerText() + ' of each other at some second of the last ' + D.step + ' s';
+  $('mapEmpty').hidden = D.n > 0;
+  $('mapEmpty').textContent = D.n > 0 ? '' : 'No aircraft were heard in this recording.';
   $('speeds').innerHTML = SPEEDS.map(function (s) { return '<button data-s="' + s + '">' + s + '×</button>'; }).join('');
 
   $('legend').innerHTML =
     '<svg width="34" height="14"><path d="M4 9h12" stroke="#b4b4b4" stroke-width="1.25" opacity=".45"/><path d="M26 7l-8 4 1.8-4L18 3z" fill="#b4b4b4"/></svg><span>Aircraft, pointing where it is going, with its last 60 s</span>' +
     '<svg width="34" height="14"><path d="M2 7h30" stroke="#e8a23a" stroke-width="1.5" stroke-dasharray="6 4"/></svg><span>Warning active for this pair</span>' +
-    '<svg width="34" height="14"><path d="M2 7h30" stroke="#e5534b" stroke-width="2.25"/></svg><span>Within ' + esc(dangerText()) + ' of each other now</span>' +
+    '<svg width="34" height="14"><path d="M2 7h30" stroke="#e5534b" stroke-width="2.25"/></svg><span>Seen within ' + esc(dangerText()) + ' of each other in the last ' + D.step + ' s</span>' +
     '<svg width="34" height="14"><circle cx="17" cy="7" r="5.5" fill="none" stroke="#338ced" stroke-width="1.5"/></svg><span>Selected pair</span>';
 
   $('tlLegend').innerHTML =
-    '<span>Warning started, and the pair later:</span>' +
-    '<span><svg width="4" height="14"><rect x="1" y="0" width="1.5" height="14" fill="#e5534b"/></svg>came close</span>' +
+    '<span>Warning started, and the pair:</span>' +
+    '<span><svg width="4" height="14"><rect x="1" y="0" width="1.5" height="14" fill="#e5534b"/></svg>then came close</span>' +
+    '<span><svg width="4" height="14"><rect x="1" y="3" width="1.5" height="11" fill="#8fa3b8"/></svg>was already close</span>' +
     '<span><svg width="4" height="14"><rect x="1" y="5" width="1.5" height="9" fill="#7f9a88"/></svg>did not</span>' +
     '<span><svg width="4" height="14"><rect x="1" y="9" width="1.5" height="5" fill="#8a8a8a"/></svg>not known</span>' +
     '<span style="margin-left:10px">Close approach:</span>' +
@@ -1390,7 +1570,13 @@ function buildEvidence() {
   html += '<h4>What this does not tell you</h4><ul>' +
     '<li>Close does not mean unsafe; we cannot tell whether any rule was broken.</li>' +
     '<li>A warning is a forecast up to five minutes ahead; many do not come true.</li>' +
-    '<li>Private aircraft are shown by type only.</li></ul>';
+    '<li>An aircraft is named by its call sign only when that is an airline-style flight number of an operator with at least two aircraft in the recording. Every other aircraft is shown by its type only.</li></ul>';
+  html += '<h4>What the words mean</h4><ul>' +
+    '<li><b>Close now</b>: the pair was seen within ' + esc(dangerText()) + ' at some second of the last ' + m.step_s + ' s. The engine’s own estimate of the distance is never used for this.</li>' +
+    '<li><b>Came close</b>: a warning began while the pair was outside those limits, and the pair was then seen inside them, no later than ' + secs(m.horizon_s) + ' after the last warned moment.</li>' +
+    '<li><b>Already close when warned</b>: the pair was inside the limits when the warning began, so the warning was not a forecast. Counted on its own, not as a hit and not as a false warning.</li>' +
+    '<li><b>Did not come close</b> and <b>outcome not known</b> are said only once they can be known: ' + secs(m.horizon_s) + ' after the last warned moment, or when the recording ends.</li>' +
+    '<li><b>Warned beforehand</b>: a warning that began while the pair was outside started before the close approach and was on within ' + secs(m.horizon_s) + ' before it. The lead is counted from the start of the earliest such warning, so one long warning can give a lead above ' + secs(m.horizon_s) + '.</li></ul>';
   html += '<h4>This recording</h4><dl>' +
     '<dt>Recorded</dt><dd>' + esc((m.recording_utc || []).join(' to ')) + '</dd>' +
     '<dt>Forecast method</dt><dd>' + esc(m.model) + ', looking ' + secs(m.horizon_s) + ' ahead</dd>' +
@@ -1399,13 +1585,14 @@ function buildEvidence() {
     (s.aircraft != null ? '<dt>Aircraft heard</dt><dd>' + num(s.aircraft) + '</dd>' : '') +
     (s.positions != null ? '<dt>Positions received</dt><dd>' + num(s.positions) + '</dd>' : '') +
     (s.eval_ms_median != null ? '<dt>Updates</dt><dd>' + (s.evaluations != null ? num(s.evaluations) + ', one every ' + m.step_s + ' s; ' : '') + 'each took ' + (+s.eval_ms_median).toFixed(1) + ' ms (median), ' + (+s.eval_ms_max).toFixed(1) + ' ms at most</dd>' : '') +
-    (s.warnings != null ? '<dt>Warnings</dt><dd>' + num(s.warnings) + ' for ' + num(s.warning_pairs) + ' pairs' + (s.warnings_came_close != null ? ': ' + num(s.warnings_came_close) + ' came close, ' + num(s.warnings_did_not) + ' did not, ' + num(s.warnings_unknown) + ' outcome not known' : '') + '</dd>' : '') +
+    (s.warnings != null ? '<dt>Warnings</dt><dd>' + num(s.warnings) + ' for ' + num(s.warning_pairs) + ' pairs' + (s.warnings_came_close != null ? ': ' + num(s.warnings_came_close) + ' came close, ' + (s.warnings_already_close != null ? num(s.warnings_already_close) + ' began with the pair already close, ' : '') + num(s.warnings_did_not) + ' did not, ' + num(s.warnings_unknown) + ' outcome not known' : '') + '</dd>' : '') +
     (s.unknown_not_seen != null ? '<dt>Outcome not known</dt><dd>' + num(s.unknown_not_seen) + ' because an aircraft was no longer received, ' + num(s.unknown_recording_ends) + ' because the recording ended</dd>' : '') +
     '<dt>Built</dt><dd>' + esc(m.generated_utc) + (m.commit ? ', commit ' + esc(m.commit) : '') + '</dd></dl>';
   $('evidence').innerHTML = html;
   $('evClose').addEventListener('click', function () { showEvidence(false); });
 }
 function showEvidence(on) {
+  if (on && S.live && $('evidence').hidden) buildEvidence();      // live: the facts as of the newest file
   $('evidence').hidden = !on;
   $('evBtn').classList.toggle('on', on);
   $('evBtn').setAttribute('aria-expanded', on ? 'true' : 'false');
@@ -1462,10 +1649,10 @@ function wireInput() {
       if (i < 0) { tip.hidden = true; return; }
       var a = R.aircraft[i], tr = D.ac[i], j = lastLE(tr.t, S.k * D.step);
       tip.innerHTML = '<b>' + esc(a.label) + '</b> <span class="muted">' + esc(typeLine(a)) + '</span><br>' +
-        (a.model && !a.private ? esc(a.model) + '<br>' : '') +
+        (a.private ? 'shown by type only<br>' : a.model ? esc(a.model) + '<br>' : '') +
         (j >= 0 && !isNaN(tr.alt[j]) ? num(tr.alt[j]) + ' ft' : 'height unknown') +
         (j >= 0 && !isNaN(tr.trk[j]) ? ', heading ' + pad2(Math.round(tr.trk[j]) % 360).padStart(3, '0') + '°' : '') +
-        (D.status[i] === 2 ? '<br>' + ICON.danger + ' close to another aircraft now' : D.status[i] === 1 ? '<br>' + ICON.warn + ' in an active warning' : '');
+        (D.status[i] === 2 ? '<br>' + ICON.danger + ' seen close to another aircraft in the last ' + D.step + ' s' : D.status[i] === 1 ? '<br>' + ICON.warn + ' in an active warning' : '');
       tip.hidden = false;
       var tw = tip.offsetWidth, th = tip.offsetHeight;
       tip.style.left = clamp(sx(D.curX[i]) + 14, 4, map.w - tw - 4) + 'px';
@@ -1476,7 +1663,7 @@ function wireInput() {
 
   // timeline scrubbing
   var scrub = false;
-  function scrubTo(e) { var r = tl.el.getBoundingClientRect(); seek(tlT(e.clientX - r.left)); }
+  function scrubTo(e) { var r = tl.el.getBoundingClientRect(); userSeek(tlT(e.clientX - r.left)); }
   tl.el.addEventListener('mousedown', function (e) { scrub = true; scrubTo(e); });
   window.addEventListener('mousemove', function (e) { if (scrub) scrubTo(e); });
   window.addEventListener('mouseup', function () { scrub = false; });
@@ -1493,20 +1680,102 @@ function wireInput() {
   $('fitBtn').addEventListener('click', function () { S.view = fitView(); S.follow = false; S.viewOverride = null; redraw(); });
   $('followBtn').addEventListener('click', function () { S.follow = true; redraw(); });
   $('evBtn').addEventListener('click', function () { showEvidence($('evidence').hidden); });
+  $('liveBtn').addEventListener('click', function () { S.playing = false; S.liveFollow = true; seek(D.dur); renderLive(); });
 
   window.addEventListener('keydown', function (e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     var k = e.key;
     if (k === ' ' || k === 'Spacebar') { e.preventDefault(); setPlaying(!S.playing); }
-    else if (k === 'ArrowRight') { e.preventDefault(); seek((Math.floor(S.t / D.step + 1e-9) + 1) * D.step); }
-    else if (k === 'ArrowLeft') { e.preventDefault(); seek((Math.ceil(S.t / D.step - 1e-9) - 1) * D.step); }
+    else if (k === 'ArrowRight') { e.preventDefault(); userSeek((Math.floor(S.t / D.step + 1e-9) + 1) * D.step); }
+    else if (k === 'ArrowLeft') { e.preventDefault(); userSeek((Math.ceil(S.t / D.step - 1e-9) - 1) * D.step); }
     else if (k === ']') jumpWarning(1);
     else if (k === '[') jumpWarning(-1);
     else if (k === 'Escape') { if (!$('evidence').hidden) showEvidence(false); else select(null); }
+    else if (k === 'End' && S.live) { S.playing = false; S.liveFollow = true; seek(D.dur); renderLive(); }
     if (k === ' ' && document.activeElement && document.activeElement.blur) document.activeElement.blur();
   });
   window.addEventListener('resize', function () { layout(); redraw(); });
 }
+
+// ------------------------------------------------------------------ live
+// A data file with meta.live true is still being written (monitor/live_replay.py). The page reads it again every
+// 5 s by adding the script once more with a new query string, which also works from file://. The file on screen
+// is swapped only for a whole, usable, different one, so a half-written file is never shown. The clock follows
+// the newest moment until the user moves it back; "Back to live" (or End) follows again.
+var liveBusy = false;
+function stamp(r) { var m = r.meta; return [m.updated_utc, m.generated_utc, m.data_until_utc, m.t0, m.duration_s, (r.warnings || []).length, (r.close || []).length].join('|'); }
+function whole(r) { return !!(r && r.meta && r.meta.view && r.meta.duration_s >= 0 && Array.isArray(r.aircraft) && Array.isArray(r.warnings) && Array.isArray(r.close)); }
+function renderLive() {
+  if (!S.live) return;
+  var m = R.meta, idle = Math.floor((performance.now() - S.liveChanged) / 1000);
+  var until = m.data_until_utc && isFinite(Date.parse(m.data_until_utc)) ? Date.parse(m.data_until_utc) / 1000 : m.t0 + m.duration_s;
+  S.liveStale = idle >= LIVE_STALE_S;
+  setText('recdate', S.liveStale ? 'No new data for ' + num(idle) + ' s. Data to ' + utcClock(until) + ' UTC.'
+    : 'LIVE · data to ' + utcClock(until) + ' UTC' + (m.behind_s != null && isFinite(m.behind_s) ? ' · ' + num(m.behind_s) + ' s behind' : ''));
+  $('recdate').classList.toggle('stale', S.liveStale);
+  $('liveBtn').hidden = S.liveFollow;
+}
+function acAt(i, absT) {              // enough to find the same aircraft in the next file: its label and a position
+  var a = D.ac[i], j = lastLE(a.t, absT - R.meta.t0);
+  if (j < 0) j = 0;
+  return a.n ? { label: R.aircraft[i].label, t: R.meta.t0 + a.t[j], lat: R.aircraft[i].lat[j], lon: R.aircraft[i].lon[j] } : null;
+}
+function findAc(raw, id) {
+  if (!id) return -1;
+  for (var i = 0; i < raw.aircraft.length; i++) {
+    var a = raw.aircraft[i];
+    if (a.label !== id.label) continue;
+    var j = lastLE(a.t, id.t - raw.meta.t0);
+    if (j >= 0 && a.t[j] === id.t - raw.meta.t0 && a.lat[j] === id.lat && a.lon[j] === id.lon) return i;
+  }
+  return -1;
+}
+function adopt(fresh) {               // swap in a newer file, keeping the clock, the selection and the view
+  if (!whole(fresh) || stamp(fresh) === stamp(R)) return false;
+  var nd;
+  try { nd = prepare(fresh); } catch (err) { return false; }
+  var absT = R.meta.t0 + S.t, selW = S.sel != null ? R.warnings[S.sel] : null;
+  var selId = selW ? { t: R.meta.t0 + selW.start, a: R.aircraft[selW.a].label, b: R.aircraft[selW.b].label, p: selW.p[0] } : null;
+  var pinId = S.pin ? [acAt(S.pin.a, absT), acAt(S.pin.b, absT)] : null;
+  var v = S.view ? { lat: D.lat0 + S.view.cy / 60, lon: D.lon0 + S.view.cx / (60 * D.cos0), ppn: S.view.ppn } : null;
+  R = fresh; D = nd; window.REPLAY = fresh;
+  Object.keys(cache).forEach(function (k) { delete cache[k]; });
+  S.k = -1; tl.base = null;
+  S.t = S.liveFollow ? D.dur : clamp(absT - R.meta.t0, 0, D.dur);
+  S.sel = null; S.ep = null;
+  if (selId) for (var i = 0; i < R.warnings.length; i++) {
+    var w = R.warnings[i];
+    if (R.meta.t0 + w.start === selId.t && R.aircraft[w.a].label === selId.a && R.aircraft[w.b].label === selId.b && w.p[0] === selId.p) { S.sel = i; break; }
+  }
+  if (S.sel != null) S.ep = D.eps[D.epOf[S.sel]];
+  if (pinId) { var pa = findAc(R, pinId[0]), pb = findAc(R, pinId[1]); S.pin = pa >= 0 && pb >= 0 ? { a: pa, b: pb } : null; }
+  if (v) S.view = { cx: D.X(v.lon), cy: D.Y(v.lat), ppn: v.ppn };
+  var open = !$('evidence').hidden, top = $('evidence').scrollTop;
+  buildChrome();
+  if (open) $('evidence').scrollTop = top;
+  S.liveChanged = performance.now();
+  redraw();
+  return true;
+}
+function livePoll() {
+  if (liveBusy || !S.live) return;
+  liveBusy = true;
+  var tag = document.createElement('script');
+  window.REPLAY = undefined;
+  tag.src = DATA_SRC + (DATA_SRC.indexOf('?') < 0 ? '?' : '&') + 'v=' + Date.now();
+  function done() {
+    var fresh = window.REPLAY;
+    window.REPLAY = R; tag.remove(); liveBusy = false;
+    if (fresh && fresh !== R) adopt(fresh);
+    renderLive();
+  }
+  tag.onload = done; tag.onerror = done;
+  document.head.appendChild(tag);
+}
+window.addEventListener('error', function (e) {        // a half-written data file does not parse: skip it quietly
+  // (from file:// the browser hides which script it was, so while a read is under way an unnamed error is taken to be it)
+  if (S.live && e && ((e.filename && e.filename.split('?')[0] === new URL(DATA_SRC, location.href).href.split('?')[0]) || (liveBusy && !e.filename))) e.preventDefault();
+});
 
 // ------------------------------------------------------------------ start
 function start() {
@@ -1518,14 +1787,26 @@ function start() {
     fatal('The data file could not be used', 'Loaded <code>' + esc(DATA_SRC) + '</code> but: ' + esc(err.message));
     readyReject(err); return;
   }
+  R.warnings = R.warnings || []; R.close = R.close || [];
+  S.live = !!R.meta.live && !CAPTURE;
+  $('sumLink').href = 'summary.html' + (QS.get('data') ? '?data=' + encodeURIComponent(QS.get('data')) : '');
   map.el = $('map'); map.ctx = map.el.getContext('2d', { alpha: false });
   tl.el = $('timeline'); tl.ctx = tl.el.getContext('2d', { alpha: false });
   ch.el = $('charts'); ch.ctx = ch.el.getContext('2d', { alpha: false });
   buildChrome();
   layout();
   wireInput();
-  S.t = 0; S.speed = 60;
+  S.t = S.live ? D.dur : 0; S.speed = 60;
   redraw();
+  var pr = /^(\d+)-(\d+)$/.exec(QS.get('pair') || '');
+  var ask = { t: qsNum('t'), w: qsNum('w'), pair: pr ? [+pr[1], +pr[2]] : null };
+  if (ask.t != null || ask.w != null || ask.pair) openAt(ask);
+  if (S.live) {
+    S.liveChanged = performance.now();
+    setInterval(livePoll, LIVE_EVERY_MS);
+    setInterval(renderLive, 1000);
+    renderLive();
+  }
   var todo = pending; pending = [];
   todo.forEach(function (f) { f(); });
   readyResolve();
@@ -1556,12 +1837,32 @@ window.monitor = {
     el.textContent = on ? String(text) : '';
     el.hidden = !on;
   }),
-  /** Only how the transport looks ({playing, speed}); it never starts a clock. null puts it back. */
-  setDisplay: api(function (o) { S.shownPlaying = o && o.playing != null ? !!o.playing : null; S.shownSpeed = o && o.speed != null ? +o.speed : null; redraw(); }),
+  /** Only how the transport looks ({playing, speed}); it never starts a clock. null puts it back.
+      speed is how many seconds of the recording pass per second of video: one of the speed buttons lights up
+      only if it is exactly that; any other figure is written out beside them ("535× real time"). */
+  setDisplay: api(function (o) { S.shownPlaying = o && o.playing != null ? !!o.playing : null; S.shownSpeed = o && o.speed > 0 ? +o.speed : null; redraw(); }),
+  /** Go to {t, w, pair: [a, b]} as the address does with ?t=, ?w= and ?pair=A-B. */
+  open: api(function (o) { openAt(o || {}); }),
+  /** The address of the moment and selection on screen. */
+  link: function () { return D ? linkHere() : null; },
   /** Open or close the "How well does this work?" drawer. */
   evidence: api(function (on) { showEvidence(!!on); }),
   /** What is on screen: time, step time, selection, indices of the warnings and close approaches active now. */
-  state: function () { return D ? { t: S.t, step_t: S.k * D.step, duration_s: D.dur, selected: S.sel, active_warnings: act.w.slice(), close_now: act.c.slice(), playing: S.playing, speed: S.speed } : null; }
+  state: function () {
+    if (!D) return null;
+    var o = S.ep ? runOutcome(S.ep, S.k * D.step) : null;
+    return { t: S.t, step_t: S.k * D.step, duration_s: D.dur, selected: S.sel, pinned: S.pin ? [S.pin.a, S.pin.b] : null,
+             active_warnings: act.w.slice(), close_now: act.c.slice(),
+             /** pairs seen inside the limits in the 5 s up to this step, as [a, b] aircraft indices */
+             close_pairs: act.cp.map(function (x) { return x.slice(); }),
+             /** the scoreboard's "so far" column */
+             so_far: { close: act.run.close, warned: act.run.warned, lead: act.run.lead, pairs: act.run.pairs, came: act.run.came,
+                       already: act.run.already, not: act.run.not, unknown: act.run.unknown, open: act.run.open },
+             /** what the status box may say of the selected run now: came_close, already_close, did_not, unknown or open */
+             selected_outcome: o ? o.kind : null,
+             view: (function () { var v = currentView(); return { cx: v.cx, cy: v.cy, ppn: v.ppn }; })(),
+             playing: S.playing, speed: S.speed, live: S.live, live_follow: S.live ? S.liveFollow : null, live_stale: S.live ? S.liveStale : null };
+  }
 };
 
 var tag = document.createElement('script');

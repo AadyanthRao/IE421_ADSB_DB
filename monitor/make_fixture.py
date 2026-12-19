@@ -93,23 +93,18 @@ class Maker:
         return self.rng.choices(pool, weights=[k[5] for k in pool])[0]
 
     def label_for(self, kind):
+        """(label, private) as build_replay.label_of gives them: an airline flight number, or else the model
+        or type with `private` true, which means only "labelled with its type, not a call sign"."""
         rng = self.rng
-        size, code = kind[0], kind[1]
-        private = rng.random() < (0.30 if size in ("light", "helicopter", "other") else 0.03)
-        if private:
-            # private aircraft are shown by type only
-            return (code or "unknown type"), True
-        for _ in range(100):
-            if size in ("large", "medium") and code != "C56X":
+        size, code, model = kind[0], kind[1], kind[2]
+        if size in ("large", "medium") and code != "C56X" and rng.random() > 0.03:
+            for _ in range(100):
                 lab = rng.choice(AIRLINES) + str(rng.randint(10, 4999))
-            elif size == "unknown":
-                lab = "".join(rng.choice("0123456789ABCDEF") for _ in range(6))
-            else:
-                lab = "N" + str(rng.randint(100, 999)) + rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZ") + rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZ")
-            if lab not in self.used_labels:
-                self.used_labels.add(lab)
-                return lab, False
-        return lab, False
+                if lab not in self.used_labels:
+                    break
+            self.used_labels.add(lab)
+            return lab, False
+        return (model or code or "Type not known"), True
 
     def add_track(self, kind, t_start, t_end, lat, lon, trk, kt, alt, vs_fpm=0.0, turn=0.0,
                   t_ref=None, gaps=True):
@@ -225,6 +220,18 @@ class Maker:
                 best = (t, d, dz)
         return enter, exit_, best[1], best[2]
 
+    def stretches(self, a, b, t_from, t_to):
+        """[[first, last], ...] of the samples from t_from to t_to at which the pair is inside, joined while
+        one follows the other a step later (the fixture has a position only every STEP seconds)."""
+        out = []
+        for t, d, dz in self.series(a, b, t_from, t_to):
+            if d < DANGER_NM and dz < DANGER_FT:
+                if out and t - out[-1][1] == STEP:
+                    out[-1][1] = t
+                else:
+                    out.append([t, t])
+        return out
+
     def add_warning(self, a, b, start, end, tc, peak, outcome, enter, why=None):
         rng = self.rng
         rows = self.series(a, b, start, end)
@@ -254,8 +261,10 @@ class Maker:
         self.warnings.append({"a": a, "b": b, "start": t[0], "end": t[-1] if still_on else t[-1] + STEP,
                               "ended": not still_on, "t": t, "p": p, "chance": chance,
                               "ttc": ttc, "dist": dist, "dz": dz, "miss_nm": miss_nm, "miss_ft": miss_ft,
-                              "outcome": outcome, "unknown_why": why,
-                              "enter": enter, "lead_s": (enter - t[0]) if enter is not None else None})
+                              "outcome": outcome, "unknown_why": why if outcome == "unknown" else None,
+                              "already_why": "seen" if outcome == "already_close" else None,
+                              "enter": enter, "lead_s": (enter - t[0]) if outcome == "came_close" else None,
+                              "inside": []})
         return True
 
     def scripted(self):
@@ -282,7 +291,9 @@ class Maker:
             if not self.add_warning(a, b, start, end, tc, rng.uniform(0.35, 0.95), "came_close", enter):
                 continue
             w = self.warnings[-1]
-            self.close.append({"a": a, "b": b, "enter": enter, "exit": exit_, "min_dist_nm": round(dmin, 3),
+            w["inside"] = self.stretches(a, b, enter, min(exit_, w["t"][-1] + HORIZON))
+            self.close.append({"a": a, "b": b, "enter": enter, "exit": exit_, "inside": self.stretches(a, b, enter, exit_),
+                               "min_dist_nm": round(dmin, 3),
                                "dz_at_min_ft": int(dzmin), "warned_before": w["start"] < enter,
                                "lead_s": (enter - w["start"]) if w["start"] < enter else None})
             made += 1
@@ -334,9 +345,16 @@ class Maker:
             span = self.danger_span(a, b, tc - 300, tc + 200)
             if span is None:
                 continue
-            self.close.append({"a": a, "b": b, "enter": span[0], "exit": span[1], "min_dist_nm": round(span[2], 3),
+            self.close.append({"a": a, "b": b, "enter": span[0], "exit": span[1], "inside": self.stretches(a, b, span[0], span[1]),
+                               "min_dist_nm": round(span[2], 3),
                                "dz_at_min_ft": int(span[3]), "warned_before": False, "lead_s": None})
             made += 1
+            # every second one gets a warning that begins only once the pair is inside: "already_close".
+            # It does not make the close approach "warned beforehand".
+            if made % 2 == 1 and self.stretches(a, b, span[0], span[1])[0][1] >= span[0] + STEP:
+                start = span[0] + STEP
+                if self.add_warning(a, b, start, min(self.duration, start + 20), tc, rng.uniform(0.5, 0.95), "already_close", start):
+                    self.warnings[-1]["inside"] = self.stretches(a, b, start, span[1])
 
     # ---- output -------------------------------------------------------------
     def build(self):
@@ -355,7 +373,7 @@ class Maker:
         self.close.sort(key=lambda c: (c["enter"], c["a"], c["b"]))
 
         pair_outcome = {}
-        rank = {"came_close": 3, "unknown": 2, "did_not": 1}
+        rank = {"came_close": 4, "already_close": 3, "unknown": 2, "did_not": 1}
         for w in self.warnings:
             key = (min(w["a"], w["b"]), max(w["a"], w["b"]))
             if rank[w["outcome"]] > rank.get(pair_outcome.get(key), 0):
@@ -374,9 +392,10 @@ class Maker:
             "warned_before": sum(1 for c in self.close if c["warned_before"]),
             "median_lead_s": median,
             "warnings": len(self.warnings), "warning_pairs": len(pair_outcome),
-            "pairs_came_close": outcomes.count("came_close"),
-            "pairs_did_not": outcomes.count("did_not"),
-            "pairs_unknown": outcomes.count("unknown"),
+            **{f"pairs_{k}": outcomes.count(k) for k in rank},
+            **{f"warnings_{k}": sum(w["outcome"] == k for w in self.warnings) for k in rank},
+            **{f"unknown_{k}": sum(w["unknown_why"] == k for w in self.warnings) for k in ("recording_ends", "not_seen")},
+            **{f"already_{k}": sum(w["already_why"] == k for w in self.warnings) for k in ("seen", "estimated")},
         }
 
         def iso(epoch):
@@ -425,8 +444,8 @@ def main():
         f.write(";\n")
     s = data["summary"]
     print(f"{args.out}: {os.path.getsize(args.out) / 1e6:.2f} MB, {s['aircraft']} aircraft, {s['positions']} positions, "
-          f"{s['warnings']} warnings ({s['pairs_came_close']} came close, {s['pairs_did_not']} did not, "
-          f"{s['pairs_unknown']} unknown), {s['close_approaches']} close approaches")
+          f"{s['warnings']} warnings; pairs: {s['pairs_came_close']} came close, {s['pairs_already_close']} already close, "
+          f"{s['pairs_did_not']} did not, {s['pairs_unknown']} unknown; {s['close_approaches']} close approaches")
 
 
 if __name__ == "__main__":

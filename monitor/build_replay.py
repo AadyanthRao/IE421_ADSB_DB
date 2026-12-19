@@ -6,8 +6,8 @@
                                     [--threshold 0.10] [--vertical-ft 850] [--title "..."]
 
 Writes OUT_DIR/replay.json and OUT_DIR/replay.js (the same object as `window.REPLAY = {...};`,
-so the page also works when opened as a file), and copies monitor.html beside them: open
-OUT_DIR/monitor.html. Nothing in them is typed in:
+so the page also works when opened as a file), and copies monitor.html (and summary.html, if it
+is there) beside them: open OUT_DIR/monitor.html. Nothing in them is typed in:
 
   warnings   live/live_warnings.run feeds live_warnings.reports to risk/live_engine.Engine and
              Warnings, exactly as live/live_warnings.py does; this file only listens. So the
@@ -18,23 +18,51 @@ OUT_DIR/monitor.html. Nothing in them is typed in:
              that was outside the danger volume (1 NM and --vertical-ft) at a 5 s moment, not left
              out as low at an airport (risk/ground.py), and seen inside within 300 s. Entry times
              of a pair no more than MERGE_S apart are one event (forecast_check.entry_ids).
-  outcome    of a warning: seen inside the volume between its start and 300 s after its last
-             moment at or above the threshold ("came_close"); certainly not ("did_not"); or not
-             knowable, because the recording ends first or the pair was not seen at a moment when
-             it could have been inside ("unknown", forecast_check.may_be_inside).
+  outcome    of a warning, in this order:
+             "already_close"  the pair was already inside the volume when the warning began, so the
+                              warning is not a forecast: it was seen inside at the warning's first
+                              second (already_why "seen"); or it was not seen at that second, the
+                              engine's own carried-forward positions put it inside (at or within both
+                              limits, as the harness's "inside now"), and it was inside when next seen
+                              (already_why "estimated").
+             "came_close"     it was seen inside after the warning began and no later than 300 s after
+                              the warning's last moment at or above the threshold. `enter` is the first
+                              such second and lead_s = enter - start, always above 0. A warning that
+                              stays on for a long time can so have a lead above 300 s.
+             "did_not"        it was certainly not inside in that time.
+             "unknown"        not knowable: the recording ends first ("recording_ends"), or the pair
+                              was not seen at a moment when it could have been inside ("not_seen",
+                              forecast_check.may_be_inside).
+             Of a pair: came_close if any of its warnings came close, else already_close if any was,
+             else unknown if any is, else did_not.
+  warned     a close approach was `warned_before` if a warning for the pair that is not
+             "already_close" (it began while the pair was outside) started before the entry and
+             was on within 300 s before it. `lead_s` is the entry minus the start of the earliest
+             such warning.
   chance     the raw score read off the chart in results/calibration_autopilot.json; null above
              the highest score the chart was fitted on.
 
-Privacy: no address and no registration is written. An aircraft with an airline-style call sign
-(three letters, then a flight number) is labelled with it; any other is `private` and labelled
-with its type. The receiver's position is not written. Times are whole seconds after meta.t0.
+Privacy: no address and no registration is written. An aircraft is labelled with its call sign
+only if the call sign has the airline shape (three letters, then a digit and up to four more
+letters or digits), is not shaped like a US registration, is not a registration in types.csv,
+is not the aircraft's own address, and its three letters begin the airline-shaped call signs
+of at least two different aircraft in the recording's aircraft table (an operator has several
+flights; a foreign registration that merely looks like a flight number rarely shares its first
+three letters with another aircraft). Any other aircraft has `private` true, which means only
+"labelled with its type, not a call sign", and is labelled with its model or type code, or
+"Type not known". The receiver's position is not written. Times are whole seconds after meta.t0.
 
 Additions to the agreed layout, all from the same run: warnings[].miss_nm / miss_ft (the
 separation the engine expects at the closest point; `dist` / `dz` are the separation now, from
 the engine's own carried-forward positions), warnings[].ended (false: still on when the
 recording ended), warnings[].unknown_why ("recording_ends" or "not_seen"), airports[].kind, meta.merge_s,
-close[].inside (the stretches of seconds in which the pair was seen inside the volume; an
-event can leave and come back within merge_s), meta.max_gap_s, summary.track_samples, summary.warnings_* (by outcome) and summary.unknown_* (by reason).
+close[].inside (the stretches of consecutive seconds in which the pair was seen inside the
+volume; an event can leave and come back within merge_s), warnings[].inside (the same, from the
+warning's start to 300 s after its last moment at or above the threshold: it is how the page
+knows a warned pair is inside now even when it has no close-approach event),
+warnings[].already_why ("seen" or "estimated", for "already_close"), meta.max_gap_s,
+summary.track_samples, summary.warnings_* and summary.pairs_* (by outcome, with already_close),
+summary.unknown_* and summary.already_* (by reason).
 """
 
 from __future__ import annotations
@@ -73,6 +101,8 @@ MAJOR_RUNWAY_FT = 6500
 AIRLINE = re.compile(r"^[A-Z]{3}[0-9][0-9A-Z]{0,4}$")
 N_NUMBER = re.compile(r"^N[1-9]([0-9]{0,4}|[0-9]{0,3}[A-Z]|[0-9]{0,2}[A-Z]{2})$")
 RESULTS = os.path.join(ROOT, "results")
+NO_NAME = "Type not known"      # the label of an aircraft with no call sign we show and no known type
+OUTCOMES = ("came_close", "already_close", "unknown", "did_not")    # of a pair: the first that any of its warnings has
 
 
 def options(vertical_ft: float):
@@ -227,13 +257,29 @@ def inside(rng, dz, o):
     return (rng < o.radius_nm) & (np.abs(dz) < o.vertical_ft)
 
 
-def outcome(start, last, sec, rng, dz, closing_kt, data_end, o):
-    """What followed a warning on from `start` to `last` (s). Returns (outcome, entry second or None, and for
-    "unknown" why: "recording_ends", or "not_seen" at a moment when the pair could have been inside)."""
+def stretches(seconds):
+    """[[first, last], ...]: the runs of consecutive seconds in a sorted list of seconds."""
+    s = np.asarray(seconds, dtype=np.int64)
+    if not len(s):
+        return []
+    return [[int(x[0]), int(x[-1])] for x in np.split(s, np.flatnonzero(np.diff(s) > 1) + 1)]
+
+
+def outcome(start, last, sec, rng, dz, closing_kt, data_end, o, engine_inside=False):
+    """What followed a warning on from `start` to `last` (s). Returns (outcome, first second seen inside or None,
+    why). `engine_inside`: the engine's own carried-forward positions put the pair inside at `start`.
+    why, for "already_close": "seen" inside at `start`, or "estimated" (not seen at `start`, inside by the
+    engine's positions, and inside when next seen). For "unknown": "recording_ends", or "not_seen" at a moment
+    when the pair could have been inside."""
     until = last + int(o.horizon)
     hit = sec[inside(rng, dz, o) & (sec >= start) & (sec <= until)]
     if len(hit):
-        return "came_close", int(hit[0]), None
+        enter = int(hit[0])
+        if enter == start:
+            return "already_close", enter, "seen"
+        if engine_inside and not ((sec >= start) & (sec < enter)).any():
+            return "already_close", enter, "estimated"
+        return "came_close", enter, None
     if until > data_end:
         return "unknown", None, "recording_ends"
     if fc.may_be_inside(sec, rng, dz, start, until - start + 1, closing_kt, o).any():
@@ -261,10 +307,8 @@ def close_events(d, seen: Seen, o, merge_s=MERGE_S):
         leave = int(ins[i])
         m = (sec >= r.enter) & (sec <= leave)
         at = int(np.argmin(rng[m]))
-        part = ins[(ins >= r.enter) & (ins <= leave)]
-        cut = np.flatnonzero(np.diff(part) > 10) + 1 if len(part) else np.zeros(0, int)
-        stretches = [[int(x[0]), int(x[-1])] for x in np.split(part, cut) if len(x)]  # when it was seen inside
-        out.append({"a": r.icao1, "b": r.icao2, "enter": int(r.enter), "exit": leave, "inside": stretches,
+        out.append({"a": r.icao1, "b": r.icao2, "enter": int(r.enter), "exit": leave,
+                    "inside": stretches(ins[(ins >= r.enter) & (ins <= leave)]),     # when it was seen inside
                     "min_dist_nm": float(rng[m][at]), "dz_at_min_ft": float(abs(dz[m][at]))})
     return out
 
@@ -289,18 +333,48 @@ def plain_name(model, type_code):
         return " ".join(w.capitalize() if w.isalpha() and w.isupper() and len(w) > 2 else w for w in model.split())
     if isinstance(type_code, str) and type_code.strip():
         return type_code.strip()
-    return "Private aircraft"
+    return NO_NAME
 
 
-def label_of(callsign, model=None, type_code=None, registration=None, icao_hex=None):
-    """(label, private). Only an airline-style call sign is shown; never a registration or an address."""
+def squeeze(text) -> str:
+    """'c-foeg ' -> 'CFOEG': letters and digits only, upper case; '' for anything that is not text."""
+    return re.sub(r"[^A-Z0-9]", "", text.upper()) if isinstance(text, str) else ""
+
+
+def flight_number(callsign) -> str:
+    """The call sign if it has the airline shape and not that of a US registration, else ''."""
     c = callsign.strip().upper() if isinstance(callsign, str) else ""
-    own = {str(x).strip().upper() for x in (registration, icao_hex) if isinstance(x, str)}
-    if AIRLINE.match(c) and not N_NUMBER.match(c) and c not in own:
+    return c if AIRLINE.match(c) and not N_NUMBER.match(c) else ""
+
+
+def registrations_of(names) -> set:
+    """Every registration in the names table, without its dashes."""
+    return {squeeze(r) for _, r, *_rest in names.values()} - {""}
+
+
+def operators_of(names) -> set:
+    """The three-letter beginnings shared by the airline-shaped call signs of at least two different aircraft.
+    names: {hex: (call sign, registration, ...)}. A call sign that is a known registration does not count."""
+    known, count = registrations_of(names), {}
+    for ic, (callsign, *_rest) in names.items():
+        c = flight_number(callsign)
+        if c and c not in known and c != ic.upper():
+            count[c[:3]] = count.get(c[:3], 0) + 1
+    return {k for k, n in count.items() if n >= 2}
+
+
+def label_of(callsign, model=None, type_code=None, registration=None, icao_hex=None, operators=frozenset(),
+             registrations=frozenset()):
+    """(label, private). The call sign is the label only if it is a flight number (flight_number), begins with
+    one of `operators` (operators_of), and is neither one of `registrations`, nor this aircraft's own
+    registration or address. Otherwise the label is the model or type, and `private` is True."""
+    c = flight_number(callsign)
+    own = {squeeze(x) for x in (registration, icao_hex)} - {""}
+    if c and c[:3] in operators and c not in own and c not in registrations:
         return c, False
     name = plain_name(model, type_code)
-    if N_NUMBER.match(name.upper()) or name.upper() in own:
-        name = "Private aircraft"
+    if N_NUMBER.match(name.upper()) or squeeze(name) in own or squeeze(name) in registrations:
+        name = NO_NAME
     return name, True
 
 
@@ -370,24 +444,30 @@ def assemble(warned, counts, P, V, d, o, t_first, t_last, names, chart, threshol
     ws = []
     for w in warned:
         a, b = (f"{x:06X}" for x in w["pair"])
-        what, enter, why = outcome(w["start"], w["last"], *seen.pair(a, b), data_end, o)
-        ws.append({**w, "a": a, "b": b, "outcome": what, "enter": enter, "why": why})
+        sec, rng, dz, closing = seen.pair(a, b)
+        # the engine's own separation at the warning's first moment, by the harness's "inside now" rule
+        engine_inside = bool(w["dist"][0] <= o.radius_nm and w["dz"][0] <= o.vertical_ft)
+        what, enter, why = outcome(w["start"], w["last"], sec, rng, dz, closing, data_end, o, engine_inside)
+        within = sec[inside(rng, dz, o) & (sec >= w["start"]) & (sec <= w["last"] + horizon)]
+        ws.append({**w, "a": a, "b": b, "outcome": what, "enter": enter, "why": why, "inside": stretches(within)})
         by_pair.setdefault((a, b), []).append(ws[-1])
-    for c in close:     # warned before: a warning that started before the entry and was on within 300 s of it
+    for c in close:     # warned before: a warning that began while the pair was outside, started before the
+        #                 entry and was on within 300 s before it
         starts = [w["start"] for w in by_pair.get((c["a"], c["b"]), ())
-                  if w["start"] < c["enter"] <= w["last"] + horizon]
+                  if w["outcome"] != "already_close" and w["start"] < c["enter"] <= w["last"] + horizon]
         c["warned_before"], c["lead_s"] = bool(starts), c["enter"] - min(starts) if starts else None
 
     # aircraft: all with enough samples, and every one in a warning or a close approach
     needed = {x for r in (*ws, *close) for x in (r["a"], r["b"])}
     aircraft, index, lats, lons = [], {}, [], []
+    operators, registrations = operators_of(names), registrations_of(names)
     for ic in sorted(set(P) | needed):
         t, p = P.get(ic, (np.zeros(0, np.int64), np.zeros((0, 3))))
         g, lat, lon, alt, trk = (track_samples(t, p, V.get(ic), t0, t_last) if len(t) else (np.zeros(0, np.int64),) + (np.zeros(0),) * 4)
         if len(g) < MIN_SAMPLES and ic not in needed:
             continue
         callsign, registration, type_code, model, size = names.get(ic, (None,) * 5)
-        label, private = label_of(callsign, model, type_code, registration, ic)
+        label, private = label_of(callsign, model, type_code, registration, ic, operators, registrations)
         index[ic] = len(aircraft)
         aircraft.append({"label": label, "type": type_code if isinstance(type_code, str) else None,
                          "model": plain_name(model, None) if isinstance(model, str) and model.strip() else None,
@@ -409,9 +489,12 @@ def assemble(warned, counts, P, V, d, o, t_first, t_last, names, chart, threshol
                  "t": (w["t"] - t0).tolist(), "p": np.round(w["p"], 4).tolist(), "chance": chance(chart, w["p"]),
                  "ttc": np.round(w["ttc"]).astype(int).tolist(), "dist": np.round(w["dist"], 2).tolist(),
                  "dz": np.round(w["dz"]).astype(int).tolist(), "miss_nm": np.round(w["miss_nm"], 2).tolist(),
-                 "miss_ft": np.round(w["miss_ft"]).astype(int).tolist(), "outcome": w["outcome"], "unknown_why": w["why"],
+                 "miss_ft": np.round(w["miss_ft"]).astype(int).tolist(), "outcome": w["outcome"],
+                 "unknown_why": w["why"] if w["outcome"] == "unknown" else None,
+                 "already_why": w["why"] if w["outcome"] == "already_close" else None,
                  "enter": None if w["enter"] is None else w["enter"] - t0,
-                 "lead_s": None if w["enter"] is None else max(w["enter"] - w["start"], 0)}
+                 "lead_s": w["enter"] - w["start"] if w["outcome"] == "came_close" else None,
+                 "inside": [[u - t0, v - t0] for u, v in w["inside"]]}
                 for w in sorted(ws, key=lambda w: (w["start"], w["a"], w["b"]))]
     closes = [{"a": index[c["a"]], "b": index[c["b"]], "enter": c["enter"] - t0, "exit": c["exit"] - t0,
                "inside": [[u - t0, v - t0] for u, v in c["inside"]],
@@ -419,9 +502,9 @@ def assemble(warned, counts, P, V, d, o, t_first, t_last, names, chart, threshol
                "warned_before": c["warned_before"], "lead_s": c["lead_s"]}
               for c in sorted(close, key=lambda c: (c["enter"], c["a"], c["b"]))]
 
-    # a pair came close if any of its warnings did; else it is unknown if any is
+    # a pair came close if any of its warnings did; else it was already close if any was; else unknown if any is
     pairs = {k: {w["outcome"] for w in v} for k, v in by_pair.items()}
-    kinds = ["came_close" if "came_close" in s else "unknown" if "unknown" in s else "did_not" for s in pairs.values()]
+    kinds = [next(k for k in OUTCOMES if k in s) for s in pairs.values()]
     leads = [c["lead_s"] for c in closes if c["warned_before"]]
     ms = counts["ms"]
     summary = {"aircraft": len(aircraft), "positions": counts["positions"], "evaluations": counts["evaluations"],
@@ -429,11 +512,12 @@ def assemble(warned, counts, P, V, d, o, t_first, t_last, names, chart, threshol
                "eval_ms_max": round(float(np.max(ms)), 3) if ms else None,
                "close_approaches": len(closes), "warned_before": sum(c["warned_before"] for c in closes),
                "median_lead_s": float(np.median(leads)) if leads else None,
-               "warnings": len(warnings), "warning_pairs": len(pairs), "pairs_came_close": kinds.count("came_close"),
-               "pairs_did_not": kinds.count("did_not"), "pairs_unknown": kinds.count("unknown"),
+               "warnings": len(warnings), "warning_pairs": len(pairs),
+               **{f"pairs_{k}": kinds.count(k) for k in OUTCOMES},
                "track_samples": int(len(lat_all)),
-               **{f"warnings_{k}": sum(w["outcome"] == k for w in warnings) for k in ("came_close", "did_not", "unknown")},
-               **{f"unknown_{k}": sum(w["unknown_why"] == k for w in warnings) for k in ("recording_ends", "not_seen")}}
+               **{f"warnings_{k}": sum(w["outcome"] == k for w in warnings) for k in OUTCOMES},
+               **{f"unknown_{k}": sum(w["unknown_why"] == k for w in warnings) for k in ("recording_ends", "not_seen")},
+               **{f"already_{k}": sum(w["already_why"] == k for w in warnings) for k in ("seen", "estimated")}}
     meta = {"title": title or f"Close-Approach Monitor, {clock(t_first)[:16].replace('T', ' ')} to {clock(t_last)[11:16]} UTC",
             "recording_utc": [clock(t_first), clock(t_last)], "t0": int(t0), "duration_s": int(t_last - t0),
             "step_s": STEP_S, "threshold": threshold, "danger": {"nm": o.radius_nm, "ft": o.vertical_ft},
@@ -442,23 +526,36 @@ def assemble(warned, counts, P, V, d, o, t_first, t_last, names, chart, threshol
             "merge_s": MERGE_S, "max_gap_s": MAX_GAP_S}
     replay = {"meta": meta, "airports": airports_of(view), "aircraft": aircraft, "warnings": warnings, "close": closes,
               "summary": summary, "evidence": {"fair_test": evidence or []}}
-    check_private(replay, names)
+    check_private(replay, names, sorted(index, key=index.get))
     return replay
 
 
-def check_private(replay, names):
-    """Stop rather than write an address or a registration."""
-    registrations = {r.strip().upper() for _, r, *_rest in names.values() if isinstance(r, str) and r.strip()}
+def check_private(replay, names, hexes=None):
+    """Stop rather than write an address or a registration. hexes: the address of each aircraft row, in order
+    (never written); without it the rows cannot be compared with their own address and registration.
+
+    A label that is a call sign must pass label_of's rule again. No label, type or model may hold a word
+    shaped like a US registration or equal to a registration in `names`, or be one as a whole. An address is
+    looked for only where it could leak: a call-sign label or a type equal to any address, and any word of a
+    row's label, type or model equal to that aircraft's own address. (A model name is not compared with other
+    aircraft's addresses: '767300' is a model and also somebody's address.)"""
+    registrations, operators = registrations_of(names), operators_of(names)
     addresses = {ic.upper() for ic in names}
-    for a in replay["aircraft"]:
+    for n, a in enumerate(replay["aircraft"]):
         if set(a) & {"icao", "hex", "icao_hex", "registration", "callsign"}:
             raise ValueError("an aircraft row has a field that names it")
-        if not a["private"]:    # a flight number; label_of has compared it with this aircraft's own address
-            if not AIRLINE.match(a["label"]) or N_NUMBER.match(a["label"]) or a["label"] in registrations:
-                raise ValueError(f"label {a['label']!r} is not an airline call sign")
+        ic = hexes[n].upper() if hexes else None
+        own = ({ic, squeeze(names.get(ic, (None, None))[1])} - {""}) if ic else set()
+        if not a["private"]:
+            c = a["label"]
+            if flight_number(c) != c or c[:3] not in operators or c in registrations or c in addresses or c in own:
+                raise ValueError(f"label {c!r} is not a call sign that may be shown")
+        if squeeze(a["type"]) in addresses:
+            raise ValueError(f"type {a['type']!r} is an address")
         for k in ("type", "model") if not a["private"] else ("label", "type", "model"):
-            for word in re.split(r"[^A-Z0-9]+", str(a[k] or "").upper()):
-                if N_NUMBER.match(word) or word in registrations or word in addresses:
+            words = [*re.split(r"[^A-Z0-9]+", str(a[k] or "").upper()), squeeze(a[k])]
+            for word in words:
+                if N_NUMBER.match(word) or word in registrations or word in own:
                     raise ValueError(f"{k} {a[k]!r} would give away a registration or an address")
 
 
@@ -523,10 +620,11 @@ def main() -> int:
     size = write(replay, a.out)
     print(json.dumps(replay["summary"], indent=1))
     print(f"{a.out}/replay.json: {size / 1e6:.1f} MB", file=sys.stderr)
-    page = os.path.join(os.path.dirname(os.path.abspath(__file__)), "monitor.html")
-    if os.path.exists(page):        # the page beside its data: open OUT_DIR/monitor.html
-        shutil.copyfile(page, os.path.join(a.out, "monitor.html"))
-        print(f"open {os.path.join(a.out, 'monitor.html')}", file=sys.stderr)
+    here = os.path.dirname(os.path.abspath(__file__))
+    for page in ("summary.html", "monitor.html"):       # the pages beside their data: open OUT_DIR/monitor.html
+        if os.path.exists(os.path.join(here, page)):
+            shutil.copyfile(os.path.join(here, page), os.path.join(a.out, page))
+            print(f"open {os.path.join(a.out, page)}", file=sys.stderr)
     return 0
 
 
