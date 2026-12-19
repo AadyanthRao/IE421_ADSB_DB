@@ -9,6 +9,8 @@ This is the index of the project's documentation. Start with the
 |---|---|
 | [architecture.md](architecture.md) | The system on one page: data-flow and schema diagrams, and why each design choice was made (Parquet vs PostgreSQL, normalization, `msg_id`, time handling, CPR resolution, Address/Parity filtering, decoder reuse, chunked risk processing). |
 | [data-dictionary.md](data-dictionary.md) | Every table and column (Parquet and PostgreSQL): type, units, nullability, which message fills it; the views, the enum, indexes. |
+| [REPORT.md](REPORT.md) | The final report: question, data, method, results, limits and what is left. |
+| [fair-test-result.md](fair-test-result.md) | The fair test on unseen December recordings: the frozen plan, the result, and how far to trust it. |
 | [user-guide.md](user-guide.md) | Setup on WSL, running each part (convert, load, rank, encounter viewer, camera check, live ingest), and known limits. |
 
 ## Components
