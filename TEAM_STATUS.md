@@ -19,7 +19,7 @@ sections below when things change; keep this file short and current.
    - Allowed before the freeze: converting, joining pieces, and row counts, time ranges, aircraft counts per receiver, seam checks and the clock offset between receivers.
    - Convert with `tools/recordings.py convert` (it uses `run_pipeline.sh --no-rank`).
 2. **Tune only on Nov 19–20.** Nov 21–24 has already been scored for six model versions; it is not fresh for the existing models.
-3. **No data in git.** No recordings, Parquet, `.beast`, positions, and never the lab's exact location. Small summary CSVs with no coordinates (like `recordings.csv`) are fine.
+3. **No original recordings or full data in git.** No raw recordings, Parquet, `.beast`, geographic positions, or the lab's exact location. Team-approved short annotated video excerpts and their associated pixel-detection CSVs are allowed, along with small coordinate-free summary CSVs. Full video and full detection data are shared privately.
 4. **Don't change `risk/`, `verify/` or `demo/` without the team agreeing.** `verify/fresh_test.py` fingerprints that code: changing it after the plan is written makes the test refuse to run.
 5. **Work on your own branch and open a PR.** Don't push to someone else's branch.
 6. **No public Claude/ChatGPT session links** in commits, PRs or docs.
@@ -125,5 +125,6 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 - GitHub: `RFire5` (repo write access confirmed).
 - Daytime detector and exploratory faint-track review on `camera/daytime-detection`;
   short Dec 9 clips checked, UTC anchor and independent camera calibration pending.
-  Detection CSVs and annotated previews prepared for private sharing.
+  Team-approved short annotated clips and associated CSVs are in PR #42;
+  full-recording review results are shared privately. Merge after the fair test.
 - Slides by tonight, or say now so someone else can do them.

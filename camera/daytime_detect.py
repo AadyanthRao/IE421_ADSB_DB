@@ -30,18 +30,22 @@ def frames(video, start, end):
                 yield round(elapsed * 1_000_000_000), frame
 
 
-def candidates(gray, background, sky_height):
+def candidates(gray, background, sky_height, max_candidates=None):
     """Find compact changes against a temporal median, including dark silhouettes."""
     sky = gray[:sky_height]
     delta = cv2.absdiff(sky, background)
     mask = np.uint8(delta >= 15) * 255
-    count, _, stats, centers = cv2.connectedComponentsWithStats(mask, 8)
+    _, _, stats, centers = cv2.connectedComponentsWithStats(mask, 8)
+    accepted = np.flatnonzero((stats[:, 4] >= 3) & (stats[:, 4] <= 400)
+                              & (stats[:, 2] <= 80) & (stats[:, 3] <= 40))
+    accepted = accepted[accepted != 0]
+    if max_candidates is not None and len(accepted) > max_candidates:
+        return None
     points = []
-    for i in range(1, count):
-        x, y, w, h, area = stats[i]
-        if 3 <= area <= 400 and w <= 80 and h <= 40:
-            u, v = centers[i]
-            points.append((u, v, int(delta[y:y+h, x:x+w].max())))
+    for i in accepted:
+        x, y, w, h, _ = stats[i]
+        u, v = centers[i]
+        points.append((u, v, int(delta[y:y+h, x:x+w].max())))
     return points
 
 

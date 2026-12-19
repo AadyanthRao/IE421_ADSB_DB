@@ -13,6 +13,9 @@ def test_native_centroid():
     frame = background.copy()
     frame[20:23, 60:65] = 100
     assert candidates(frame, background, 50) == [(62, 21, 50)]
+    frame[30:33, 20:25] = 100
+    assert candidates(frame, background, 50, max_candidates=1) is None
+    assert len(candidates(frame, background, 50, max_candidates=2)) == 2
 
 
 def test_timing_and_observed_flags():

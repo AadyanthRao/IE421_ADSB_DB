@@ -11,6 +11,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 - `camera/daytime_detect.py`: short daylight sky clip detection with native
   pixel coordinates, shared track linking and explicit first-frame UTC input;
   `camera/daytime_review.py` provides a separate exploratory faint-track pass.
+- `camera/daytime_batch.py` adds resumable full-recording detection with track
+  IDs stitched across windows; `camera/daytime_track_review.py` exports
+  source-frame contact sheets for visual validation.
 - Calibration refitted on all of Nov 19 and Nov 20 (362 entries, 307 pairs;
   still about 2.3x). The Nov 19 chart applied to all of Nov 20 matches Sahil's
   independent check bin for bin.
