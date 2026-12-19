@@ -27,6 +27,21 @@ This is the index of the project's documentation. Start with the
 | [`live/TRANSFER_OPTIONS.md`](../live/TRANSFER_OPTIONS.md) | Pi-to-computer transfer options compared, with measured data rates. |
 | [`results/README.md`](../results/README.md) | The saved results from the real capture and the columns of `risk_pairs.csv`. |
 
+## Studies
+
+Short notes on questions that came up, each with its numbers and its limits.
+
+| Page | Question |
+|---|---|
+| [studies/altitudes.md](studies/altitudes.md) | Pressure altitude against GNSS height: which one the warnings compare, and whether the choice changes which pairs are close. |
+| [studies/parallel-landings.md](studies/parallel-landings.md) | Can normal side-by-side landings at O'Hare be left out of the warnings? (No.) |
+| [studies/second-antenna.md](studies/second-antenna.md) | What the second antenna of the Dec 8 recording adds: messages, positions, gaps. Counts only. |
+| [studies/alarms-by-size.md](studies/alarms-by-size.md) | Which aircraft the warnings are about: large aircraft against the rest, Nov 19 to 24. |
+| [studies/live-full-day.md](studies/live-full-day.md) | The live engine over all of Nov 19: speed, lead time before close approaches, and how much the warnings flicker. |
+| [studies/warning-line.md](studies/warning-line.md) | Where the warning line should sit: what raising it from 0.10 costs and buys, on the tuning days. |
+| [studies/live-delay.md](studies/live-delay.md) | How late the live warnings are in the chain as built, for periods of 2 to 30 s, and what short periods cost. |
+| [studies/camera-movement.md](studies/camera-movement.md) | Whether the camera moved during the Dec 14 clip, and what a re-alignment every 30 s should use. |
+
 ## Contributing
 
 | Page | What it covers |

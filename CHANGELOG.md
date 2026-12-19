@@ -36,6 +36,20 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   message with at most one rx1 message of the same content within tens of
   microseconds, renumbers `msg_id` and recounts `aircraft`. `--check-only`
   writes nothing.
+- Study notes in `docs/studies/`: pressure altitude against GNSS height
+  (`altitudes.md`), parallel landings at O'Hare (`parallel-landings.md`), what
+  the second antenna of Dec 8 adds (`second-antenna.md`, counts only), and
+  warnings by aircraft size over Nov 19 to 24 (`alarms-by-size.md`: 94% of
+  warnings involve no large aircraft; for two large aircraft 87% are false),
+  and the live engine over a whole day (`live-full-day.md`: 10.5 ms per
+  evaluation, 89% of close approaches warned, a median of 106 s before).
+- `docs/studies/warning-line.md`: sweep of the warning line on Nov 19-20. A line
+  near 0.20 drops 59% of the pairs warned that never came inside and keeps 95%
+  of the warned close approaches, for about 30 s less lead. Tuning days only.
+- `docs/studies/live-delay.md`: the live chain is late by about one period plus
+  half a second (2.3 s at 2 s periods, 10.2 s at 10 s), and short periods lose
+  positions (38% located at 2 s). `docs/studies/camera-movement.md`: the Dec 14
+  camera moved under 2 pixels; re-alignment must use fixed lights.
 - Step 0 of the fair-test plan on Nov 19: `tools/pair_classes.py` (encounter
   labels and the descriptive strata), `tools/step0_score.py` (chunked scoring),
   `tools/step0_breakdown.py` (false-alarm clusters, gate (i), swept-volume
