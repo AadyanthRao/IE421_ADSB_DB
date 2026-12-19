@@ -6,8 +6,9 @@ meant for the descriptive strata of the fair test (at least one airline aircraft
 adjacent finals, near the boundary, GA-GA). Labels describe; they never change a
 risk and never hide a pair.
 
-Every rule is fixed here, before anything is counted (TEAM_STATUS.md, debate verdict
-in the project notes):
+Every rule is written here. They were set before counting (TEAM_STATUS.md, debate
+verdict in the project notes), except "final", whose direction test was added after
+review (docs/step0.md):
 
   final          both aircraft on a published final approach: within FINAL_NM of a
                  final segment of results/routes.csv, within FINAL_RANGE_NM of
