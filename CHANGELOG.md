@@ -15,6 +15,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   more ADS-B messages than merging the decoded antennas on Dec 9, Dec 8 and Dec 14
   (counts only, no fix; Dec 8 and Dec 14 reproduced by Sahil), with the same streams
   made incoherent at 2-3% (`results/beamforming_dec09.txt`). Not in the fair test.
+- Calibration refitted on all of Nov 19 and Nov 20 (362 entries, 307 pairs;
+  still about 2.3x). The Nov 19 chart applied to all of Nov 20 matches Sahil's
+  independent check bin for bin.
+- `docs/step0.md`: Step 0 rules marked "adjusted after review" where they were
+  (finals, check 1 ties); Sahil's aircraft-size check; swept-volume S noted as
+  the top future idea for the report.
 - `tools/calibrate.py` and `docs/calibration.md`: isotonic calibration of a
   risk column on the tuning days (Nov 19-20 only), cross-fitted by pair halves,
   top block pooled to at least 20 pairs, "unknown" above the fitted range,

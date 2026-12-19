@@ -13,6 +13,13 @@ The rules (operating point, clusters, the classes and their two orders, gate (i)
 the swept-volume checks) are written at the top of `tools/step0_breakdown.py` and
 `tools/pair_classes.py`. The result is in `results/step0_nov19.txt` (counts only).
 
+**Rules adjusted after review.** Most rules were set before counting, from the
+debate verdict. Two were changed after the first run, when review found them
+wrong or missing: the "final" label (it now needs both aircraft heading for the
+runway) and what check 1 does when its tercile cuts tie. The conclusion is the
+same either way (finals 12 or 1 of 139 clusters; check 1 fails under every
+tie-break), but the rules were not all frozen before counting.
+
 ## Result
 
 - Autopilot at >= 0.10 on Nov 19: 3,289 alarm rows, 1,560 false (47.4%), in
@@ -48,6 +55,15 @@ Things the team should know:
 - Most false alarms involve GA, mostly GA-GA. The debate retired a GA-pattern
   rule because `drop_low` removes most GA traffic at airports; these clusters
   are what is left after that rule.
+- GA here is judged by callsign. Sahil checked it with the aircraft-size table
+  (`tools/aircraft_types.py`, by registration type) instead, which is the better
+  source: 3,076 of the 3,289 alarm rows have no large aircraft in the pair, and
+  the 54 alarm rows between two large aircraft are 93% false. Same picture.
+- **For the report: swept-volume S is the top idea for future work.** It cut the
+  false-alarm share from 47.4% to 41.1% on Nov 19 at the same catch, and it only
+  failed check 1, whose terciles turned out to be undefined on this data. It
+  stays out of the fair test, because adding it now would mean choosing a rule
+  after seeing the tuning numbers.
 - The labels in `tools/pair_classes.py` are the descriptive strata the plan asks
   for (airline in pair, adjacent finals, near boundary, GA-GA). "Airline" leaves
   out business-jet operators (NetJets, Flexjet ...); Canadian and military
@@ -55,7 +71,8 @@ Things the team should know:
 
 ## Review
 
-A reviewer agent recomputed every number (clusters with independent code, the
+Sahil re-ran Step 0 from scratch on his copy of Nov 19: identical output.
+A reviewer agent also recomputed every number (clusters with independent code, the
 labels, S against autopilot at rho = 0, checks 2 and 3) and found nothing that
 changes the branch. Fixed after review: finals must track towards the runway
 (was 12, mostly departures and crossings; now 1); business jets are not
