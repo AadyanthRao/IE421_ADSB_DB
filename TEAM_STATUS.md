@@ -42,8 +42,8 @@ sections below when things change; keep this file short and current.
 | Types table for several days (Aadyanth) | merged (#35): `aircraft_types.py` takes all the fair test's days at once |
 | Fair-test safeguards + plan (Aadyanth) | PR #34, **Aryan reviewing, then merge before `choose`** (it changes `verify/fresh_test.py`, which the fingerprint covers): entry-level catch and tie counts in `fresh_test` answers; `docs/FAIR_TEST_PLAN_DRAFT.md` now says Dec 8 + Dec 9, rx1 main, merged second, 0.10 kept, Dec 14 out (shorter than the 300 s horizon), beamforming out |
 | **Fair test** (Aadyanth ran it, Sahil reran it) | **done, Dec 19.** `autopilot` against `current`: false warnings 39.1% → 25.5% (−13.6 points, 95% interval −19.7 to −7.9), **better**. `roads` against `autopilot` and 850 ft against 1,000 ft: **not proven**. Same verdicts with the antennas merged. Identical output on a second computer. One morning (Dec 9, 3 h 15 min; Dec 8 has no close approach), mostly training traffic and parallel landings: see the limits in `docs/fair-test-result.md` |
-| Daytime video detector (Rishi) | PR #42. `camera/daytime_detect.py` and a full-recording batch run. On the whole Dec 9 video (3 h 17 min) it returned 1,864 tracks: 52 aircraft, 63 uncertain, 1,749 clouds, contrails or noise by visual review. Not yet matched to the radio (the video's start time is unconfirmed); how many aircraft it misses is unknown. See `docs/daytime-detection.md` |
-| Beamform rx1 + rx2 before decoding (Aadyanth) | PR #40, **merge after the fair test** (team, Dec 19), not in the test. `tools/beamform.py`: 23-26% more ADS-B messages than the merge on Dec 9, Dec 8 and Dec 14 (Dec 8 and Dec 14 reproduced by Sahil), incoherent control 2-3%; counts only |
+| Daytime video detector (Rishi) | merged (#42). `camera/daytime_detect.py` and a full-recording batch run. On the whole Dec 9 video (3 h 17 min) it returned 1,864 tracks: 52 aircraft, 63 uncertain, 1,749 clouds, contrails or noise by visual review. Not yet matched to the radio (the video's start time is unconfirmed); how many aircraft it misses is unknown. See `docs/daytime-detection.md` |
+| Beamform rx1 + rx2 before decoding (Aadyanth) | merged (#40, reviewed by Sahil) after the fair test; it was not part of the test. `tools/beamform.py`: 23-26% more ADS-B messages than the merge on Dec 9, Dec 8 and Dec 14 (Dec 8 and Dec 14 reproduced by Sahil), incoherent control 2-3%; counts only |
 | Dependabot #27 / #15 (Group 09 decoder bump) | **hold until after the fair test** |
 | Course VM | not here yet (professor: "soon") |
 
@@ -102,8 +102,7 @@ Retired ideas: Kalman/EKF/IMM filter upgrades (a perfect current state removes o
 
 **Now**
 1. Final report: [`docs/REPORT.md`](docs/REPORT.md).
-2. Merge beamforming (#40), which was held until the test was done.
-3. Fix the demo video's end card (it still shows the 1,000 ft limit and November figures).
+2. Fix the demo video's end card (it still shows the 1,000 ft limit and November figures).
 
 **After the deadline**
 - Repeat the fair test on a full day and a night from the same receiver.

@@ -1,0 +1,100 @@
+Beamforming rx1 + rx2: Dec 9 test slices, ADS-B message counts only (no positions, nothing ranked or scored)
+
+Data: the first 32.8 s (300 MiB) of three Dec 9 pieces per antenna, Pluto+ cs16 at 2.4 Msps:
+  08:20:30, 09:57:44 and 11:29:44 Central (pieces 1, 57 and 110 of 113).
+Command, for each slice, without and with adsb-demod's 1-bit fix (the pipeline runs without):
+  python3 tools/beamform.py compare RX1 RX2 [--fix] --control
+Counted: DF17/18 messages after the union (same bytes within 20 us kept once), and aircraft with
+at least 5 of them (summed over the slices). "decode default" = 8 beams + rx1 + rx2 alone, what
+`decode` and `convert` write.
+"control" = the 8 beams with rx2 delayed 1 s, so the two antennas no longer line up. A message both
+antennas heard then reaches the beams twice, 1 s apart; the copy 1 s after a kept one is dropped.
+"like-for-like" = rx1 + rx2 + the control beams, the same streams as the default but incoherent:
+what it gains over the merge comes from decoding many times, not from beamforming.
+(An earlier draft counted the control without dropping those copies and reported +27%.)
+
+Coherence (tools/beamform.py check, 4 s, 08:20 slice): lag 0 samples; phase difference between the
+antennas inside a message burst wobbles by a median of 9.5 deg (unrelated noise: about 90 deg);
+rx2's signal amplitude 0.73-0.97 of rx1's.
+
+Totals over the three slices (98 s per antenna), messages:
+                                              no fix                       1-bit fix
+  rx1 alone                                   21,461                       24,141
+  rx2 alone                                   16,511 (-23.1%)              18,611 (-22.9%)
+  merge of decoded rx1 + rx2 (today's tool)   27,233 (+26.9%)              30,285 (+25.5%)
+  8 beams                                     32,535 (+51.6%)              35,768 (+48.2%)
+  8 beams + rx1 + rx2 (decode default)        34,402 (+60.3%)              37,736 (+56.3%)
+  control: 8 beams, rx2 delayed 1 s           20,825 (-3.0%)               23,076 (-4.4%)
+  control like-for-like: rx1 + rx2 + those    27,866 (+29.8%)              30,816 (+27.7%)
+Against the merge (the stable measure; the gain over rx1 depends on how weak rx1 is):
+  decode default +26.3% / +24.6%; control like-for-like +2.3% / +1.8% (no fix / fix).
+Aircraft with >= 5 messages: rx1 371 / 394; merge +15.9% / +17.0%; default +33.2% / +35.5%;
+  control like-for-like +16.4% / +17.3% (no fix / fix).
+
+Independent check (more1090 v0.2.0 on each antenna alone, 8 Msps, scratch script not in the repo;
+more1090 gives no times, so matched by bytes only):
+                                                        no fix          1-bit fix
+  messages the default has and the merge does not       7,169           7,451
+    byte-identical to a more1090 decode                 84.1%           76.8%
+    of those whose bytes the merge never had at
+      any time (no chance match with a repeat)          74.9% of 4,461  63.4% of 4,653
+    from aircraft the merge already had                 95.4%           94.4%
+
+Short replies (DF11) never matched by an address in any ADS-B frame, three slices, no fix:
+  rx1 62, merge 76, default 46 (the beams give ADS-B frames only); every frame type from the beams 86.
+
+Per slice:
+== Dec 9 slice 082030 no fix
+32.8 s; ADS-B (DF17/18) messages and aircraft with >= 5, against rx1 alone
+  rx1                                             5,816 ( +0.0%)   113 ( +0.0%)
+  rx2                                             4,501 (-22.6%)    70 (-38.1%)
+  merge rx1+rx2                                   7,299 (+25.5%)   123 ( +8.8%)
+  8 beams                                         8,495 (+46.1%)   138 (+22.1%)
+  8 beams + rx1 + rx2 (decode default)            9,028 (+55.2%)   146 (+29.2%)
+  8 beams, rx2 delayed 1 s (control)              5,653 ( -2.8%)   101 (-10.6%)
+  rx1 + rx2 + control beams (like-for-like)       7,472 (+28.5%)   124 ( +9.7%)
+== Dec 9 slice 095744 no fix
+32.8 s; ADS-B (DF17/18) messages and aircraft with >= 5, against rx1 alone
+  rx1                                             8,198 ( +0.0%)   129 ( +0.0%)
+  rx2                                             6,328 (-22.8%)   107 (-17.1%)
+  merge rx1+rx2                                  10,298 (+25.6%)   150 (+16.3%)
+  8 beams                                        12,613 (+53.9%)   167 (+29.5%)
+  8 beams + rx1 + rx2 (decode default)           13,221 (+61.3%)   176 (+36.4%)
+  8 beams, rx2 delayed 1 s (control)              7,875 ( -3.9%)   127 ( -1.6%)
+  rx1 + rx2 + control beams (like-for-like)      10,543 (+28.6%)   150 (+16.3%)
+== Dec 9 slice 112944 no fix
+32.8 s; ADS-B (DF17/18) messages and aircraft with >= 5, against rx1 alone
+  rx1                                             7,447 ( +0.0%)   129 ( +0.0%)
+  rx2                                             5,682 (-23.7%)    95 (-26.4%)
+  merge rx1+rx2                                   9,636 (+29.4%)   157 (+21.7%)
+  8 beams                                        11,427 (+53.4%)   163 (+26.4%)
+  8 beams + rx1 + rx2 (decode default)           12,153 (+63.2%)   172 (+33.3%)
+  8 beams, rx2 delayed 1 s (control)              7,297 ( -2.0%)   124 ( -3.9%)
+  rx1 + rx2 + control beams (like-for-like)       9,851 (+32.3%)   158 (+22.5%)
+== Dec 9 slice 082030 --fix
+32.8 s; ADS-B (DF17/18) messages and aircraft with >= 5, against rx1 alone; 1-bit fix
+  rx1                                             6,555 ( +0.0%)   123 ( +0.0%)
+  rx2                                             5,009 (-23.6%)    81 (-34.1%)
+  merge rx1+rx2                                   8,081 (+23.3%)   137 (+11.4%)
+  8 beams                                         9,312 (+42.1%)   151 (+22.8%)
+  8 beams + rx1 + rx2 (decode default)            9,921 (+51.4%)   161 (+30.9%)
+  8 beams, rx2 delayed 1 s (control)              6,261 ( -4.5%)   108 (-12.2%)
+  rx1 + rx2 + control beams (like-for-like)       8,253 (+25.9%)   138 (+12.2%)
+== Dec 9 slice 095744 --fix
+32.8 s; ADS-B (DF17/18) messages and aircraft with >= 5, against rx1 alone; 1-bit fix
+  rx1                                             9,258 ( +0.0%)   134 ( +0.0%)
+  rx2                                             7,222 (-22.0%)   116 (-13.4%)
+  merge rx1+rx2                                  11,497 (+24.2%)   160 (+19.4%)
+  8 beams                                        13,826 (+49.3%)   178 (+32.8%)
+  8 beams + rx1 + rx2 (decode default)           14,438 (+56.0%)   189 (+41.0%)
+  8 beams, rx2 delayed 1 s (control)              8,769 ( -5.3%)   128 ( -4.5%)
+  rx1 + rx2 + control beams (like-for-like)      11,682 (+26.2%)   160 (+19.4%)
+== Dec 9 slice 112944 --fix
+32.8 s; ADS-B (DF17/18) messages and aircraft with >= 5, against rx1 alone; 1-bit fix
+  rx1                                             8,328 ( +0.0%)   137 ( +0.0%)
+  rx2                                             6,380 (-23.4%)   102 (-25.5%)
+  merge rx1+rx2                                  10,707 (+28.6%)   164 (+19.7%)
+  8 beams                                        12,630 (+51.7%)   177 (+29.2%)
+  8 beams + rx1 + rx2 (decode default)           13,377 (+60.6%)   184 (+34.3%)
+  8 beams, rx2 delayed 1 s (control)              8,046 ( -3.4%)   131 ( -4.4%)
+  rx1 + rx2 + control beams (like-for-like)      10,881 (+30.7%)   164 (+19.7%)

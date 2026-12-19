@@ -23,6 +23,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 - `camera/daytime_batch.py` adds resumable full-recording detection with track
   IDs stitched across windows; `camera/daytime_track_review.py` exports
   source-frame contact sheets for visual validation.
+- `tools/beamform.py` and `docs/beamforming.md`: beamform the Pluto+'s two
+  coherent channels before decoding (8 fixed beams plus each antenna alone, through
+  Group 09's adsb-demod, united with each frame once). `check`, `decode`, `compare`,
+  and `convert`, which writes `recordings_bf.csv` for `join_recordings.py`. 23-26%
+  more ADS-B messages than merging the decoded antennas on Dec 9, Dec 8 and Dec 14
+  (counts only, no fix; Dec 8 and Dec 14 reproduced by Sahil), with the same streams
+  made incoherent at 2-3% (`results/beamforming_dec09.txt`). Not in the fair test.
 - Calibration refitted on all of Nov 19 and Nov 20 (362 entries, 307 pairs;
   still about 2.3x). The Nov 19 chart applied to all of Nov 20 matches Sahil's
   independent check bin for bin.
