@@ -8,7 +8,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 ## [Unreleased]
 
 ### Added
-- Calibration refitted on all of Nov 19 and Nov 20 (421 entries, 307 pairs;
+- Calibration refitted on all of Nov 19 and Nov 20 (362 entries, 307 pairs;
   still about 2.3x). The Nov 19 chart applied to all of Nov 20 matches Sahil's
   independent check bin for bin.
 - `tools/calibrate.py` and `docs/calibration.md`: isotonic calibration of a

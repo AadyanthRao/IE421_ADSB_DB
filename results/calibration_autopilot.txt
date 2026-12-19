@@ -13,7 +13,7 @@ raw risk             rows  entered    share   per pair  raw mean         chart
 
 Isotonic calibration of autopilot on nov19, nov20 (nov19 11-19 15:36Z to 11-20 01:59Z; nov20 11-20 14:00Z to 11-21 01:59Z); 4,661,012 prediction rows, 10,779 entered
 the question answered: of prediction rows (one every 5 s) with this score, how many entered within 300 s?
-effective sample: 421 entries from 307 pairs, not millions of rows
+effective sample: 362 entries (133 on Nov 19, 229 on Nov 20, counted with forecast_check.entry_ids) from 307 pairs, not millions of rows
 scores 0.05 to 0.50: entered 2.3 x as often as the score said (biased low); larger factors below 0.05
 cross-fitted by pair halves: log loss 0.00928 -> 0.00762, Brier 0.001895 -> 0.001711
 

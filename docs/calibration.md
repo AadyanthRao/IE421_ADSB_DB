@@ -19,7 +19,11 @@ refitting), then saves the chart fitted on both days. The result is in
 
 Autopilot's numbers run low: for scores from 0.05 up to about 0.5, pairs entered
 about 2.3 times as often as the score said, and more below 0.05. The chart is
-fitted on all of Nov 19 and Nov 20: 421 entries between 307 pairs.
+fitted on all of Nov 19 and Nov 20: 362 entries between 307 pairs (133 on Nov 19, 229 on Nov 20).
+Entries are counted with `forecast_check.entry_ids`, as the fair test counts them.
+`calibrate.py` itself prints 421, because it counts an entry per pair per minute, so an
+entry that crosses a minute boundary is counted twice. The code is frozen for the fair
+test, so its one-line fix waits until after it. The chart is the same either way.
 
 **It carries over to a day it hasn't seen.** The chart fitted on Nov 19 alone,
 applied to the whole of Nov 20 without refitting
