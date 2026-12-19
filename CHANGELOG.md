@@ -15,6 +15,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   the fair-test evidence); `record_video.mjs` makes a frame-exact video. No
   address or registration is written. On Dec 9 its warnings are byte-identical
   to `live/live_warnings.py` and its 187 close approaches are the fair test's.
+- `monitor/live_replay.py`: live mode for the monitor. Follows the folder
+  `live/pi_ingest.py` writes and rewrites the page's data file every few seconds.
 - `monitor/summary.html`: a one-page summary of a replay (lead-time histogram,
   outcomes, how often a stated chance came true, activity through the recording,
   closest approaches), every number counted in the browser from the same file.

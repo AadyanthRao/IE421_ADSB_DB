@@ -186,6 +186,33 @@ file is not used. Chrome, ffmpeg and the temporary profile are cleaned up
 however the run ends, and a failure exits with a non-zero status. Needs Google
 Chrome, ffmpeg and Node 21 or later; nothing is downloaded.
 
+## Live mode
+
+`live_replay.py` follows a running receiver chain instead of a finished
+recording. It reads the folder that `live/pi_ingest.py` writes, feeds the same
+engine, and rewrites the data file every few seconds; the page re-reads it and
+shows "LIVE", the time of the newest data and how far behind it is.
+
+```bash
+python monitor/live_replay.py --follow OUT --airports FAACIFP18 -o OUT_DIR
+```
+
+Checked on 15 minutes of a Nov 19 recording played at real speed with 5 s
+periods: its 44 warnings equal those of `live/live_warnings.py --follow` on the
+same folder; the file was never read half-written in 96 reads; the picture was
+a median 3.2 s behind the newest report when written (about 7 s when read).
+
+Limits to know:
+
+- The picture is always at least one period plus conversion time behind, and
+  positions are lost at each period boundary (5 s periods keep about 65%).
+- An outcome reads "not decided yet" until five minutes of later data exist.
+- Only the last 30 minutes are kept. A warning that began before that leaves
+  the file, and a close approach early in the window can show as not warned
+  because its warning is older than the window.
+- It has not been run for many hours at real speed, and not against the lab's
+  receiver.
+
 ## Files
 
 | File | What it is |
