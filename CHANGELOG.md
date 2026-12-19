@@ -34,6 +34,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
   warnings involve no large aircraft; for two large aircraft 87% are false),
   and the live engine over a whole day (`live-full-day.md`: 10.5 ms per
   evaluation, 89% of close approaches warned, a median of 106 s before).
+- `docs/studies/warning-line.md`: sweep of the warning line on Nov 19-20. A line
+  near 0.20 drops 59% of the pairs warned that never came inside and keeps 95%
+  of the warned close approaches, for about 30 s less lead. Tuning days only.
 - Step 0 of the fair-test plan on Nov 19: `tools/pair_classes.py` (encounter
   labels and the descriptive strata), `tools/step0_score.py` (chunked scoring),
   `tools/step0_breakdown.py` (false-alarm clusters, gate (i), swept-volume

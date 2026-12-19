@@ -38,6 +38,7 @@ Short notes on questions that came up, each with its numbers and its limits.
 | [studies/second-antenna.md](studies/second-antenna.md) | What the second antenna of the Dec 8 recording adds: messages, positions, gaps. Counts only. |
 | [studies/alarms-by-size.md](studies/alarms-by-size.md) | Which aircraft the warnings are about: large aircraft against the rest, Nov 19 to 24. |
 | [studies/live-full-day.md](studies/live-full-day.md) | The live engine over all of Nov 19: speed, lead time before close approaches, and how much the warnings flicker. |
+| [studies/warning-line.md](studies/warning-line.md) | Where the warning line should sit: what raising it from 0.10 costs and buys, on the tuning days. |
 
 ## Contributing
 
