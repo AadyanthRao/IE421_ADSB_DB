@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 ## [Unreleased]
 
 ### Added
+- `verify/interval_units.py` and `docs/studies/interval-units.md`: the fair test's
+  interval redrawn by aircraft and by block of time. By aircraft it is about
+  twice as wide (−25.0 to −3.3 against −19.7 to −7.9) and still below zero.
 - The fair test was run once on unseen Dec 8 + Dec 9 recordings (plan frozen at
   `44aefa1`, fingerprint `40ba3acae5fe9825`): `autopilot` beats `current` (false
   warnings 39.1% to 25.5%); `roads` and the 850 ft limit are not proven. Plans

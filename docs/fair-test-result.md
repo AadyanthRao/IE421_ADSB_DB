@@ -68,7 +68,10 @@ antennas. The airports file has the same SHA-256 on both computers.
 4. **The intervals are probably too narrow.** They are made by resampling
    pairs as if the 152 pairs were independent. They are not: 138 aircraft make
    up those pairs, some appear in up to 9 of them, and all share one morning's
-   weather and runway use.
+   weather and runway use. Measured afterwards
+   ([studies/interval-units.md](studies/interval-units.md)): drawing aircraft
+   instead of pairs gives −25.0 to −3.3, about twice as wide and still below
+   zero.
 5. **The percentages cannot be compared with November's.** Close approaches
    were much more frequent here (187 in 3.25 hours, against 133 and 229 on the
    two November tuning days), so a warning is more likely to come true whatever
