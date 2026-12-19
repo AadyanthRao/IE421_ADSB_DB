@@ -49,9 +49,9 @@ def exact_emission(t_r, ref, t_ref, v):
     return te, q + np.outer(te, v)
 
 
-def fixes(rng=None):
+def fixes(rng=None, planes=None):
     rows = []
-    for icao, (ref, t_ref, v) in PLANES.items():
+    for icao, (ref, t_ref, v) in (planes or PLANES).items():
         for t in np.arange(-90.0, DUR + 90.0, 0.5):
             p = np.asarray(ref) + np.asarray(v) * (t - t_ref)
             if rng is not None:
@@ -83,7 +83,7 @@ def scene(tmp_path_factory):
 
 
 def args(wav, tracks, **kw):
-    a = dict(clip=str(wav), start=START.isoformat(), at=f"{LAT0},{LON0}", ground_m=GROUND, parquet=None,
+    a = dict(clip=str(wav), start=START.isoformat(), at=f"{LAT0},{LON0}", ground_m=GROUND, geoid_m=0.0, parquet=None,
              tracks=str(tracks), temp_c=TEMP, qnh_hpa=None, max_range_m=5000.0, use_range_m=2500.0, fmin=60.0,
              fmax=500.0, harmonics=3, max_shift=2.0, rate=FS, window_s=0.25, hop_s=0.05, csv=None, png=None)
     a.update(kw)
@@ -257,4 +257,106 @@ def test_adsblol_cut(tmp_path):
     with_ground.to_csv(out, index=False)
     f, vel = ac.tracks_from_csv(str(out), None)
     assert set(f.icao) == {"a1a1a1", "c3c3c3", "~d4d4d4"} and vel is not None
-    assert f[f.icao == "a1a1a1"].alt_m.iloc[0] == pytest.approx(2150 * ac.FT)   # GNSS height preferred
+    assert f[f.icao == "a1a1a1"].h_m.iloc[0] == pytest.approx(2150 * ac.FT)    # GNSS height preferred
+
+
+# ---------------------------------------------------------------------------
+# The harder cases from the review: edges, far and slow aircraft, ghosts, inputs
+# ---------------------------------------------------------------------------
+
+HARD = {"a0a0a0": ((0.0, 300.0, 400.0), 30.0, (75.0, 0.0, -3.0)),      # heard, 500 m
+        "f0f0f0": ((0.0, 1950.0, 445.0), 40.0, (-70.0, 0.0, 0.0)),     # heard, 2,000 m, its own loud engine
+        "d0d0d0": ((0.0, 400.0, 300.0), 2.0, (80.0, 0.0, 0.0)),        # silent, closest 2 s into the clip
+        "e0e0e0": ((0.0, -600.0, 360.0), 32.0, (90.0, 0.0, 0.0)),      # silent ghost beside a0a0a0
+        "a1b2c3": ((0.0, -500.0, 330.0), 30.0, (1.0, 0.0, 0.0))}       # hovering, humming all the time
+SOUNDS = {"a0a0a0": (180.0, 0.12, 500.0), "f0f0f0": (260.0, 0.48, 500.0)}   # f0, amplitude, at distance
+
+
+@pytest.fixture(scope="module")
+def hard(tmp_path_factory):
+    d = tmp_path_factory.mktemp("hard")
+    rng = np.random.default_rng(9)
+    t = np.arange(int(FS * DUR)) / FS
+    x = 2.0 * np.sin(2 * np.pi * 120 * t) + rng.normal(0, 1, t.size)
+    for icao, (f0, amp, ref_d) in SOUNDS.items():
+        te, pos = exact_emission(t, *HARD[icao])
+        dist = np.linalg.norm(pos, axis=1)
+        x += amp * sum(a * np.sin(2 * np.pi * k * f0 * te) for k, a in enumerate(AMPS, 1)) * (ref_d / dist)
+    x += 0.15 * np.sin(2 * np.pi * 300 * t)                              # the hovering one's steady tone
+    wav = d / "hard.wav"
+    wavfile.write(wav, FS, (x / np.abs(x).max() * 30000).astype(np.int16))
+    tracks = d / "tracks.csv"
+    fixes(rng, HARD).to_csv(tracks, index=False)
+    out = ac.run_check(args(wav, tracks, hop_s=0.1)).set_index("icao")
+    return d, wav, tracks, out
+
+
+def test_far_pass_is_heard(hard):
+    f = hard[3].loc["f0f0f0"]
+    assert f.verdict == "heard" and f.f0_hz == pytest.approx(260.0, rel=0.015), f.to_dict()
+    assert f.cpa_m == pytest.approx(2000.0, rel=0.02)
+
+
+def test_silent_track_at_the_clip_edge_is_not_heard(hard):
+    e = hard[3].loc["d0d0d0"]
+    assert e.verdict == "not heard" and e.z < 3, e.to_dict()
+
+
+def test_ghost_beside_a_real_aircraft_is_not_heard(hard):
+    g, a = hard[3].loc["e0e0e0"], hard[3].loc["a0a0a0"]
+    assert a.verdict == "heard"
+    assert g.verdict == "not heard" and g.z < 3, g.to_dict()
+    assert "a0a0a0" in g.note                                           # scored after a0a0a0's sweep was removed
+
+
+def test_hovering_aircraft_cannot_be_judged(hard):
+    h = hard[3].loc["a1b2c3"]
+    assert h.verdict.startswith("can't judge"), h.to_dict()
+
+
+def test_velocity_from_positions_and_resampled_wav(scene, tmp_path):
+    _, wav, tracks = scene
+    bare = tmp_path / "bare.csv"
+    pd.read_csv(tracks).drop(columns=["gs_kt", "track_deg", "vrate_fpm"]).to_csv(bare, index=False)
+    fs, x = wavfile.read(wav)
+    from scipy.signal import resample_poly
+    hi = tmp_path / "clip44k.wav"
+    wavfile.write(hi, 44100, np.clip(resample_poly(x.astype(float), 441, 80), -32767, 32767).astype(np.int16))
+    a = ac.run_check(args(hi, bare)).set_index("icao").loc["a0a0a0"]
+    assert a.verdict == "heard" and a.f0_hz == pytest.approx(F0, rel=0.015), a.to_dict()
+
+
+def test_csv_odd_values(tmp_path):
+    f = fixes()
+    f = f[f.icao == "a0a0a0"].copy()
+    f["alt_geom_ft"] = np.nan
+    f["alt_ft"] = f.alt_ft.astype(object)
+    f.loc[f.index[:3], "alt_ft"] = "ground"                             # readsb's word for on the ground
+    p = tmp_path / "odd.csv"
+    f.to_csv(p, index=False)
+    got, _ = ac.tracks_from_csv(str(p), None)
+    assert len(got) == len(f) - 3
+    for scale in (1, 1000):                                              # unix seconds and milliseconds
+        g = f.iloc[3:].copy()
+        g["t"] = [t.timestamp() * scale for t in pd.to_datetime(g.t, format="ISO8601")]
+        g.to_csv(p, index=False)
+        assert ac.tracks_from_csv(str(p), None)[0].t.iloc[0].year == 2026
+    g = f.iloc[3:].copy()
+    g["t"] = g.t.str.replace("+00:00", "", regex=False)                 # no time zone: refused
+    g.to_csv(p, index=False)
+    with pytest.raises(SystemExit):
+        ac.tracks_from_csv(str(p), None)
+
+
+def test_height_references():
+    icao = pd.Series(["x", "x", "x", "y"])
+    baro = pd.Series([1000.0, 1000.0, np.nan, 2000.0])
+    geom = pd.Series([1100.0, np.nan, 1100.0, np.nan])
+    h = ac.heights(icao, baro, geom, None, qnh_hpa=1023.25, geoid_m=-30.0)
+    # x: one median difference (+100 ft) for every point, so no jumps between references
+    assert h.iloc[:3].tolist() == pytest.approx([1100 * ac.FT] * 3)
+    # y: no GNSS height, so pressure altitude + 10 hPa (about 276 ft) is sea level, plus the geoid
+    assert h.iloc[3] == pytest.approx((2000 + 10 * ac.M_PER_HPA / ac.FT) * ac.FT - 30.0)
+    # a difference from the velocity messages (the Parquet path) is used the same way
+    d = ac.heights(pd.Series(["z"]), pd.Series([3000.0]), pd.Series([np.nan]), pd.Series({"z": -150.0}), None, 0.0)
+    assert d.iloc[0] == pytest.approx(2850 * ac.FT)
