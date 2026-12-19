@@ -48,3 +48,27 @@ def test_verdicts():
     assert ft.question(u, "good", "poor")["verdict"] == "better"
     assert ft.question(u, "poor", "good")["verdict"] == "worse"
     assert ft.question(u, "same", "poor")["verdict"] == "not proven"
+
+
+def _day(n=6000, seed=1):
+    rng = np.random.default_rng(seed)
+    entered = rng.random(n) < 0.05
+    u = pd.DataFrame({"icao1": [f"{k // 3:06X}" for k in range(n)], "icao2": "FFFFFF", "t_s": np.arange(n) * 1000,
+                      "t_enter_s": np.where(entered, 60.0, np.nan), "entered": entered, "day": "a"})
+    u["poor"] = np.clip(0.1 * entered + 0.2 * rng.random(n), 0, 1)
+    u["good"] = np.clip(0.5 * entered + 0.1 * rng.random(n), 0, 1)
+    return u
+
+
+def test_entry_check_and_ties_are_reported():
+    u = _day()
+    a = ft.question(u, "good", "poor")
+    assert a["entry_check"] == "agrees" and a["entry_low"] <= a["entry_catch_diff"] <= a["entry_high"]
+    u["flat"] = np.where(u.good > 0.3, 0.5, 0.0)          # every warning tied
+    assert ft.question(u, "flat", "poor")["ties_new"] > 0
+    assert ft.question(u, "poor", "poor")["entry_catch_diff"] == 0
+
+
+def test_entry_check_is_seeded():
+    u = _day()
+    assert ft.entry_check(u, "good", "poor") == ft.entry_check(u, "good", "poor")
