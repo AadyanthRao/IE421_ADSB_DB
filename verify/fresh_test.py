@@ -18,7 +18,10 @@ Questions, the same for every plan (danger: inside 1 NM and 850 ft within 5 minu
   2. Is `roads` better than `autopilot`?
   3. Is warning at 850 ft better than at 1,000 ft (`autopilot`)?
 Better: fewer of its warnings are false when both catch the same share of the dangers.
-Proven only if the whole 95% interval is below zero.
+Proven only if the whole 95% interval is below zero. Beside it, each answer reports the
+entry-level catch (distinct entries warned, not prediction rows) with its own interval;
+if that interval points the other way the answer reads "not supported". Rows tied at
+each version's cut are counted (every tie raises an alarm).
 """
 
 from __future__ import annotations
@@ -73,12 +76,63 @@ def choose(plan, airports, types, days, rehearsal=False):
                    "rehearsal": rehearsal, "danger_ft": DANGER_FT, "questions": QUESTIONS, "code": fingerprint()}, f, indent=1)
 
 
+def entry_catch(u, risk, cut, event):
+    """Share of the distinct entries with at least one warning (risk >= cut) before them."""
+    e = u.entered.to_numpy()
+    hit = (risk >= cut) & e
+    n = len(np.unique(event[e]))
+    return len(np.unique(event[hit])) / n if n else np.nan
+
+
+def entry_check(u, new, old, n_boot=500, seed=5):
+    """Entry-level catch of `new` minus `old`, each at the cut that gives the row-level catch of
+    `old` at 0.10 (what compare matches on), with a 95% interval over the same kind of pair
+    resamples as compare (500, seed 5). Rows count lingering pairs many times; entries do not."""
+    e = u.entered.to_numpy()
+    if not e.any():
+        return np.nan, np.nan, np.nan
+    event = kc.fc.entry_ids(u, 300.0).to_numpy()
+    code = kc.fc.pair_codes(u)
+    r_old, r_new = u[old].to_numpy(), u[new].to_numpy()
+    catch = float((r_old[e] >= 0.10).mean())
+    cut_old = kc.false_share(r_old, e, catch)[1]
+    cut_new = kc.false_share(r_new, e, catch)[1]
+    diff = entry_catch(u, r_new, cut_new, event) - entry_catch(u, r_old, cut_old, event)
+    rng, k = np.random.default_rng(seed), code.max() + 1
+    ev = np.nan_to_num(event, nan=-1).astype(np.int64)
+    first = {}
+    for c_, v_ in zip(code[e], ev[e]):  # each entry belongs to one pair
+        first.setdefault(v_, c_)
+    ev_pair = np.array([first[v] for v in sorted(first)])
+    ev_ids = np.array(sorted(first))
+    hit_new = np.isin(ev_ids, np.unique(ev[e & (r_new >= cut_new)])).astype(float)
+    hit_old = np.isin(ev_ids, np.unique(ev[e & (r_old >= cut_old)])).astype(float)
+    boot = []
+    for _ in range(n_boot):  # whole pairs resampled; the cuts are held at their full-sample values
+        w = np.bincount(rng.integers(0, k, k), minlength=k)[ev_pair].astype(float)
+        if w.sum():
+            boot.append(((hit_new - hit_old) * w).sum() / w.sum())
+    lo, hi = np.percentile(boot, [2.5, 97.5]) if boot else (np.nan, np.nan)
+    return diff, lo, hi
+
+
+def ties_at_cut(risk, cut) -> int:
+    """Rows exactly at the cut: false_share raises an alarm on every one of them."""
+    return int((risk == cut).sum())
+
+
 def question(u, new, old) -> dict:
     t = kc.compare(u, [old, new], main=old).iloc[1]
-    before = kc.false_share(u[old].to_numpy(), u.entered.to_numpy(), t.caught)[0]
+    before, cut_old = kc.false_share(u[old].to_numpy(), u.entered.to_numpy(), t.caught)
     verdict = "better" if t.diff_hi < 0 else "worse" if t.diff_lo > 0 else "not proven"
+    ediff, elo, ehi = entry_check(u, new, old)
+    # the row result and the entry result must not point opposite ways
+    agrees = not (verdict == "better" and ehi < 0) and not (verdict == "worse" and elo > 0)
     return {"new": new, "old": old, "false_old": before, "false_new": t.false_share, "difference": t.minus_main,
-            "low": t.diff_lo, "high": t.diff_hi, "entries_warned": t.entries_warned, "of": t.of, "verdict": verdict}
+            "low": t.diff_lo, "high": t.diff_hi, "entries_warned": t.entries_warned, "of": t.of, "verdict": verdict,
+            "entry_catch_diff": ediff, "entry_low": elo, "entry_high": ehi,
+            "entry_check": "agrees" if agrees else "DISAGREES: not supported",
+            "ties_old": ties_at_cut(u[old].to_numpy(), cut_old), "ties_new": ties_at_cut(u[new].to_numpy(), t.cut)}
 
 
 def by_size(u, sizes, cut) -> pd.DataFrame:
