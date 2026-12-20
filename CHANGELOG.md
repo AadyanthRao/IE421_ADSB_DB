@@ -7,7 +7,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 
 ## [Unreleased]
 
+### Changed
+- Repository tidy-up: a new root README, a README in every code folder, `make demo`
+  (the monitor on made-up traffic, no recording needed), `.env.example`, a fuller
+  `.gitignore`. The example daytime clips moved from `out_daytime/` to
+  `camera/examples/`. No code behaviour changed.
+
 ### Added
+- `tools/beam_direction.py` and `docs/studies/beam-direction.md`: the phase between
+  the two antennas measured per message and compared with the aircraft's
+  direction. A geometry fitted on half of the aircraft puts the other half in the
+  right beam 52% of the time (12.5% by chance).
+- `docs/REPORT.md` now opens with a one-minute summary and describes the monitor,
+  the wider fair-test interval and the beam result.
 - `verify/interval_units.py` and `docs/studies/interval-units.md`: the fair test's
   interval redrawn by aircraft and by block of time. By aircraft it is about
   twice as wide (−25.0 to −3.3 against −19.7 to −7.9) and still below zero.

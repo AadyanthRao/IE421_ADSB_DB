@@ -48,6 +48,7 @@ Short notes on questions that came up, each with its numbers and its limits.
 | [studies/live-delay.md](studies/live-delay.md) | How late the live warnings are in the chain as built, for periods of 2 to 30 s, and what short periods cost. |
 | [studies/camera-movement.md](studies/camera-movement.md) | Whether the camera moved during the Dec 14 clip, and what a re-alignment every 30 s should use. |
 | [studies/interval-units.md](studies/interval-units.md) | Is the fair test's interval too narrow? Drawing aircraft instead of pairs makes it about twice as wide; the verdict holds. |
+| [studies/beam-direction.md](studies/beam-direction.md) | Does an aircraft's position tell us its beam? The view from the lab with predicted and measured beams. |
 
 ## Contributing
 
