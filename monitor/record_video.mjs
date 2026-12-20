@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Record the monitor page to an MP4, frame by frame, so the video is exact and repeatable.
 //
-//   node --experimental-websocket monitor/record_video.mjs SHOTS.json OUT.mp4 [--data PATH/replay.js] [--fps 30]
+//   node --experimental-websocket monitor/record_video.mjs SHOTS.json OUT.mp4 [--data PATH/replay.js] [--fps 30] [--crf 18]
 //
 // SHOTS.json is a list of shots. Each shot plays recording time from `from` to `to`
 // (seconds from the start of the recording) over `seconds` of video:
@@ -36,13 +36,14 @@ const flag = (name, fallback) => {
 };
 const data = flag("--data", null);
 const fps = Number(flag("--fps", "30"));
+const crf = String(Number(flag("--crf", "18")));   // lower is sharper and larger; 10 is near lossless
 const chrome = flag("--chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
 const [shotsPath, outPath] = args;
 const W = 1920, H = 1080;
 
 function usage(message) {
   if (message) console.error(message);
-  console.error("usage: record_video.mjs SHOTS.json OUT.mp4 [--data PATH/replay.js] [--fps 30] [--chrome PATH]");
+  console.error("usage: record_video.mjs SHOTS.json OUT.mp4 [--data PATH/replay.js] [--fps 30] [--crf 18] [--chrome PATH]");
   process.exit(2);
 }
 
@@ -178,7 +179,7 @@ async function main() {
 
     ffmpeg = spawn("ffmpeg", [
       "-v", "error", "-y", "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "-",
-      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "medium", "-movflags", "+faststart", outPath,
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", crf, "-preset", "slow", "-movflags", "+faststart", outPath,
     ], { stdio: ["pipe", "inherit", "inherit"] });
     let ffmpegFailed = null;
     const done = new Promise((ok) => {
