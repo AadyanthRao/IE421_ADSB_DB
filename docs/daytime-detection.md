@@ -1,5 +1,7 @@
 # Daytime aircraft detection
 
+The two example clips and their track files are in `camera/examples/`. The commands below write to `out_daytime/`, which is not tracked.
+
 The short-clip detector in `camera/daytime_detect.py` uses compact changes
 against a temporal median of the sky and reuses the night track linker and
 motion filter. It operates in original video pixels and requires a fixed camera.

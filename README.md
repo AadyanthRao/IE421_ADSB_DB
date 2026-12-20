@@ -1,149 +1,145 @@
-> ## ⚠️ Team status, known issues and next steps: read [`TEAM_STATUS.md`](TEAM_STATUS.md) first
-> **The fair test has been run: see [`docs/fair-test-result.md`](docs/fair-test-result.md).** Dec 8 and Dec 9 are now used days. AI assistants: also see [`AGENTS.md`](AGENTS.md).
+# Close-Approach Monitor
 
-# IE 421 ADS-B historical database
+**Warning before two aircraft come close, from a radio on a windowsill.**
 
-IE 421 (High-Frequency Trading), University of Illinois Urbana-Champaign,
-**Group 24**. Professor: David Lariviere.
+Every aircraft broadcasts its position by radio (ADS-B). This project records
+that traffic over Chicago, decodes it, and watches every pair of aircraft. When
+two are likely to come within 1 nautical mile and 850 ft of each other in the
+next five minutes, it raises a warning with a chance attached, and afterwards it
+checks what really happened.
 
-Turns raw ADS-B recordings (Mode S "Beast" bytes from a receiver, such as the
-professor's `20261119093600_beast_binary.tar.bz2`, or the live feed from our
-Raspberry Pi) into compact **Parquet tables** and a **normalized PostgreSQL
-database**, then **ranks the aircraft pairs most at risk of colliding** and
-**checks ADS-B positions against window cameras**. The converter,
-`beast2parquet`, is C++ and replaces the professor's pyModeS-to-JSON script.
+IE 421 (High-Frequency Trading), University of Illinois Urbana-Champaign, Fall
+2026, Group 24. Professor David Lariviere.
 
-```
-recorded capture ────────────────────┐
-Pi, port 30005 ─► live/pi_ingest.py ─┴─► beast2parquet ─► Parquet ─┬─► load_parquet.py ─► PostgreSQL
-                                                                   ├─► collision_risk.py ─► risk_pairs.csv ─► encounter viewer
-                                                                   └─► camera_check.py (with a camera JSON)
-```
+![The monitor replaying one morning](docs/img/report/monitor.png)
 
-See [docs/architecture.md](docs/architecture.md) for the full picture.
+## Results
 
-**To see it working,** build the [Close-Approach Monitor](monitor/README.md): one command replays a
-recording through the live warning engine and opens an offline page with the map, the
-warnings, what happened after each one, and a scoreboard.
+One morning of traffic (December 9, 2026, 3 h 15 min, 1,185 aircraft):
 
-## Results on the real capture
+| | |
+|---|---|
+| Pairs that came close | 187 |
+| Warned beforehand | 171 (91%), a median of 99 s ahead |
+| Time to check every pair once | 14 ms |
+| False warnings against a straight-line method, on a recording the model had never seen | 25.5% against 39.1% |
 
-We tested on the first 380 MB of the compressed archive. That decompresses to
-752 MB of Beast data and covers **26.5 hours** (Nov 19 09:36 to Nov 20 12:09
-Central).
+Close does not mean unsafe, most warning outcomes cannot be known because
+aircraft land or leave reception, and the test is one morning. The
+**[final report](docs/REPORT.md)** explains the method, every result and its
+limits.
 
-| | pyModeS → JSON (professor's script) | beast2parquet → Parquet |
-|---|---|---|
-| 20 MB test slice | 243 MB JSON, 41 s | **12.6 MB**, under 1 s |
-| 752 MB (26.5 h) | ≈ 9 GB JSON (extrapolated), ≈ 25 min | **362 MB**, 30 s |
-| Size vs. raw input | ≈ 12× bigger | ≈ 0.5× (and fully decoded) |
+## Try it in two minutes
 
-- **41.0 M messages, 5,148 aircraft.** The receiver position estimated from
-  traffic is 41.55 N, 88.06 W (southwest Chicago suburbs).
-- **Airborne positions:** 4.38 M. Of these, 94.7% were resolved from an
-  even/odd pair, 4.7% from the aircraft's previous position, 0.6% couldn't be
-  resolved yet, and 253 were rejected by a speed sanity check.
-- **Compared field by field with pyModeS** on the same 1.08 M frames
-  (`tools/compare_pymodes.py`): callsigns, latitude/longitude, ground speed,
-  track, vertical rate, altitude replies and squawks agree **100%**. Airborne
-  altitude agrees on 127,081 of 127,082. We also resolve 4,049 positions
-  pyModeS leaves blank.
-- **PostgreSQL:** everything (41 M messages plus their per-type rows) loads in
-  about 4 min, plus 3 min to build foreign keys and indexes, for **7.9 GB**.
-  With `--exclude-df 0,4,11,16` (skipping the 28 M short radar replies that
-  carry no position; they stay in Parquet) it is 12.9 M messages, 96 s + 52 s,
-  **2.8 GB**. The Parquet files are the compact archive; PostgreSQL is for
-  querying.
-- **Collision ranking** over all 26.5 h runs in about a minute: 3.9 M airborne
-  positions, 1.1 M aircraft states on a 5 s grid, 122 k pairs evaluated, with
-  memory around 1 GB whatever the capture length.
-
-**Full archive** (run on WSL): 3.15 GB of Beast data, **123.4 hours** (Nov 19
-09:36 to Nov 24 13:00 Central). That's 171.8 M messages and 11,031 aircraft,
-turned into 1.51 GB of Parquet in 77 s. There were 18.5 M airborne positions,
-99.4% of them located.
-
-Saved outputs (conversion log, top-200 ranking, encounter viewer) are in
-[`results/`](results/README.md).
-
-## Quick start
-
-Build on Linux or in **WSL** on Windows (Group 09's decoder needs GCC/Clang;
-MSVC won't work). Click-by-click WSL setup is in the
-[user guide](docs/user-guide.md#setup-on-windows-wsl). In short, in Ubuntu:
-
-```bash
-sudo apt update && sudo apt install -y build-essential cmake git python3-venv postgresql
-python3 -m venv ~/adsb-venv && source ~/adsb-venv/bin/activate
-pip install pyarrow pandas scipy psycopg2-binary pytest
-sudo service postgresql start
-sudo -u postgres createuser -s $USER && createdb adsb
-```
-
-Get the code, build, test:
+No recording, receiver or C++ build is needed for this. It plays the monitor on
+made-up traffic.
 
 ```bash
 git clone --recursive https://github.com/AadyanthRao/IE421_ADSB_DB.git
 cd IE421_ADSB_DB
-cmake -S converter -B converter/build
-cmake --build converter/build -j
-python3 -m pytest -q tests
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+make demo
 ```
 
-Run everything (convert, load into PostgreSQL, rank) on the archive, streamed
-without extracting it:
+Then open `out_demo/monitor.html` in a browser. Space plays and pauses, `]`
+jumps to the next warning, and "Summary" opens the charts.
+
+## How it works
+
+```
+radio recording ─┐
+live receiver ───┴─► converter (C++) ─► Parquet tables ─┬─► risk models ─► live warning engine ─► monitor page
+                                                        ├─► PostgreSQL (optional)
+                                                        └─► checks: another decoder, a camera, a frozen test
+```
+
+1. **Decode.** `converter/` turns recorded radio bytes into tables: one row per message, with each aircraft's position resolved.
+2. **Predict.** `risk/` estimates, every 5 seconds and for every pair, where each aircraft will be over the next five minutes. The best model uses the altitude and heading that aircraft broadcast from their autopilot.
+3. **Warn.** `risk/live_engine.py` and `live/` run that on a stream and raise warnings.
+4. **Show.** `monitor/` replays a recording through the same engine and writes one offline page.
+5. **Check.** `verify/` compares the decoding with another decoder, the positions with video, and the models with each other in a test whose plan was fixed before the data was seen.
+
+More detail: [docs/architecture.md](docs/architecture.md).
+
+## Full setup
+
+Needed for real recordings. Linux, macOS, or WSL on Windows (the decoder needs
+GCC or Clang).
 
 ```bash
-export ADSB_DSN=postgresql:///adsb
-tools/run_pipeline.sh ../adsb/20261119093600_beast_binary.tar.bz2 ~/out_full
-python3 tools/encounter_map.py ~/out_full --top 15 -o encounters.html
+# Ubuntu
+sudo apt update && sudo apt install -y build-essential cmake git python3-venv
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+make build      # the converter
+make test       # the test suite
+make lint
 ```
 
-Or step by step:
+The converter uses the Arrow libraries that come with `pyarrow`, so no system
+Arrow package is needed; build with the virtual environment active.
+[docs/user-guide.md](docs/user-guide.md) has the click-by-click setup, including
+Windows.
+
+Run on a recording:
 
 ```bash
-converter/build/beast2parquet capture.dat -o out/            # start time read from the file name
-python3 db/load_parquet.py out/ --init --dsn postgresql:///adsb [--exclude-df 0,4,11,16]
-python3 risk/collision_risk.py out/ --top 20                 # -> out/risk_pairs.csv
-psql adsb -f db/queries.sql
+converter/build/beast2parquet capture.dat -o out/              # recording -> tables
+python3 risk/collision_risk.py out/ --top 20                   # rank the closest pairs
+python3 monitor/build_replay.py out/ --airports FAACIFP18 -o out_monitor/   # the monitor page
 ```
 
-The camera check (`camera/camera_check.py`) and the live Pi ingest
-(`live/pi_ingest.py`) are described in the
-[user guide](docs/user-guide.md).
+`FAACIFP18` is the FAA's free airport and route file (the "CIFP" download on
+faa.gov). PostgreSQL is optional: see [db/](db/README.md). Optional settings
+are listed in [.env.example](.env.example).
 
-## Documentation
+## Data
 
-The [documentation index](docs/README.md) lists every page. The main ones:
+Recordings are not in the repository. They are large, and they belong to the
+course. What the code expects:
 
-- [Architecture](docs/architecture.md): data flow, schema diagram, design decisions.
-- [Data dictionary](docs/data-dictionary.md): every table and column.
-- [User guide](docs/user-guide.md): setup, running each part, how positions
-  are resolved, how risk is ranked, camera check, live ingest, encounter
-  viewer, known limits.
-- Component pages: [converter](docs/converter.md), [database](docs/database.md),
-  [QA report](docs/qa-report.md), [development](docs/development.md).
-- Checks of the ranking against another decoder, against what happened next and
-  against video: [verify/](verify/README.md).
-- [Contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).
+- **Radio:** Mode S "Beast" recordings, or raw samples from a two-channel radio, as described in [docs/new-recordings.md](docs/new-recordings.md).
+- **Reference data:** the FAA's airport and route file, and optionally the FAA aircraft registry for aircraft types.
+- **Video:** fixed-camera clips from the same window, for the camera checks.
+
+Saved outputs that the report quotes are in [results/](results/README.md),
+including the unedited output of the fair test.
 
 ## Layout
 
 ```
-external/      git submodules: IE421-G19-ADSB (decoder we build against), dump1090-fa (reference)
-converter/     C++: beast2parquet (+ make_encounter, a scripted test capture)
-db/            schema.sql, post_load.sql, load_parquet.py (Parquet -> PostgreSQL), queries.sql
-risk/          collision_risk.py: closest-point-of-approach risk ranking; live_engine.py: warnings from
-               a stream of reports (kalman.py, autopilot.py, pair_risk.py, ground.py); roads.py: an
-               experiment (verify/KALMAN.md)
-camera/        camera_model.py (geometry), camera_check.py (survey / predict / calibrate / verify)
-live/          pi_ingest.py (Pi feed -> hourly archive -> Parquet -> PostgreSQL), live_warnings.py, TRANSFER_OPTIONS.md
-tools/         run_pipeline.sh, compare_pymodes.py, encounter_map.py, fake_pi.py
-verify/        checks of the ranking, its predictions and the positions
-tests/         pytest suite (decoding vs. truth, ranking, camera, live ingest)
-results/       saved outputs from the real capture
-docs/          documentation (start at docs/README.md)
+converter/   C++: recordings to Parquet tables
+risk/        the models, and the live warning engine
+live/        reading a receiver's feed; warnings as they happen
+monitor/     the product: replay page, summary page, live mode, video recorder
+verify/      checks: other decoder, video, model comparison, the fair test
+camera/      camera geometry and the daytime video detector
+tools/       command-line helpers: recordings, beamforming, reference data, reports
+db/          optional PostgreSQL schema and loader
+tests/       the test suite
+results/     saved outputs quoted in the report
+docs/        the report, studies and guides (start at docs/README.md)
+external/    git submodules: Group 09's decoder, dump1090-fa (reference only)
 ```
+
+Each folder has its own README.
+
+## Documentation
+
+- **[Final report](docs/REPORT.md)**: start here.
+- [Monitor](monitor/README.md): the product, how to run it, what it shows.
+- [Fair test result](docs/fair-test-result.md): the plan, the verdicts, how to reproduce them, the limits.
+- [Studies](docs/README.md): short notes that each answer one question.
+- [User guide](docs/user-guide.md), [architecture](docs/architecture.md), [data dictionary](docs/data-dictionary.md).
+
+## For contributors
+
+Read [TEAM_STATUS.md](TEAM_STATUS.md) and [CONTRIBUTING.md](CONTRIBUTING.md)
+first. One rule matters most: **the fair test has been run** (see
+[docs/fair-test-result.md](docs/fair-test-result.md)). Dec 8 and Dec 9 are now
+used days, and the files in `risk/` carry a published fingerprint. AI
+assistants: see [AGENTS.md](AGENTS.md).
 
 ## Credits
 
@@ -166,20 +162,5 @@ docs/          documentation (start at docs/README.md)
 Everything else is ours: per-aircraft position resolution, Address/Parity
 filtering, the Parquet and PostgreSQL schemas, the loader, the collision-risk
 model, the camera check and the live ingest.
-
-## Status and roadmap
-
-Working: conversion, PostgreSQL loading, collision-risk ranking, encounter
-viewer, camera geometry / calibration / verification, live ingest from the
-Pi (tested against a replayed capture).
-
-Next:
-
-- an aircraft detector for the camera footage, which feeds
-  `camera_check.py verify`;
-- the real camera positions and the Pi's address, to replace the example
-  values;
-- confirming the capture's time zone: the start time is read from the file
-  name as US Central (UTC-6); pass `--start ...Z` if the recorder logged UTC.
 
 What changed recently is in the [changelog](CHANGELOG.md#unreleased).

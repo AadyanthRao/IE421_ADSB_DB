@@ -1,7 +1,25 @@
+# Data: recordings and everything converted from them stay out of the repository.
 *.parquet
-.pytest_cache/
-__pycache__/
-converter/build/
+*.beast
+*.dat
+*.sc16
 out*/
 notes/
 verify/testdata_*.txt
+
+# Build and caches
+converter/build/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Local environments and settings
+venv/
+.venv/
+.env
+
+# Editors, operating systems, assistants
+.DS_Store
+.idea/
+.vscode/
+.claude/

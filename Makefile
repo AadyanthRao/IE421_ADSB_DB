@@ -5,10 +5,12 @@
 #   PYTHON=python3.12                     interpreter for tests
 #   BUILD_DIR=converter/build             CMake build directory
 #   ARCHIVE=<capture.tar.gz|.dat>         input for `make pipeline`
+#   DEMO_DIR=out_demo                     where `make demo` writes its page
 
 PYTHON      ?= python3
 BUILD_DIR   ?= converter/build
 BUILD_TYPE  ?= Release
+DEMO_DIR    ?= out_demo
 JOBS        ?= $(shell nproc 2>/dev/null || echo 2)
 CLANG_FORMAT ?= clang-format
 CXX_SOURCES := $(wildcard converter/src/*.cpp converter/src/*.hpp converter/tests/*.cpp)
@@ -21,7 +23,7 @@ CMAKE_ARGS += -DG19_CORE=$(G19_CORE)
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help build test lint fmt-check clean pipeline
+.PHONY: help build test lint fmt-check clean pipeline demo
 
 help: ## list targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -46,3 +48,9 @@ clean: ## remove the CMake build directory and Python caches
 pipeline: ## convert + load + rank a capture: make pipeline ARCHIVE=<file> [OUT=<dir>] [NO_DB=1]
 	@test -n "$(ARCHIVE)" || { echo "usage: make pipeline ARCHIVE=<capture.tar.gz|.dat> [OUT=<dir>] [NO_DB=1]"; exit 2; }
 	G19_CORE="$(G19_CORE)" tools/run_pipeline.sh "$(ARCHIVE)" $(OUT) $(if $(NO_DB),--no-db)
+
+demo: ## the monitor on made-up traffic, no recording or build needed: open out_demo/monitor.html
+	mkdir -p $(DEMO_DIR)
+	$(PYTHON) monitor/make_fixture.py --out $(DEMO_DIR)/replay.js
+	cp monitor/monitor.html monitor/summary.html $(DEMO_DIR)/
+	@echo "open $(DEMO_DIR)/monitor.html in a browser"

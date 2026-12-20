@@ -7,6 +7,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions
 
 ## [Unreleased]
 
+### Changed
+- Repository tidy-up: a new root README, a README in every code folder, `make demo`
+  (the monitor on made-up traffic, no recording needed), `.env.example`, a fuller
+  `.gitignore`. The example daytime clips moved from `out_daytime/` to
+  `camera/examples/`. No code behaviour changed.
+
 ### Added
 - `tools/beam_direction.py` and `docs/studies/beam-direction.md`: the phase between
   the two antennas measured per message and compared with the aircraft's
