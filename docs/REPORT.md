@@ -1,11 +1,82 @@
-# Close approaches over Chicago, measured from ADS-B radio
+# Close-Approach Monitor
 
-IE 421, University of Illinois Urbana-Champaign. Professor David Lariviere. Group 24.
-December 19, 2026.
+**Warning before two aircraft come close, from a radio on a windowsill.**
 
-## Summary
+IE 421, University of Illinois Urbana-Champaign, Fall 2026. Professor David Lariviere.
+Group 24: Sahil Aggarwal, Aadyanth Rao, Aryan Patel, Rishi Attarde. December 20, 2026.
 
-In about five days of radio recordings we measured 296 close approaches: two aircraft within 1 nautical mile (NM) and less than 900 ft apart in height. In 277 of them, both aircraft were private or training aircraft. The area around DuPage airport had the most. "Close" does not mean unsafe, and our data cannot show whether any rule was broken. We also tried to warn of close approaches up to five minutes ahead. Using the altitude and heading that aircraft broadcast from their autopilot cut the share of false warnings from 70.7% to 62.4%, while catching the same share of dangerous moments. So most warnings are still false, and they are mostly about small aircraft: 94% involve no large aircraft, and between two large aircraft 87% are false. Run as a live system on a full day, the warnings came before 89% of the close approaches, a median of 106 s ahead, with 2 to 10 s of delay in the chain as built. A Kalman filter alone did not help. Those scores come from days we have scored several times. On a new recording, with the plan fixed and published before scoring, the same change cut false warnings from 39.1% to 25.5% (difference −13.6 points, 95% interval −19.7 to −7.9). The two other questions we tested, learned routes and the 850 ft limit, were not proven. That test is one morning of 3 h 15 min, so it confirms the direction, not the size.
+## In one minute
+
+Every aircraft broadcasts its own position by radio, about twice a second, and anyone can receive it. We recorded that traffic over Chicago from a window of the university's lab and built a system that watches every pair of aircraft and warns when two of them are likely to come close.
+
+It has the same shape as a trading system: a raw feed arrives, it is decoded, a decision is made every few seconds, and afterwards the decision has to be checked honestly against what really happened.
+
+![The monitor replaying one morning](img/report/monitor.png)
+
+*The monitor replaying the morning of December 9. A warning is on for a Cessna 172 and a Falcon 50 jet; the panel on the right shows the chance rising as they converge.*
+
+| What | Result |
+|---|---|
+| Traffic in one morning (3 h 15 min) | 1,185 aircraft |
+| Pairs that came close (within 1 NM and 850 ft) | 187 |
+| Of those, warned beforehand | 171 (91%) |
+| Typical warning time | 99 seconds (median) |
+| Time to check every pair once | 14 milliseconds |
+| False warnings, against the standard straight-line method | 25.5% against 39.1%, on a recording the model had never seen |
+
+Three things about how to read these numbers:
+
+- **Close does not mean unsafe.** Training aircraft circling one airport come close all day. Our data cannot show whether any rule was broken.
+- **We say what we do not know.** For 480 of the 745 warned pairs, one aircraft landed or left reception, so the outcome cannot be known. Those are reported as unknown, not as hits.
+- **It is a small sample.** The headline test is one morning. It shows the direction of the result, not its exact size.
+
+**Where to look.** The product is described in the next section. Sections 1 to 3 explain the data and the method. Section 4 has the results and the test. Section 5 answers the questions Professor Lariviere raised during the term. Sections 6 and 7 cover the camera and the second antenna. Sections 8 to 10 say what did not work, what limits the results, and what is left.
+
+## The product
+
+The monitor is one command and one web page. The command replays a recording through the same engine that runs live, and writes a single file. The page plays that file back, with no internet connection.
+
+- **Map.** Every aircraft heard at that moment. A dashed amber line joins a pair with an active warning. A red line means the pair has been seen within 1 NM and 850 ft.
+- **Warnings now.** For each warned pair: the chance of coming close, the time to the closest point, the distance and the height gap.
+- **One pair in detail.** How the chance, the distance and the height gap developed, and how it ended.
+- **Scoreboard.** Counted from the run itself. A "so far" column follows the clock and never states an outcome before it can be known.
+- **Summary page.** Charts counted in the browser from the same file.
+- **Live mode.** The same page follows a running receiver and updates every few seconds.
+
+![Summary page](img/report/monitor_summary.png)
+
+*Part of the summary page for December 9: how far ahead the warnings came, what happened after each warning, and how often a stated chance came true.*
+
+**What each outcome means.** After a warning, a pair is counted in one of four ways.
+
+| Outcome | Meaning | Warned pairs, Dec 9 |
+|---|---|---|
+| Came close | Seen within the limits after the warning began | 143 |
+| Already close | Already within the limits when the warning began, so it was not a forecast | 21 |
+| Did not come close | Followed for five more minutes and stayed outside | 101 |
+| Not known | An aircraft was no longer received, or the recording ended | 480 |
+
+**How we know the page is right.**
+
+- The 1,839 warnings it shows are byte-for-byte the ones the live tool writes for the same recording.
+- The 187 close approaches are the same events, to the second, as in the fair test of section 4.
+- At every 5-second step of the recording, what the page displays was compared with an independent recount of the data file: no differences.
+- An independent review of the first version found real faults, for example that it could call a pair "close" from a projection and not from what was observed. Those were fixed before release, and the headline went from 176 to 171 warned as a result.
+- No radio address or tail number is written to the file. A call sign is shown only for operators with at least two aircraft in the recording; everything else is shown by aircraft type.
+
+Live mode was tested on 15 minutes of a recording played back at its real speed: it produced the same 44 warnings as the existing live tool, and the picture was about 3 seconds behind the newest data. It has not yet been run against the lab's receiver or for many hours.
+
+How to run it: [monitor/README.md](../monitor/README.md).
+
+## Summary of the findings
+
+- **Where aircraft come close.** In five days of November recordings we measured 296 close approaches (within 1 NM and under 900 ft of height). In 277, both aircraft were private or training aircraft. The area around DuPage airport had the most.
+- **Warning ahead works, with many false warnings.** Using the altitude and heading that aircraft broadcast from their autopilot cut false warnings from 70.7% to 62.4% on the November test days, at the same share of dangerous moments caught. Most warnings are still false, and they are mostly about small aircraft.
+- **It held up on unseen data.** With the plan fixed and published before scoring, the same change cut false warnings from 39.1% to 25.5% on a new recording. Two other ideas, learned routes and an 850 ft limit, were not proven.
+- **It runs live.** On a full day the warnings came before 89% of the close approaches, a median of 106 s ahead. Checking every pair takes about 10 to 14 ms; the delay in the chain as built is 2 to 10 s and comes from how the data is handed over.
+- **A Kalman filter alone did not help.** ADS-B positions are already precise. What limits the forecast is what the pilot does next.
+- **The radio matches the sky.** In a night video from the same window, all six moving lights matched a different aircraft on the radio, to within about a degree.
+- **Two antennas are better than one.** Adding their raw signals in phase (beamforming) gave about 25% more messages than merging what each decoded alone, and an aircraft's position predicts which beam it falls in.
 
 ## 1. Question and data
 
@@ -31,6 +102,8 @@ flowchart LR
     C --> E[Ranking of pairs]
     C --> F[Prediction experiments]
     C --> G[Check against video]
+    C --> H[Live warning engine]
+    H --> I[Monitor page]
 ```
 
 **Decoder.** We did not write the message decoder. The Beast framing, the clock handling and the Mode S / ADS-B decoding are from IE 421 Group 09's public repository, which is named [IE421-G19-ADSB](https://github.com/ryan-air/IE421-G19-ADSB). We added position tracking per aircraft, filtering of unconfirmed addresses, the tables, the database and the analysis.
@@ -124,7 +197,7 @@ Each row compares the two versions at the same share of dangerous moments caught
 
 1. *It is one morning, not two days.* The Dec 8 recording is 19.5 minutes long and contains no close approach, so every one of the 187 comes from Dec 9 between 14:20 and 17:35 UTC. Split by hour, the difference is negative in all four hours (−27, −23, −9 and −12 points), and the interval excludes zero in three of them.
 2. *The traffic is not like November's.* The 187 close approaches come from 152 pairs. In 115 of those, both aircraft are light aircraft, mostly Cessna 172s, and most are near two training airports (DuPage and Lewis University) at about 1,000 to 1,800 ft. That is circuit training. All 11 pairs of two large aircraft are at O'Hare's latitude, about 0.9 NM apart at nearly the same height, which is the pattern of landings on parallel runways. So the test mostly asks "does the model anticipate routine close traffic", not "does it catch rare conflicts".
-3. *The intervals are probably too narrow.* They treat the 152 pairs as independent. They are not: 138 aircraft make up those pairs, some appear in up to 9 of them, and all share one morning's weather and runway use. The direction is safe; the exact width is not.
+3. *The intervals are too narrow, by about half.* They treat the 152 pairs as independent. They are not: 138 aircraft make up those pairs, and some appear in up to 9 of them. We measured this afterwards ([studies/interval-units.md](studies/interval-units.md)). Drawing aircraft instead of pairs gives −25.0 to −3.3 points, against −19.7 to −7.9. Drawing blocks of 10 to 30 minutes gives about −22.5 to −7. Leaving out any single aircraft keeps the difference between −15.1 and −12.0. So the verdict holds, and the honest statement of size is "between 3 and 25 points fewer false warnings on this morning".
 4. *The false-warning percentages cannot be compared with November's.* Close approaches were far more frequent here (187 in 3.25 hours against 133 and 229 on the two November tuning days), so a warning is more likely to come true whatever the model does. 25.5% here and 62.4% there are different populations, not an improvement.
 
 What the test does settle: the gain from the autopilot data was not an artefact of tuning on November. What it leaves open: learned routes and the choice between 850 ft and 1,000 ft, where the differences are about one point and inside the noise.
@@ -191,6 +264,10 @@ So the delay is about one period plus half a second. Short periods have a cost: 
 
 ## 6. Checking against video
 
+![Radio against video](img/report/radio_vs_video.jpg)
+
+*A frame of the night video. Yellow: a light found in the video. Purple: where the radio says that aircraft is.*
+
 In one clip of 288 seconds, all six moving lights seen by the camera matched an aircraft on the radio, each a different one. Four were airliners and two were helicopters. The median direction error was between 0.13 and 1.40 degrees. The next best aircraft was at least 2.7 degrees away. Shifting the radio by 10 seconds raised the error of the five tracks that move enough to test to between 4 and 16 degrees.
 
 **The first match was not automatic.** Code proposed 43 candidate tracks. An AI agent then looked at the pictures, chose six and marked their rough paths, and code measured them. This was done without seeing the radio data.
@@ -227,6 +304,20 @@ The team's conversion tool, with another decoder, found 8 to 9% more messages on
 
 The control decodes the same ten streams with the second antenna delayed by 1 s, so the gain comes from the in-phase sum and not from decoding ten times. On Dec 14 every merged message was kept, none appeared twice, and 91% of the extra messages came from aircraft that already had five or more. The gain is best stated against the merge: against one antenna alone it is 57% on Dec 8 and 107% on Dec 14, which mostly shows how weak that antenna was. On the whole Dec 14 clip (288 s) the gain over the merge was again 25% (41,061 to 51,268 messages), the converted tables passed the same structural checks as the merge, and the extra messages did become positions: 25% more located positions than the merge (11,769 to 14,725), 83 aircraft with a position against 70, and 16% less time in gaps of over 10 s for the 52 aircraft tracked in all three. Whether that gives better warnings is not known.
 
+**Position predicts the beam.** Professor Lariviere asked for a view from the lab with the angle that beamforming predicts. A radio wave reaches one antenna a moment before the other, and that delay, the phase, depends on direction. We measured the phase of every message in the Dec 14 clip from the raw samples and compared it with the direction of the aircraft from its ADS-B position ([studies/beam-direction.md](studies/beam-direction.md)).
+
+| Check | Measured | By chance |
+|---|---|---|
+| Two different aircraft in the same direction: phase gap (median) | 7.4° | 90° |
+| Aircraft not used in the fit: in the predicted beam | 52% | 12.5% |
+| Aircraft not used in the fit: in the predicted beam or the next one | 91% | 37.5% |
+
+![View from the lab: predicted and measured beams](img/report/sky_view.png)
+
+*Looking west from the lab. Stripes: the beam the fitted geometry predicts for each part of the sky. Dots: aircraft at their ADS-B position, coloured and numbered by the beam measured. A dot that matches its stripe was predicted correctly.*
+
+The fit puts the antennas about 3.9 m apart, which is 14 wavelengths, so the phase turns quickly with direction and the 8 beams repeat many times across the sky. That spacing is fitted, not measured with a tape. Two antennas give one angle, not a full direction; a third antenna would give the second. This is one clip of 288 seconds, with almost all traffic to the west and low on the horizon.
+
 This is one evening at one site for the gap figures, and three short slices for beamforming. Antenna types and placement are unknown, so it says nothing about other antennas. We did not rerun the ranking with both.
 
 ## 8. What did not work
@@ -240,7 +331,8 @@ This is one evening at one site for the gap figures, and three short slices for 
 
 ## 9. Limits
 
-- **No fresh test yet.** All warning scores come from one recording, and its test days have been reused.
+- **One fresh test, on one morning.** The November scores come from days that were scored several times. The one test on unseen data (section 4) is 3 h 15 min of daytime training traffic.
+- **Most warning outcomes are unknown.** On Dec 9, 480 of 745 warned pairs could not be followed long enough to know. They are left out of every rate, which may bias the rates in either direction.
 - **Few days.** One week in November, at one receiver. We cannot speak about seasons or weekly patterns. Saturday had 111 low events and Sunday 9.
 - **Gaps.** About a third of predictions have no usable outcome. They are left out, which may bias the scores.
 - **Only aircraft that transmit** their position are seen.
@@ -258,6 +350,20 @@ This is one evening at one site for the gap figures, and three short slices for 
 5. Rerun the ranking with both antennas, merged and beamformed.
 6. Choose the warning line on purpose (0.10 against about 0.20) before the next fair test.
 7. For a video where the camera moves, correct the alignment from fixed lights every 30 s.
+8. Run the monitor's live mode against the lab's receiver for weeks, not minutes.
+9. Measure the real antenna spacing, steer one beam at a known aircraft, and add a third antenna for a full direction.
+
+## How we worked
+
+The methods matter as much as the numbers, so here they are in one place.
+
+- **The test plan was fixed before the data was seen.** Days, settings and code were frozen and given a fingerprint. The script refuses days that were already used, and scores once.
+- **Results were reproduced.** A second teammate reran the fair test on another computer and got the same output to the last digit.
+- **Independent checks.** Decoding was compared with pyModeS on 1.08 million frames. The live engine agrees with the evaluation to nine decimal places. The monitor's page was recounted at every step.
+- **Negative results are reported.** Section 8 lists what did not work, and two of the three questions in the fair test are reported as not proven.
+- **Limits come with every number.** Where a figure comes from days that were already used, the text says so.
+- **Privacy.** Tail numbers and radio addresses are kept out of the product's output, and the receiver's exact position is not published.
+- **Tests.** 291 automated tests run on every change.
 
 ## Credits
 
