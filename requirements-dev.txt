@@ -1,7 +1,7 @@
 # Everything needed to build, lint and test (what CI installs).
 -r requirements.txt
 # Optional at runtime, used by the annotated video tests.
-Pillow>=10.1
+Pillow>=13.0.0
 # Optional at runtime, exercised by the daytime camera tests.
 av>=19.1
 opencv-python-headless>=5.1
